@@ -35,6 +35,14 @@ function FieldProgress({ status }: { status: DailyStatus }) {
   })}</ul>;
 }
 
+/** The whole package in one line, for the start button. */
+export function dailySentence(status: DailyStatus) {
+  if (status.stage === "done") return "Für heute geschafft";
+  if (status.stage !== "ready" || !status.proposal) return "Paket fortsetzen";
+  const { cardIds, reading, questionIds } = status.proposal;
+  return [cardIds.length ? cards(cardIds.length) : "", reading ? "ein Abschnitt" : "", questionIds.length ? questions(questionIds.length) : ""].filter(Boolean).join(", ");
+}
+
 function seriesLabel(series: number) {
   return series > 1 ? `${series} Lerntage in Serie` : "Dein erster Lerntag in dieser Serie";
 }

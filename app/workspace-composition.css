@@ -37,7 +37,7 @@
 .orientation-topic-meter > span { display: block; height: 100%; background: var(--accent-emphasis); border-radius: inherit; }
 .orientation-topic.purple .orientation-topic-meter > span { background: #ac8ad1; }
 .orientation-topic.orange .orientation-topic-meter > span { background: #d9a371; }
-.orientation-topic.green .orientation-topic-meter > span { background: #72a694; }
+.orientation-topic.green .orientation-topic-meter > span { background: #71717a; }
 .orientation-topic:hover .orientation-topic-heading { color: var(--primary); }
 .orientation-legend { font-size: 11px; color: var(--muted-foreground); margin-top: 12px; line-height: 1.6; }
 .home-learning-tools { border-top: 1px solid var(--border); padding-top: 24px; }
@@ -45,7 +45,7 @@
 .home-learning-tools p { font-size: 13px; color: var(--foreground-soft); line-height: 1.8; margin-bottom: 16px; }
 .home-learning-tools > [data-slot="button"] { width: 100%; min-height: 44px; justify-content: flex-start; }
 .home-learning-tools > [data-slot="button"] > svg:last-child { margin-left: auto; }
-.home-card-access { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 66px; text-align: left; color: #46716d; margin-top: 10px; }
+.home-card-access { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 66px; text-align: left; color: #3f3f46; margin-top: 10px; }
 .home-card-access > span { flex: 1; min-width: 0; }
 .home-card-access strong { display: block; font-size: 13px; font-weight: 550; }
 .home-card-access small { display: block; font-size: 12px; color: var(--foreground-soft); margin-top: 4px; }
@@ -75,7 +75,7 @@
 .note-row-symbol { display: grid; place-items: center; width: 42px; height: 48px; flex-shrink: 0; margin-top: 3px; border-radius: 5px; background: var(--accent); color: var(--muted-foreground); overflow: hidden; }
 .note-row-symbol.purple { color: #a187be; background: #f1edf6; }
 .note-row-symbol.orange { color: #bd9267; background: #f8f0e8; }
-.note-row-symbol.green { color: #72998c; background: #edf5f1; }
+.note-row-symbol.green { color: #71717a; background: #f4f4f5; }
 .note-row-symbol img { width: 100%; height: 100%; object-fit: cover; }
 .note-row-copy { flex: 1; min-width: 0; }
 .note-row-topic { display: block; font-size: 11px; color: var(--muted-foreground); line-height: 1.6; overflow-wrap: anywhere; }

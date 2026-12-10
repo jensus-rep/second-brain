@@ -8,6 +8,8 @@ import { isPrivateImage } from "@/lib/brain/media";
 import { GLOSSARY_TAG } from "@/lib/brain/glossary";
 import { rehypeTranslations, TRANSLATION_LINK, TRANSLATION_TAG } from "@/lib/brain/translations";
 import { TranslationProvider, TranslationTerm } from "./translation-term";
+import { blockKind } from "@/lib/brain/content-blocks";
+import { LearningBlock } from "./learning-blocks";
 
 type MarkdownNode = { type: string; children?: MarkdownNode[]; data?: { hProperties?: Record<string, unknown> } };
 function remarkHeadingIds({ prefix }: { prefix?: string }) {
@@ -45,6 +47,8 @@ export const Markdown = memo(function Markdown({ content, headingPrefix, linkTer
       pre: ({ children }) => {
         const child = Children.toArray(children)[0];
         if (isValidElement<{ className?: string; children?: unknown }>(child) && child.props.className === "language-mermaid") return <Diagram source={String(child.props.children ?? "").trim()} />;
+        const kind = isValidElement<{ className?: string; children?: unknown }>(child) ? blockKind(child.props.className) : null;
+        if (kind && isValidElement<{ children?: unknown }>(child)) return <LearningBlock kind={kind} source={String(child.props.children ?? "").trim()} />;
         return <pre>{children}</pre>;
       },
       table: ({ children }) => <div className="markdown-table-scroll" role="region" aria-label="Tabelle, bei Bedarf horizontal scrollen" tabIndex={0}><table>{children}</table></div>,

@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
+import { openView } from "./navigation.mjs";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -37,8 +38,7 @@ async function write(workspace) {
 }
 const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
 async function navigate(name) {
-  if (!await button(name).isVisible()) await button("Weitere Bereiche öffnen").click();
-  await button(name).click();
+  await openView(page, name);
 }
 async function openCollection(title) {
   await navigate("Lernsammlungen");

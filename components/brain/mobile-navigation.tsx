@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AREAS, areaOf } from "./atlas-navigation";
 
-export type BrainView = "home" | "today" | "tutor" | "library" | "scripts" | "topics" | "collections" | "paths" | "connections" | "favorites" | "archive" | "flashcards" | "quizzes";
+export type BrainView = "home" | "area" | "today" | "tutor" | "library" | "scripts" | "topics" | "collections" | "paths" | "connections" | "favorites" | "archive" | "flashcards" | "quizzes";
 
 const areaIcons = { start: MapIcon, wissen: BookOpen, lernen: Layers3 } as const;
 
 const viewIcons: Record<BrainView, typeof BookOpen> = {
-  home: Compass, library: BookOpen, topics: FolderOpen, scripts: FileText, connections: Network, favorites: Star, archive: Archive,
+  home: Compass, area: MapIcon, library: BookOpen, topics: FolderOpen, scripts: FileText, connections: Network, favorites: Star, archive: Archive,
   today: CalendarCheck, tutor: GraduationCap, collections: Layers3, paths: GitBranch, flashcards: Layers3, quizzes: Check,
 };
 

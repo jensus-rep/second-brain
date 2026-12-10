@@ -32,6 +32,7 @@ export const AREAS: Area[] = [
 ];
 
 export function areaOf(view: BrainView): Area {
+  // A Gebiet opens from the map on the start page and belongs to it.
   return AREAS.find(area => area.views.some(item => item.id === view)) ?? AREAS[0];
 }
 

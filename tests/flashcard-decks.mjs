@@ -81,7 +81,7 @@ async function write(workspace) {
 async function reload() {
   const response = await page.goto(origin, { waitUntil: "networkidle" });
   assert.equal(response?.status(), 200);
-  await expect(page.getByRole("heading", { name: "Dein Wissen", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
 }
 async function openCards() {
   await openView(page, "Lernkarten");

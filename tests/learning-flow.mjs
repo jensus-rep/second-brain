@@ -49,6 +49,7 @@ async function write(workspace) {
 async function reload() {
   const response = await page.goto(origin, { waitUntil: "networkidle" });
   assert.equal(response?.status(), 200);
+  await openView(page, "Heute");
   await expect(hub()).toBeVisible();
 }
 async function settled(predicate) {

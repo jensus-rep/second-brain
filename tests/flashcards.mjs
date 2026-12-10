@@ -126,7 +126,7 @@ async function holdComparison() {
 try {
   await mkdir(".sites-runtime/qa", { recursive: true });
   await page.goto(origin, { waitUntil: "networkidle" });
-  await expect(page.getByRole("heading", { name: "Dein Wissen", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
   initial = (await snapshot()).workspace;
 
   console.log("Checking the local comparison endpoint and revision/origin protection");

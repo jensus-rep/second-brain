@@ -1,32 +1,20 @@
-/* Atlas: three main areas, one tone per Gebiet, Figtree throughout. Loaded last so it can retire older layers step by step. */
+/* Atlas: three main areas, white ground, near-black ink, Geist throughout. Loaded last so it can retire older layers step by step. */
 :root {
-  --atlas-ground: #f6f7f4;
-  --atlas-line: #e1e5dd;
-  --atlas-ink: #1f2a23;
-  --atlas-ink-soft: #3d4a42;
-  --atlas-ink-muted: #55615a;
-  --atlas-action: #315743;
-  --atlas-action-soft: #e6f0e7;
-  --atlas-action-ink: #234a35;
-  --atlas-radius-sm: 10px;
-  --atlas-radius-md: 14px;
-  --atlas-radius-lg: 18px;
-  --atlas-header-height: 72px;
+  --atlas-ground: #fff;
+  --atlas-line: #e4e4e7;
+  --atlas-ink: #09090b;
+  --atlas-ink-soft: #3f3f46;
+  --atlas-ink-muted: #5f616b;
+  --atlas-action: #09090b;
+  --atlas-action-soft: #f4f4f5;
+  --atlas-action-ink: #09090b;
+  --atlas-radius-sm: 12px;
+  --atlas-radius-md: 16px;
+  --atlas-radius-lg: 20px;
+  --atlas-header-height: 64px;
   --atlas-content-width: 1320px;
   --atlas-gutter: 40px;
-
-  /* Gebiet tones: soft ground, readable ink, accent for bars and marks, line for dividers. */
-  --area-forest-bg: #e3eee4; --area-forest-ink: #234a35; --area-forest-accent: #315743; --area-forest-line: #c4d8c7;
-  --area-teal-bg: #def0ef;   --area-teal-ink: #1b5055;   --area-teal-accent: #3b8388;   --area-teal-line: #bcdcda;
-  --area-violet-bg: #ece7f4; --area-violet-ink: #45356a; --area-violet-accent: #6a5796; --area-violet-line: #d5cbe6;
-  --area-sky-bg: #e3ecf6;    --area-sky-ink: #23446c;    --area-sky-accent: #3d6aa0;    --area-sky-line: #c5d5ea;
-  --area-clay-bg: #f5e8df;   --area-clay-ink: #6b3c22;   --area-clay-accent: #a2603d;   --area-clay-line: #e6cfbf;
 }
-[data-area="forest"] { --area-bg: var(--area-forest-bg); --area-ink: var(--area-forest-ink); --area-accent: var(--area-forest-accent); --area-line: var(--area-forest-line); }
-[data-area="teal"] { --area-bg: var(--area-teal-bg); --area-ink: var(--area-teal-ink); --area-accent: var(--area-teal-accent); --area-line: var(--area-teal-line); }
-[data-area="violet"] { --area-bg: var(--area-violet-bg); --area-ink: var(--area-violet-ink); --area-accent: var(--area-violet-accent); --area-line: var(--area-violet-line); }
-[data-area="sky"] { --area-bg: var(--area-sky-bg); --area-ink: var(--area-sky-ink); --area-accent: var(--area-sky-accent); --area-line: var(--area-sky-line); }
-[data-area="clay"] { --area-bg: var(--area-clay-bg); --area-ink: var(--area-clay-ink); --area-accent: var(--area-clay-accent); --area-line: var(--area-clay-line); }
 
 body, .brain-main { background: var(--atlas-ground); color: var(--atlas-ink); font-family: var(--font-sans); }
 
@@ -49,10 +37,10 @@ body, .brain-main { background: var(--atlas-ground); color: var(--atlas-ink); fo
 .atlas-areas > button[aria-current="page"] { background: var(--atlas-action-soft); color: var(--atlas-action-ink); font-weight: 650; }
 .atlas-tools { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
 .atlas-tools .save-state { white-space: nowrap; }
-.atlas-search.atlas-search { min-height: 44px; gap: 10px; padding: 0 12px 0 14px; border-color: #cfd6cc; border-radius: var(--atlas-radius-sm); color: var(--atlas-ink-muted); font-weight: 500; min-width: 220px; justify-content: flex-start; }
+.atlas-search.atlas-search { min-height: 44px; gap: 10px; padding: 0 12px 0 14px; border-color: #c4c4cc; border-radius: var(--atlas-radius-sm); color: var(--atlas-ink-muted); font-weight: 500; min-width: 220px; justify-content: flex-start; }
 .atlas-search > span { flex: 1; text-align: left; }
 .atlas-search kbd { font-family: var(--font-mono); font-size: 0.6875rem; padding: 2px 6px; border: 1px solid var(--atlas-line); border-radius: 5px; background: var(--surface-subtle); color: var(--atlas-ink-muted); }
-.atlas-account.atlas-account { min-height: 44px; min-width: 44px; gap: 4px; padding: 0 10px; border-color: #cfd6cc; border-radius: 999px; color: var(--atlas-ink-soft); }
+.atlas-account.atlas-account { min-height: 44px; min-width: 44px; gap: 4px; padding: 0 10px; border-color: #c4c4cc; border-radius: 999px; color: var(--atlas-ink-soft); }
 .atlas-account-menu { min-width: 240px; }
 .atlas-account-menu [role="menuitem"] { min-height: 40px; }
 .atlas-account-label { display: flex; align-items: center; gap: 8px; color: var(--atlas-ink-muted); font-weight: 500; }

@@ -1,13 +1,6 @@
-import type { Topic } from "./model";
+import type { Topic } from "./model.ts";
 
-/**
- * Each top-level topic („Gebiet“) gets its own tone for orientation.
- * The tone is derived from the order of the root topics, so the stored
- * topic colour (four values) stays untouched and old clients keep working.
- */
-export const AREA_TONES = ["forest", "teal", "violet", "sky", "clay"] as const;
-export type AreaTone = (typeof AREA_TONES)[number];
-
+/** Top-level topics („Gebiete“); a topic whose parent is missing counts as one, too. */
 export function rootTopics(topics: Topic[]): Topic[] {
   const ids = new Set(topics.map(topic => topic.id));
   return topics.filter(topic => !topic.parentId || !ids.has(topic.parentId));
@@ -23,11 +16,4 @@ export function rootTopicId(topics: Topic[], topicId: string | null | undefined)
     current = byId.get(current.parentId);
   }
   return current?.id ?? null;
-}
-
-export function areaTone(topics: Topic[], topicId: string | null | undefined): AreaTone | null {
-  const root = rootTopicId(topics, topicId);
-  if (!root) return null;
-  const index = rootTopics(topics).findIndex(topic => topic.id === root);
-  return index < 0 ? null : AREA_TONES[index % AREA_TONES.length];
 }

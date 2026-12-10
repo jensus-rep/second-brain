@@ -67,11 +67,14 @@ try {
     quizRuns: [], learningReminders: [], learningCollections: [], learningFocus: focus });
 
   await page.goto(origin, { waitUntil: "networkidle" });
+  await expect(page.locator(".today-start")).toHaveText(/^4 Karten, ein Abschnitt, [23] Fragen$/);
+  await shot("home-ready");
+  await openView(page, "Heute");
   const daily = page.locator(".daily-card");
   await expect(daily.getByRole("heading", { name: "Dein Paket für heute" })).toBeVisible();
   await expect(daily).toContainText("4 Karten");
   await expect(daily).toContainText("ein Inhalt");
-  await shot("home-ready");
+  await shot("today-ready");
   await daily.getByRole("button", { name: "Paket starten" }).click();
 
   for (let index = 1; index <= 4; index++) {
@@ -121,11 +124,11 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await openView(page, "Mein Überblick").catch(() => {});
   await page.goto(origin, { waitUntil: "networkidle" });
-  await expect(page.locator(".daily-card")).toContainText("Dein Paket wartet");
+  await expect(page.locator(".today-start")).toHaveText("Paket fortsetzen");
   await shot("home-mobile");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 0, `no horizontal scrolling at 390 px, got ${overflow}`);
-  await page.locator(".daily-card").getByRole("button", { name: "Weitermachen" }).click();
+  await page.locator(".today-start").click();
   await expect(page.locator(".daily-reading")).toBeVisible();
   await shot("reading-mobile");
   const readingOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

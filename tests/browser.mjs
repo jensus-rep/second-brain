@@ -12,7 +12,7 @@ page.on("pageerror", error => errors.push(error.message));
 let initial;
 try {
   await page.goto(origin + "/#note=%", { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Dein Wissen", exact: true }).waitFor();
+  await page.getByRole("region", { name: "Wissenslandkarte", exact: true }).waitFor();
   await page.getByText("Gespeichert").waitFor();
   const response = await page.request.get(origin + "/api/brain");
   assert.equal(response.status(), 200);
@@ -30,6 +30,7 @@ try {
   await dialog.getByRole("button", { name: "Notiz speichern", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   await page.reload({ waitUntil: "networkidle" });
+  await openView(page, "Wissensbibliothek");
   await page.getByRole("textbox", { name: "Wissen durchsuchen" }).fill("Browserprüfung");
   await page.getByRole("heading", { name: "Browserprüfung Wissensnotiz", exact: true }).waitFor();
   await page.getByRole("button", { name: "Zu Favoriten hinzufügen" }).click();
@@ -73,7 +74,7 @@ try {
   await openView(page, "Mein Überblick");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Dein Wissen", exact: true }).waitFor();
+  await page.getByRole("region", { name: "Wissenslandkarte", exact: true }).waitFor();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   assert.equal(overflow, false, "Mobile layout must not overflow horizontally");
   await page.screenshot({ path: ".sites-runtime/qa/mobile.png", fullPage: true });

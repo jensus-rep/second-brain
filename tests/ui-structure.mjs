@@ -71,7 +71,8 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await mkdir(".sites-runtime/qa", { recursive: true });
 
-  console.log("Checking homepage collection click, direct learning and collection return");
+  console.log("Checking collection click, direct learning and collection return");
+  await navigate("Lernsammlungen");
   await page.locator(".collection-card").filter({ hasText: aiCollection.title }).click();
   const detail = page.getByRole("article", { name: `Lernsammlung ${aiCollection.title}`, exact: true });
   await expect(detail).toBeVisible();
@@ -122,7 +123,6 @@ try {
   await tree.getByRole("button", { name: "Machine Learning: Unterthemen anzeigen", exact: true }).click();
   await treeOpen("Künstliche Intelligenz").click();
   await expect(page.locator(".note-card")).toHaveCount(3);
-  await expect(page.locator(".topic-scope-summary")).toContainText("3 Unterthemen");
   await page.locator(".topic-child-links").getByRole("button", { name: "Machine Learning", exact: true }).click();
   await expect(page.locator(".note-card")).toHaveCount(3);
   await page.locator(".topic-child-links").getByRole("button", { name: "Supervised Learning", exact: true }).click();
@@ -171,7 +171,8 @@ try {
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
     await navigate("Mein Überblick");
-    await fits(`Home ${width}`, ".workspace-content, .collection-card, .workspace-entrypoints");
+    await fits(`Home ${width}`, ".workspace-content, .landscape");
+    await navigate("Lernsammlungen");
     await page.locator(".collection-card").filter({ hasText: aiCollection.title }).click();
     await fits(`Collection ${width}`, ".collection-detail, .collection-inventory, .collection-note-list");
     await screenshot(`ui-collection-${width}`);

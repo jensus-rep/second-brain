@@ -36,7 +36,7 @@ async function expectCurrentView(name) {
   const area = VIEW_AREAS[name];
   await expect(current(area)).toHaveAttribute("aria-current", "page");
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
-  if (area === "Start") await expect(page.getByRole("heading", { name: "Dein Wissen", exact: true })).toBeVisible();
+  if (area === "Start") await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
   else await expect(page.getByRole("navigation", { name: "Bereich " + area, exact: true }).getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "page");
 }
 
@@ -62,7 +62,7 @@ async function navigate(name) {
 async function contentEndIsReachable(label) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const navBounds = await navigation.boundingBox();
-  const footerBounds = await page.locator(".page-footer").boundingBox();
+  const footerBounds = await page.locator(".workspace-content > *").filter({ visible: true }).last().boundingBox();
   assert.ok(footerBounds && footerBounds.y + footerBounds.height <= navBounds.y + 1, `${label}: content end remains above bottom navigation`);
 }
 
@@ -244,8 +244,7 @@ async function learningLayouts(workspace, note) {
 try {
   await mkdir(".sites-runtime/qa", { recursive: true });
   await page.goto(origin, { waitUntil: "networkidle" });
-  await expect(page.getByRole("heading", { name: "Dein Wissen", exact: true })).toBeVisible({ timeout: 60000 });
-  await expect(page.locator(".page-footer")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible({ timeout: 60000 });
   initial = (await snapshot()).workspace;
   const now = new Date().toISOString();
   const readerNote = {
@@ -258,7 +257,6 @@ try {
   const fixtureWorkspace = { ...initial, notes: [...initial.notes, readerNote, ...navigationNotes] };
   await write(fixtureWorkspace);
   await page.reload({ waitUntil: "networkidle" });
-  await expect(page.locator(".page-footer")).toBeVisible();
 
   for (const [width, height] of [[320, 700], [390, 844], [767, 844], [390, 320], [767, 390]]) {
     console.log(`Checking mobile navigation ${width} × ${height}`);

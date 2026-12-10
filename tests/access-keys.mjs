@@ -1,5 +1,6 @@
 import { chromium, request as playwrightRequest } from "@playwright/test";
 import assert from "node:assert/strict";
+import { accountItem } from "./navigation.mjs";
 
 // Creates, uses and revokes a personal access key against the local dev server only.
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -14,10 +15,10 @@ const withKey = key => ({ headers: { Authorization: "Bearer " + key } });
 let secret;
 try {
   await page.goto(origin, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Dein Wissen", exact: true }).waitFor();
+  await page.getByRole("region", { name: "Wissenslandkarte", exact: true }).waitFor();
   const before = await (await page.request.get(origin + "/api/brain")).json();
 
-  await page.getByRole("button", { name: "Zugangsschlüssel", exact: true }).click();
+  await (await accountItem(page, "Zugangsschlüssel")).click();
   await page.getByRole("heading", { name: "Zugangsschlüssel", exact: true }).waitFor();
   await page.getByLabel("Name des Schlüssels").fill("Browsertest");
   await page.getByRole("button", { name: "Schlüssel erzeugen" }).click();

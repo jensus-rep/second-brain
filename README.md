@@ -6,6 +6,8 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 
 ## Funktionen
 
+- Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten. Ein Gebiet mit fester Reihenfolge erscheint als Prozesskette, jedes andere als Logikbaum.
+- Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau und Simulation.
 - Notizen erstellen, bearbeiten, favorisieren, archivieren und wiederherstellen.
 - Übersetzungen direkt am Wort: indonesischer Grundwortschatz in erkennbar indonesischen Texten automatisch, eigene Wörter und Ausdrücke mit `[Wort](#translation "Übersetzung")`. Per Maus, Tastatur oder Antippen; auf noch verdeckten Lernkarten bleiben die Hilfen ausgeblendet.
 - Eigene Fachthemen und verschachtelte Unterthemen, Tags sowie Verbindungen und automatisch sichtbare Rückverweise.
@@ -28,7 +30,7 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 - Lernüberblick mit dauerhaftem Lernfokus, unterbrochenen Einheiten, fälligen Karten, offenen Lernbereichen und direktem Start; letzte Auswertung und Vergleich tatsächlich vergleichbarer Runden.
 - Tutor mit geführten kurzen Kartenrunden, passendem Kurztest, persönlichem Lernplan und Rückmeldung aus gespeicherten Ergebnissen. Eigene Kartenantworten erhalten einen kurzen Vergleich zur Musterantwort.
 - Animierte Ergebnisauswertung sowie passende Abbildungen, Diagramme und Vergleiche direkt bei der Antworterklärung.
-- Gespeicherte Lernerinnerungen im Überblick mit Kalenderexport und Alarm.
+- Gespeicherte Lernerinnerungen unter „Heute“ mit Kalenderexport und Alarm.
 - Vollständige ZIP-Sicherungen inklusive Bilder und Lernkarten; JSON bleibt zum Bearbeiten der Wissensdaten verfügbar.
 - Sechs editierbare Einstiegsnotizen und ein unbegonnener Beispiel-Lernpfad.
 - Private Bereitstellung auf Azure App Service mit eigenem Login; Speicherung in Azure SQL pro Konto.
@@ -127,7 +129,7 @@ Für vorhandene Fachnotizen zu Forschungsmethoden bietet der Bereich eine vorber
 
 ## Lernüberblick und Wiedereinstieg
 
-Im Überblick steht der zuletzt gespeicherte Lernfokus vor der Wissenssuche. Eine offene Testrunde oder eine pausierte Kartenrunde hat Vorrang. Danach empfiehlt die App den zuletzt falsch beantworteten Lernbereich, fällige Karten, eine offene Vorbereitungseinheit oder einen kurzen Abschlusstest mit höchstens sechs Aufgaben aus mehreren Lernbereichen. Die Begründung steht direkt beim Startknopf. Ein Kurztest lässt sich auch vor Abschluss aller Bereiche gezielt starten; Lösungen bleiben bis zur Abgabe verborgen.
+Unter „Heute“ steht der Lernüberblick mit dem zuletzt gespeicherten Lernfokus. Eine offene Testrunde oder eine pausierte Kartenrunde hat Vorrang. Danach empfiehlt die App den zuletzt falsch beantworteten Lernbereich, fällige Karten, eine offene Vorbereitungseinheit oder einen kurzen Abschlusstest mit höchstens sechs Aufgaben aus mehreren Lernbereichen. Die Begründung steht direkt beim Startknopf. Ein Kurztest lässt sich auch vor Abschluss aller Bereiche gezielt starten; Lösungen bleiben bis zur Abgabe verborgen.
 
 „Lernbereiche bearbeitet“ zählt vollständig beantwortete und abgeschlossene Vorbereitungseinheiten, auch wenn dabei Antworten falsch waren. „Karten bereits wiederholt“ zählt Karten mit mindestens einer gespeicherten Bewertung. Beide Werte beschreiben bearbeitete Inhalte. Die letzte Testauswertung und Hinweise zum Nachschlagen zeigen getrennt, wo noch Unsicherheit besteht. Verbesserungen werden nur bei gleichem Fachthema, Modus, Lernbereich und tatsächlich gleichen Aufgaben angezeigt; geänderte Aufgaben oder gekürzte Althistorie ergeben keinen erfundenen Vergleich.
 
@@ -137,7 +139,7 @@ Die optionalen Workspace-Felder `learningFocus` und `flashcardSession` speichern
 
 Im Lernkartenbereich öffnet „Deck wechseln“ eine durchsuchbare Auswahl mit Kartenzahl, fälligen Karten und gespeicherten Runden. Während einer Runde startet oder setzt die Auswahl das Zieldeck direkt fort; beim Zurückwechseln bleiben Position und Reihenfolge je Deck erhalten. Die Runden liegen serverseitig im optionalen Workspace-Feld `pausedFlashcardSessions`. Karten, die inzwischen in einer anderen Sammlung bewertet wurden, werden beim Fortsetzen übersprungen. Unbewertete Antworten brauchen vor dem Wechsel eine Bestätigung; während einer Speicherung bleibt der Wechsel gesperrt. `npm run test:decks` prüft den Ablauf ausschließlich gegen localhost und die ausgewählte lokale SQLite-Datei.
 
-Auf der Startseite und unter „Lernsammlungen“ stehen Sammlungen für konkrete Lernziele. Ein Klick öffnet direkt die Detailansicht mit allen enthaltenen Notizen, Fachthemen, Karten, Testaufgaben und Lernpfaden. „Jetzt lernen“ startet die fälligen Karten der Sammlung; wenn keine fällig ist, werden alle Karten geübt. „Lernkarten öffnen“ führt zur Sammlungsauswahl mit zusätzlichen Filtern. Dieselbe Auswahl gilt beim Wechsel zu Tests. Eigene Sammlungen lassen sich aus vorhandenen Inhalten zusammenstellen und mit ihrem Lernziel speichern. Karten zu ausgewählten Notizen gehören automatisch dazu; zusätzliche Karten, Testaufgaben und Lernpfade werden ausdrücklich ausgewählt. Neue Karten und Testaufgaben aus einer ausgewählten Sammlung werden ihr beim Speichern direkt zugeordnet. Ein Inhalt kann mehreren Sammlungen angehören und behält dabei einen gemeinsamen Lernfortschritt.
+Unter „Lernsammlungen“ stehen Sammlungen für konkrete Lernziele. Ein Klick öffnet direkt die Detailansicht mit allen enthaltenen Notizen, Fachthemen, Karten, Testaufgaben und Lernpfaden. „Jetzt lernen“ startet die fälligen Karten der Sammlung; wenn keine fällig ist, werden alle Karten geübt. „Lernkarten öffnen“ führt zur Sammlungsauswahl mit zusätzlichen Filtern. Dieselbe Auswahl gilt beim Wechsel zu Tests. Eigene Sammlungen lassen sich aus vorhandenen Inhalten zusammenstellen und mit ihrem Lernziel speichern. Karten zu ausgewählten Notizen gehören automatisch dazu; zusätzliche Karten, Testaufgaben und Lernpfade werden ausdrücklich ausgewählt. Neue Karten und Testaufgaben aus einer ausgewählten Sammlung werden ihr beim Speichern direkt zugeordnet. Ein Inhalt kann mehreren Sammlungen angehören und behält dabei einen gemeinsamen Lernfortschritt.
 
 Unter „Themen“ steht die fachliche Struktur unabhängig von den Lernsammlungen. Im Themeneditor lässt sich ein übergeordnetes Thema wählen; „Unterthema anlegen“ übernimmt die gewählte Ebene. Notizen werden ihrem konkreten Thema zugeordnet und erscheinen auch in seinen Elternansichten. Die optionale Metadatenangabe `parentId` wird im bestehenden Workspace-Dokument gespeichert. Ältere Themen ohne diese Angabe bleiben auf der obersten Ebene. Änderungen erhalten IDs und Lernfortschritte; ungültige Elternverweise und Kreisverknüpfungen werden abgelehnt.
 
@@ -245,6 +247,8 @@ Das Format ist in lib/brain/model.ts beschrieben. Ein Import ersetzt den gesamte
 Der Markdown-Renderer verwendet react-markdown und remark-gfm: Überschriften, Listen, Tabellen, Zitate, Code, Links und private Bilder. Tabellen werden als Tabellen angezeigt und können bei Bedarf horizontal gescrollt werden; die gespeicherten Inhalte bleiben erhalten. Bilder über „Bild einfügen“ hochladen; Bildunterschriften stehen im Markdown-Titel. Externe Bilder werden nicht automatisch abgerufen. HTML wird nicht ausgeführt.
 
 „Diagramm einfügen“ legt eine editierbare Mermaid-Vorlage an. Unterstützt sind klassische flowchart/graph-Diagramme, sequenceDiagram und mindmap. HTML, Konfigurationsdirektiven, externe Ressourcen und Bildformen sind ausgeschlossen. Das Ergebnis wird mit DOMPurify bereinigt und als isoliertes SVG-Bild angezeigt.
+
+Interaktive Lernformen stehen wie Diagramme als Codeblock im Markdown: `kette`, `entscheidung`, `zuordnen`, `satzbau` oder `simulation`, der Inhalt ist JSON nach `lib/brain/content-blocks.ts`. Eine `kette`, deren Stationen mit `thema` auf Unterthemen verweisen, macht das Gebiet ihrer Notiz zur Prozesskette. Fehlerhafte Blöcke zeigen den Fehler und den Quelltext.
 
 Die Diagrammvorlage verläuft von oben nach unten, damit sie auch mobil lesbar bleibt. Drei Einstiegsnotizen neuer Sammlungen erklären Verstehen, Verbindungen und Lernplanung zusätzlich mit SVG-Diagrammen. `test:comparisons` prüft Tabellen auf Desktop und bei 320/390 Pixel Breite, lange Wörter, Links, Vorschau, Lernkarten und die Diagramme; lokale Ausgangsdaten werden anschließend wiederhergestellt.
 

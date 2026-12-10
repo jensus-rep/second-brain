@@ -54,6 +54,7 @@ try {
   await expect(page.getByRole("dialog", { name: "Ein neuer Gedanke", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Notiz speichern", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
+  await openView(page, "Wissensbibliothek");
   await page.getByRole("textbox", { name: "Wissen durchsuchen" }).fill("Visuell lernen");
   await page.getByRole("heading", { name: "Visuell lernen – Prüfnote" }).click();
   dialog = page.getByRole("dialog");

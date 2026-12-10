@@ -17,7 +17,7 @@ const reload = async () => { await page.reload({ waitUntil: "networkidle" }); aw
 let initial;
 try {
   await page.goto(origin, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Dein Wissen", exact: true }).waitFor();
+  await page.getByRole("region", { name: "Wissenslandkarte", exact: true }).waitFor();
   initial = (await snapshot()).workspace;
   await write({ ...initial, quizQuestions: [], quizRuns: [], learningReminders: [] });
   await reload();
@@ -59,14 +59,14 @@ try {
   await page.getByRole("heading", { name: "1 von 2 richtig · 50 %" }).waitFor();
   assert.ok((await snapshot()).workspace.quizRuns.find(item => item.id === run.id).finishedAt);
 
-  // Reminder survives reload, appears on the home page and exports an actual alarm.
+  // Reminder survives reload, appears under Heute and exports an actual alarm.
   const due = new Date(Date.now() + 86400000);
   const pad = n => String(n).padStart(2, "0");
   const localDate = `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T${pad(due.getHours())}:${pad(due.getMinutes())}`;
   await page.getByLabel("Erinnerungstermin").fill(localDate);
   await page.getByRole("button", { name: "Erinnerung speichern" }).click();
   await page.getByText("Lernerinnerung gespeichert", { exact: true }).waitFor();
-  await openView(page, "Mein Überblick");
+  await openView(page, "Heute");
   await page.getByRole("region", { name: "Lernerinnerungen" }).waitFor();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Kalenderexport für Projektmanagement" }).click();

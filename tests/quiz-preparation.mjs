@@ -85,7 +85,7 @@ async function result(correct, total, incorrect, unanswered) {
 try {
   const response = await page.goto(origin, { waitUntil: "networkidle" });
   assert.equal(response?.status(), 200, "Local preview must compile and return 200");
-  await expect(page.getByRole("heading", { name: "Dein Wissen", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
   initial = (await snapshot()).workspace;
   const encodedImage = await page.evaluate(() => {
     const canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 220;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArrowRight, ChevronDown, ChevronRight, Clock3, FileText, Layers3, Link2, List, MoreHorizontal, Pencil, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +10,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Note, Workspace } from "@/lib/brain/model";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { Markdown } from "./markdown";
+import { splitSources } from "@/lib/brain/content-blocks";
+import { splitNoteTitle } from "@/lib/brain/glossary";
 
 type Heading = { id: string; title: string; level: number };
 // Related notes remount the reader; only the first one in a reading session plays the entrance.
@@ -36,6 +38,9 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
   const topic = workspace.topics.find(t => t.id === note.topicId);
   const ancestors = topic ? getTopicAncestors(workspace.topics, topic.id) : [];
   const related = workspace.notes.filter(n => note.relatedIds.includes(n.id) || n.relatedIds.includes(note.id));
+  const { body, sources } = useMemo(() => splitSources(note.content), [note.content]);
+  const { head, subtitle } = splitNoteTitle(note.title);
+  const separator = subtitle ? note.title.slice(head.length, note.title.length - subtitle.length) : "";
   const minutes = Math.max(1, Math.ceil(note.content.split(/\s+/).filter(Boolean).length / 220));
 
   useEffect(() => {
@@ -101,7 +106,6 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
     <DialogContent className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus(); }} onEscapeKeyDown={event => { if (document.querySelector(".lightbox")) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector(".lightbox")) event.preventDefault(); }}>
       <header className="entry-toolbar">
         <DialogClose asChild><Button variant="ghost" className="reader-back"><X size={17} /><span>Schließen</span></Button></DialogClose>
-        <span className="entry-toolbar-label">Wissenseintrag</span>
         <div className="entry-toolbar-actions">
           <Button variant="outline" size="sm" onClick={onEdit}><Pencil size={15} />Bearbeiten</Button>
           <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Weitere Notizaktionen"><MoreHorizontal size={20} /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
@@ -114,12 +118,13 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
           <article className="entry-article" ref={articleRef} tabIndex={-1}>
             <header className="entry-heading">
               {ancestors.length > 0 && <nav className="entry-topic-path" aria-label="Themenpfad des Eintrags">{ancestors.map((ancestor, index) => <span key={ancestor.id}>{index > 0 && <ChevronRight size={13} />}<button onClick={() => onTopic(ancestor.id)}>{ancestor.title}</button></span>)}<ChevronRight size={13} /><span aria-current="page">{topic?.title}</span></nav>}
-              <div className="entry-kicker"><button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}><span className={"topic-dot " + (topic?.color ?? "gray")} />{topic?.title ?? "Ohne Thema"}</button>{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
-              <DialogTitle className="entry-title">{note.title}</DialogTitle>
+              <div className="entry-kicker">{!ancestors.length && <button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}>{topic?.title ?? "Ohne Thema"}</button>}{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
+              <DialogTitle className="entry-title">{subtitle ? <>{head}<span className="sr-only">{separator}</span><span className="entry-title-sub">{subtitle}</span></> : note.title}</DialogTitle>
               <DialogDescription className={note.summary ? "entry-summary" : "sr-only"}>{note.summary || "Wissenseintrag lesen"}</DialogDescription>
             </header>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
-            <Markdown content={note.content || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" />
+            <Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" />
+            {sources && <Collapsible className="entry-sources"><CollapsibleTrigger asChild><button className="details-trigger">Quellen<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent><Markdown content={sources} /></CollapsibleContent></Collapsible>}
             <footer className="entry-context">
               <nav className="entry-continuation" aria-label="Weiterlesen in deiner Auswahl">
                 {nextNote ? <><div><span>Als Nächstes</span><p>{nextNote.title}</p></div><Button type="button" onClick={() => onOpen(nextNote.id)} aria-label={`Nächsten Eintrag öffnen: ${nextNote.title}`}>Nächster Eintrag<ArrowRight size={17} aria-hidden="true" /></Button></> : <><p>Am Ende dieses Eintrags angekommen.</p><Button type="button" variant="outline" onClick={requestClose}>{closeLabel}</Button></>}

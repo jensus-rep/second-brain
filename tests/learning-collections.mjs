@@ -81,7 +81,7 @@ async function navigate(name) {
 async function reload() {
   const response = await page.goto(origin, { waitUntil: "networkidle" });
   assert.equal(response?.status(), 200, "Local preview reload must compile successfully.");
-  await expect(page.getByRole("heading", { name: "Dein Wissen", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
 }
 async function saveUi(action, predicate) {
   const before = await snapshot();
@@ -159,6 +159,7 @@ try {
 
   if (!["collections", "creation"].includes(process.env.BRAIN_TEST_PHASE)) {
   console.log("Checking collection inventory, implicit membership and source links");
+  await navigate("Lernsammlungen");
   const hub = page.getByRole("region", { name: "Lernsammlungen", exact: true });
   await expect(hub.getByRole("heading", { name: "Deine Lernsammlungen", exact: true })).toBeVisible();
   const primaryTile = hub.locator(".collection-card").filter({ has: page.getByRole("heading", { name: primary.title, exact: true }) });

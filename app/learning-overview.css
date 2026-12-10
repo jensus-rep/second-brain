@@ -37,7 +37,7 @@
 .learning-area { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--surface-muted); }
 .learning-area-icon { display: grid; place-items: center; width: 35px; height: 35px; flex-shrink: 0; background: var(--surface-muted); color: var(--muted-foreground); border-radius: 9px; }
 .learning-area.is-weak .learning-area-icon { color: #ae722f; background: #fff4e6; }
-.learning-area.is-completed .learning-area-icon { color: #377e68; background: #edf7f2; }
+.learning-area.is-completed .learning-area-icon { color: #0c8478; background: #e1f4f1; }
 .learning-area > div:first-of-type { flex: 1; min-width: 0; }
 .learning-area h4 { color: var(--foreground-soft); font-weight: 550; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .learning-area p { color: var(--muted-foreground); font-size: 12px; line-height: 1.7; margin-top: 3px; }

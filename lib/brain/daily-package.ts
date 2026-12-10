@@ -35,7 +35,8 @@ export type DailyStatus = {
   progress: DomainProgress[]; domainId: string | null;
 };
 
-const wordCount = (text: string) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, " ").split(/\s+/).filter(Boolean).length;
+// Interactive blocks are data, not reading matter; they must not change how a note is split into sections.
+const wordCount = (text: string) => text.replace(/^```(?:kette|entscheidung|zuordnen|satzbau|simulation)\b[\s\S]*?^```/gm, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").split(/\s+/).filter(Boolean).length;
 const plainHeading = (text: string) => text.replace(/[*_`]/g, "").trim().slice(0, 180);
 const ordinal = (date: string) => Math.floor(Date.parse(date + "T00:00:00.000Z") / dayMs);
 const skippedHeading = /^(\d+[.)]?\s*)?(quellen|literatur|verwandte gebiete|weiterführend)/i;
