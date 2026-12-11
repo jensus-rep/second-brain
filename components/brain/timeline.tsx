@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Minus, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Minus, Plus, X } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { areaTimeline, EVENT_KINDS, mergeTimeline, type EventKind, type Timeline, type TimelineEvent, type TimelineBlock } from "@/lib/brain/content-blocks";
 import { rootTopicId } from "@/lib/brain/areas";
@@ -11,7 +12,7 @@ const KIND_LABELS: Record<EventKind, string> = { politik: "Politik & Krieg", kul
 const KIND_HUES: Record<EventKind, number> = { politik: 2, kultur: 3, wissen: 0, handel: 1 };
 const PRESETS: [string, number, number][] = [["3000–800 v. Chr.", -3050, -750], ["800 v.–500 n. Chr.", -850, 550], ["500–1300", 450, 1350], ["1300–1700", 1250, 1750], ["1700–1900", 1680, 1920], ["Seit 1900", 1890, 2030]];
 const THIS_YEAR = new Date().getFullYear();
-const MIN_SPAN = 30, HEAD = 70, TRACK = 20, ROW = 24, ROWS = 3, PHONE = 640;
+const MIN_SPAN = 30, HEAD = 70, LABEL = 34, TRACK = 22, ROW = 24, ROWS = 3, PHONE = 640;
 
 type View = { start: number; span: number };
 type Selection = { type: "event" | "bridge"; id: number } | null;
@@ -177,7 +178,7 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
     : mains.filter(lane => active.has(lane.id)).flatMap(lane => [lane, ...lanes.filter(part => part.parent === lane.id && open.has(lane.id))]);
   const limit = view.span > 2200 ? 1 : view.span > 700 ? 2 : 3;
   const eventsIn = (lane: string) => events.filter(event => event.lane === lane && kinds.has(event.kind) && event.rank <= limit && endOf(event) >= view.start && event.year <= view.start + view.span).sort((a, b) => a.rank - b.rank || a.year - b.year);
-  const laneHeight = (id: string) => 6 + (tracks[id] ?? 1) * TRACK + 3 + ROWS * ROW + 5;
+  const laneHeight = (id: string) => LABEL + (tracks[id] ?? 1) * TRACK + 4 + ROWS * ROW + 8;
   const geometry = new Map<string, { top: number; height: number }>();
   let plotHeight = HEAD;
   if (!phone) for (const lane of shownLanes) { geometry.set(lane.id, { top: plotHeight, height: laneHeight(lane.id) }); plotHeight += laneHeight(lane.id); }
@@ -196,12 +197,12 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
       if (period.lane !== laneId || x(period.end) < 0 || x(period.start) > length) continue;
       const a = Math.max(x(period.start), -3), b = Math.min(x(period.end), length + 3), extent = b - a;
       if (extent < 2) continue;
-      const style = horizontal ? { left: a + 1, width: Math.max(extent - 2, 1), top: offset + 6 + period.track * TRACK } : { left: offset + 3 + period.track * 16, top: a + 1, height: Math.max(extent - 2, 1) };
+      const style = horizontal ? { left: a + 1, width: Math.max(extent - 2, 1), top: offset + period.track * TRACK } : { left: offset + 3 + period.track * 16, top: a + 1, height: Math.max(extent - 2, 1) };
       items.push(<button key={`p${period.name}${period.start}`} type="button" className={"tl-period" + (period.track % 2 ? " is-alt" : "")} style={style} title={`${period.name}: ${fmt(period.start)} bis ${fmtEnd(period.end)}`}
         onClick={() => { const end = Math.min(period.end, max), span = Math.max((end - period.start) * 1.24, MIN_SPAN); goTo({ start: (period.start + end) / 2 - span / 2, span }); }}>{extent > (horizontal ? 34 : 44) ? period.name : ""}</button>);
     }
     if (horizontal) {
-      const rows: [number, number][][] = Array.from({ length: ROWS }, () => []), base = offset + 6 + (tracks[laneId] ?? 1) * TRACK + 3;
+      const rows: [number, number][][] = Array.from({ length: ROWS }, () => []), base = offset + (tracks[laneId] ?? 1) * TRACK + 4;
       for (const event of eventsIn(laneId)) {
         const start = Math.max(x(event.year), 2), end = x(endOf(event)), width = textWidth(event.title, event.rank === 1) + 22;
         if (x(event.year) > length + 4) continue;
@@ -238,7 +239,7 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
     const paths: React.ReactNode[] = [], tags: React.ReactNode[] = [];
     for (const bridge of bridges) {
       // Points sit between the epochs and the events of a lane, so lines never cross event labels.
-      const points = bridge.points.filter(([lane]) => geometry.has(lane)).map(([lane, year]) => ({ x: x(year), y: geometry.get(lane)!.top + 6 + (tracks[lane] ?? 1) * TRACK + 1 }));
+      const points = bridge.points.filter(([lane]) => geometry.has(lane)).map(([lane, year]) => ({ x: x(year), y: geometry.get(lane)!.top + LABEL + (tracks[lane] ?? 1) * TRACK + 1 }));
       if (points.length < 2 || Math.max(...points.map(p => p.x)) < 0 || Math.min(...points.map(p => p.x)) > length) continue;
       const chosen = isSelected("bridge", bridge.id), width = textWidth(bridge.title, false) + 22, left = clamp(points[0].x - width / 2, 2, Math.max(2, length - width - 2));
       const row = pills.findIndex(taken => taken.every(([p, q]) => left + width + 6 < p || left - 6 > q));
@@ -253,45 +254,38 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
     return <><svg className="tl-bridges" width={length} height={plotHeight} aria-hidden="true">{paths}</svg>{tags}</>;
   })();
 
+  const ranges: [string, number, number][] = [["Alles", min, max], ...PRESETS.filter(([, a, b]) => b > min && a < max && b - a < max - min)];
+  const showing = (a: number, b: number) => { const target = fit({ start: a, span: b - a }); return Math.abs(target.start - view.start) < 1 && Math.abs(target.span - view.span) < 1; };
   const regionNames = (lane: string) => laneById.get(lane)?.name ?? lane;
   const sameTime = selectedEvent ? events.filter(item => item.lane !== selectedEvent.lane && distance(item, selectedEvent.year) <= Math.max(10, Math.min(view.span * .05, 60))).sort((a, b) => a.rank - b.rank || Math.abs(a.year - selectedEvent.year) - Math.abs(b.year - selectedEvent.year)).slice(0, 4) : [];
   const openNote = (id: string) => knowledge?.openNote(id);
 
   return <section ref={rootRef} className={"timeline" + (phone ? " is-phone" : "")} aria-label="Zeitstrahl">
     <div className="tl-controls">
-      <div className="tl-row">{!phone && mains.length > 1 && mains.map(lane => <button key={lane.id} type="button" className="tl-chip" aria-pressed={active.has(lane.id)} onClick={() => setActive(current => { const next = new Set(current); if (next.has(lane.id) && next.size > 1) next.delete(lane.id); else next.add(lane.id); return next; })}>{lane.name}</button>)}</div>
-      <div className="tl-row">{EVENT_KINDS.map(kind => <button key={kind} type="button" className="tl-chip is-kind" data-hue={KIND_HUES[kind]} aria-pressed={kinds.has(kind)} onClick={() => setKinds(current => { const next = new Set(current); if (next.has(kind) && next.size > 1) next.delete(kind); else next.add(kind); return next; })}><i />{KIND_LABELS[kind]}</button>)}</div>
-      <div className="tl-row">
-        <button type="button" className="tl-chip is-plain" onClick={() => goTo({ start: min, span: max - min })}>Alles</button>
-        {PRESETS.filter(([, a, b]) => b > min && a < max && b - a < max - min).map(([label, a, b]) => <button key={label} type="button" className="tl-chip is-plain" onClick={() => goTo({ start: a, span: b - a })}>{label}</button>)}
-        <span className="tl-zoom"><Button variant="outline" size="icon" aria-label="Zeit stauchen" onClick={() => zoomBy(1.6)}><Minus size={16} /></Button><Button variant="outline" size="icon" aria-label="Zeit auseinanderziehen" onClick={() => zoomBy(.62)}><Plus size={16} /></Button></span>
+      <div className="tl-toolbar">
+        <div className="tl-segments" role="group" aria-label="Zeitraum">{ranges.map(([label, a, b]) => <button key={label} type="button" aria-pressed={showing(a, b)} onClick={() => goTo({ start: a, span: b - a })}>{label}</button>)}</div>
+        <div className="tl-tools">
+          {!phone && mains.length > 1 && <Popover><PopoverTrigger asChild><Button variant="outline" size="sm" className="tl-regions-trigger">Regionen{active.size < mains.length && <b>{active.size}</b>}<ChevronDown size={15} /></Button></PopoverTrigger>
+            <PopoverContent align="end" className="tl-regions">{mains.map(lane => <button key={lane.id} type="button" aria-pressed={active.has(lane.id)} onClick={() => setActive(current => { const next = new Set(current); if (next.has(lane.id) && next.size > 1) next.delete(lane.id); else next.add(lane.id); return next; })}><span>{active.has(lane.id) && <Check size={15} />}</span>{lane.name}</button>)}</PopoverContent></Popover>}
+          <span className="tl-zoom"><Button variant="outline" size="icon" aria-label="Zeit stauchen" onClick={() => zoomBy(1.6)}><Minus size={16} /></Button><Button variant="outline" size="icon" aria-label="Zeit auseinanderziehen" onClick={() => zoomBy(.62)}><Plus size={16} /></Button></span>
+        </div>
       </div>
-      <div className="tl-mini" role="group" aria-label="Überblick über die ganze Zeit" onPointerDown={event => {
-        const box = event.currentTarget.getBoundingClientRect(), jump = (clientX: number) => { const year = min + clamp((clientX - box.left) / box.width, 0, 1) * (max - min); setView(current => ({ ...current, start: year - current.span / 2 })); };
-        jump(event.clientX);
-        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
-      }} onPointerMove={event => { if (event.buttons !== 1) return; const box = event.currentTarget.getBoundingClientRect(), year = min + clamp((event.clientX - box.left) / box.width, 0, 1) * (max - min); setView(current => ({ ...current, start: year - current.span / 2 })); }}>
-        {events.filter(event => event.rank === 1).map(event => <i key={event.id} style={{ left: `${(event.year - min) / (max - min) * 100}%` }} />)}
-        <b style={{ left: `${(view.start - min) / (max - min) * 100}%`, width: `max(6px, ${view.span / (max - min) * 100}%)` }} />
-      </div>
+      <div className="tl-kinds" role="group" aria-label="Arten von Ereignissen">{EVENT_KINDS.map(kind => <button key={kind} type="button" data-hue={KIND_HUES[kind]} aria-pressed={kinds.has(kind)} onClick={() => setKinds(current => { const next = new Set(current); if (next.has(kind) && next.size > 1) next.delete(kind); else next.add(kind); return next; })}><i />{KIND_LABELS[kind]}</button>)}</div>
       {phone && <div className="tl-pick">{pick.map((id, index) => <select key={index} aria-label={index ? "Rechte Region" : "Linke Region"} value={id} onChange={event => setPick(current => { const next = [...current] as [string, string]; next[index] = event.target.value; return next; })}>{lanes.map(lane => <option key={lane.id} value={lane.id}>{lane.name}</option>)}</select>)}</div>}
     </div>
 
     <div className="tl-stage">
-      {!phone && <div className="tl-labels" style={{ height: plotHeight }}>{shownLanes.map(lane => {
-        const g = geometry.get(lane.id)!, parts = lanes.some(part => part.parent === lane.id);
-        return <div key={lane.id} className={"tl-label" + (lane.parent ? " is-part" : "")} style={{ top: g.top, height: g.height }}>
-          <strong>{lane.name}</strong>
-          {parts && <button type="button" aria-expanded={open.has(lane.id)} aria-label={`Teilregionen von ${lane.name}`} onClick={() => setOpen(current => { const next = new Set(current); if (!next.delete(lane.id)) next.add(lane.id); return next; })}>{open.has(lane.id) ? "weniger" : lanes.filter(part => part.parent === lane.id).map(part => part.name).join(", ")}</button>}
-        </div>;
-      })}</div>}
       <div ref={plotRef} className="tl-plot" style={phone ? undefined : { height: plotHeight }} tabIndex={0} aria-label="Zeitstrahl. Pfeiltasten gehen durch die Zeit, Plus und Minus zoomen."
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onKeyDown={keyDown}>
         {size.width > 0 && <>
           {ticks(view, length, phone ? 72 : 112).filter(tick => x(tick) > (phone ? 8 : 26) && x(tick) < length - (phone ? 8 : 26)).map(tick => <span key={tick}><i className="tl-grid" style={phone ? { top: x(tick) } : { left: x(tick) }} /><span className="tl-tick" style={phone ? { top: x(tick) } : { left: x(tick) }}>{fmtTick(tick)}</span></span>)}
           {phone ? shownLanes.map((lane, index) => { const offset = 44 + index * (size.width - 44) / 2; return <div key={lane.id + index}><i className="tl-rule" style={{ left: offset }} />{renderLane(lane.id, offset, false, index)}</div>; })
-            : shownLanes.map(lane => <div key={lane.id}><i className={"tl-lane" + (lane.parent ? " is-part" : "")} style={{ top: geometry.get(lane.id)!.top, height: geometry.get(lane.id)!.height }} />{renderLane(lane.id, geometry.get(lane.id)!.top, true, 0)}</div>)}
+            : shownLanes.map(lane => { const g = geometry.get(lane.id)!; return <div key={lane.id}><i className={"tl-lane" + (lane.parent ? " is-part" : "")} style={{ top: g.top, height: g.height }} />{renderLane(lane.id, g.top + LABEL, true, 0)}</div>; })}
           {bridgeLayer}
+          {!phone && shownLanes.map(lane => { const g = geometry.get(lane.id)!, parts = lanes.filter(part => part.parent === lane.id); return <div key={"h" + lane.id} className={"tl-lane-head" + (lane.parent ? " is-part" : "")} style={{ top: g.top }}>
+            <strong>{lane.name}</strong>
+            {parts.length > 0 && <button type="button" aria-expanded={open.has(lane.id)} aria-label={`Teilregionen von ${lane.name}`} onPointerDown={event => event.stopPropagation()} onClick={() => setOpen(current => { const next = new Set(current); if (!next.delete(lane.id)) next.add(lane.id); return next; })}>{open.has(lane.id) ? <Minus size={13} /> : <Plus size={13} />}{parts.map(part => part.name).join(", ")}</button>}
+          </div>; })}
           <div className="tl-line" style={phone ? { top: frac * length } : { left: frac * length }} title="Linie ziehen"><b>{fmt(now)}</b></div>
         </>}
       </div>
@@ -312,6 +306,16 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
           <ul>{selectedBridge.points.map(([lane, year], index) => <li key={index}>{regionNames(lane)} <span>ca. {fmt(year)}</span></li>)}</ul>
         </>}
       </aside>}
+    </div>
+
+    <div className="tl-mini" role="group" aria-label="Überblick über die ganze Zeit" onPointerDown={event => {
+      const box = event.currentTarget.getBoundingClientRect(), year = min + clamp((event.clientX - box.left) / box.width, 0, 1) * (max - min);
+      setView(current => ({ ...current, start: year - current.span / 2 }));
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+    }} onPointerMove={event => { if (event.buttons !== 1) return; const box = event.currentTarget.getBoundingClientRect(), year = min + clamp((event.clientX - box.left) / box.width, 0, 1) * (max - min); setView(current => ({ ...current, start: year - current.span / 2 })); }}>
+      {events.filter(event => event.rank === 1).map(event => <i key={event.id} data-hue={KIND_HUES[event.kind]} style={{ left: `${(event.year - min) / (max - min) * 100}%` }} />)}
+      <b style={{ left: `${(view.start - min) / (max - min) * 100}%`, width: `max(10px, ${view.span / (max - min) * 100}%)` }} />
+      <span>{fmt(min)}</span><span>{fmtEnd(max)}</span>
     </div>
 
     <section className="tl-now" aria-label="Was gleichzeitig geschah">

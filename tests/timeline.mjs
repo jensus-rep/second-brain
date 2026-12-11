@@ -39,10 +39,10 @@ try {
   await mkdir(".sites-runtime/qa", { recursive: true });
   await page.goto(origin + "/#gebiet=ge", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Geschichte");
-  await expect(timeline.locator(".tl-label")).toHaveCount(2);
-  await expect(timeline.locator(".tl-label").first()).toContainText("Westen");
+  await expect(timeline.locator(".tl-lane-head")).toHaveCount(2);
+  await expect(timeline.locator(".tl-lane-head").first()).toContainText("Westen");
   await timeline.getByRole("button", { name: "Teilregionen von Westen", exact: true }).click();
-  await expect(timeline.locator(".tl-label")).toHaveCount(3);
+  await expect(timeline.locator(".tl-lane-head")).toHaveCount(3);
 
   console.log("Checking event details, the same-time list and the way to the note");
   await timeline.getByRole("button", { name: "Iden des März, 44 v. Chr.", exact: true }).click();
@@ -74,8 +74,8 @@ try {
   await page.goto("about:blank");
   await page.goto(origin + "/#note=ge-ost", { waitUntil: "networkidle" });
   const inNote = page.getByRole("dialog").getByRole("region", { name: "Zeitstrahl", exact: true });
-  await expect(inNote.locator(".tl-label")).toHaveCount(1);
-  await expect(inNote.locator(".tl-label")).toContainText("Osten");
+  await expect(inNote.locator(".tl-lane-head")).toHaveCount(1);
+  await expect(inNote.locator(".tl-lane-head")).toContainText("Osten");
   await expect(inNote.getByRole("button", { name: "Einigung, 221 v. Chr.", exact: true })).toBeVisible();
 
   for (const width of [1024, 768, 390, 320]) {
