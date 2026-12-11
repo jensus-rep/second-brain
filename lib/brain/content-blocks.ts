@@ -87,7 +87,31 @@ const simulationSchema = z.discriminatedUnion("art", [
   z.object({ art: z.literal("zielscheibe") }),
 ]);
 
-export const BLOCK_SCHEMAS = { kette: chainSchema, entscheidung: decisionSchema, zuordnen: sortingSchema, satzbau: sentenceSchema, simulation: simulationSchema } as const;
+export const EVENT_KINDS = ["politik", "kultur", "wissen", "handel"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+const year = z.number().int().min(-12000).max(2100);
+const timelineSchema = z.object({
+  regionen: z.array(z.object({ id: key, name: text, teil_von: key.optional() })).max(12).default([]),
+  reihenfolge: z.array(key).max(30).optional(),
+  epochen: z.array(z.object({ region: key.optional(), von: year, bis: year, name: text })).max(80).default([]),
+  ereignisse: z.array(z.object({
+    region: key.optional(), jahr: year, bis: year.optional(), ca: z.boolean().optional(),
+    rang: z.number().int().min(1).max(3).default(2), art: z.enum(EVENT_KINDS),
+    titel: text, text: longText.optional(), warum: longText.optional(), notiz: z.string().max(80).optional(),
+  })).max(160).default([]),
+  verbindungen: z.array(z.object({ titel: text, text: longText.optional(), stationen: z.array(z.object({ region: key, jahr: year })).min(2).max(8) })).max(40).default([]),
+}).superRefine((timeline, ctx) => {
+  const regions = new Set(timeline.regionen.map(region => region.id));
+  if (!regions.size && !timeline.verbindungen.length) ctx.addIssue({ code: "custom", message: "Ein Zeitstrahl braucht eine Region oder eine Verbindung." });
+  if (regions.size !== timeline.regionen.length) ctx.addIssue({ code: "custom", message: "Jede Region braucht eine eigene ID." });
+  for (const item of [...timeline.epochen, ...timeline.ereignisse]) {
+    if (!regions.has(item.region ?? timeline.regionen[0]?.id ?? "")) ctx.addIssue({ code: "custom", message: `Die Region „${item.region ?? ""}“ fehlt in diesem Block.` });
+  }
+  for (const item of timeline.epochen) if (item.bis <= item.von) ctx.addIssue({ code: "custom", message: `„${item.name}“ endet vor ihrem Beginn.` });
+  for (const item of timeline.ereignisse) if (item.bis !== undefined && item.bis < item.jahr) ctx.addIssue({ code: "custom", message: `„${item.titel}“ endet vor seinem Beginn.` });
+});
+
+export const BLOCK_SCHEMAS = { kette: chainSchema, entscheidung: decisionSchema, zuordnen: sortingSchema, satzbau: sentenceSchema, simulation: simulationSchema, zeitstrahl: timelineSchema } as const;
 export type BlockKind = keyof typeof BLOCK_SCHEMAS;
 export type BlockData<K extends BlockKind> = z.infer<(typeof BLOCK_SCHEMAS)[K]>;
 export type Chain = BlockData<"kette">;
@@ -96,8 +120,9 @@ export type Decision = BlockData<"entscheidung">;
 export type Sorting = BlockData<"zuordnen">;
 export type Sentences = BlockData<"satzbau">;
 export type Simulation = BlockData<"simulation">;
+export type TimelineBlock = BlockData<"zeitstrahl">;
 
-const MAX_BLOCK = 30000;
+const MAX_BLOCK = 40000;
 
 export function blockKind(className: string | undefined): BlockKind | null {
   const language = className?.match(/(?:^|\s)language-([a-zäöü]+)/)?.[1];
@@ -176,4 +201,66 @@ export function decisionState(decision: Decision, answers: Condition) {
   });
   const possible = decision.ergebnisse.map(result => Object.entries(kept).every(([id, answer]) => !(id in result.wenn) || result.wenn[id] === answer));
   return { questions, answers: kept, possible, decided: possible.filter(Boolean).length === 1 };
+}
+
+export type TimelineLane = { id: string; name: string; parent?: string; noteId: string };
+export type TimelinePeriod = { lane: string; start: number; end: number; name: string; track: number };
+export type TimelineEvent = { id: number; lane: string; year: number; end?: number; approx: boolean; rank: number; kind: EventKind; title: string; text?: string; why?: string; noteId: string };
+export type TimelineBridge = { id: number; title: string; text?: string; points: [string, number][] };
+export type Timeline = { lanes: TimelineLane[]; periods: TimelinePeriod[]; events: TimelineEvent[]; bridges: TimelineBridge[]; tracks: Record<string, number>; first: number; last: number };
+
+/** All timeline blocks of these notes as one timeline: regions become lanes, the first explicit order wins. */
+export function mergeTimeline(notes: Pick<Note, "id" | "content">[]): Timeline | null {
+  const lanes: TimelineLane[] = [], periods: Omit<TimelinePeriod, "track">[] = [], events: TimelineEvent[] = [], bridges: TimelineBridge[] = [];
+  let order: string[] | undefined;
+  for (const note of notes) for (const source of note.content.includes("zeitstrahl") ? fencedBlocks(note.content, "zeitstrahl") : []) {
+    const parsed = parseBlock("zeitstrahl", source);
+    if (!parsed.ok) continue;
+    const block = parsed.data, own = new Set<string>(), fallback = block.regionen[0]?.id ?? "";
+    order ??= block.reihenfolge;
+    for (const region of block.regionen) {
+      if (lanes.some(lane => lane.id === region.id)) continue;
+      own.add(region.id);
+      lanes.push({ id: region.id, name: region.name, parent: region.teil_von, noteId: note.id });
+    }
+    for (const item of block.epochen) if (own.has(item.region ?? fallback)) periods.push({ lane: item.region ?? fallback, start: item.von, end: item.bis, name: item.name });
+    for (const item of block.ereignisse) if (own.has(item.region ?? fallback)) events.push({
+      id: events.length, lane: item.region ?? fallback, year: item.jahr, end: item.bis, approx: !!item.ca, rank: item.rang, kind: item.art,
+      title: item.titel, text: item.text, why: item.warum, noteId: item.notiz ?? note.id,
+    });
+    for (const item of block.verbindungen) bridges.push({ id: bridges.length, title: item.titel, text: item.text, points: item.stationen.map(point => [point.region, point.jahr]) });
+  }
+  if (!lanes.length) return null;
+  const known = new Set(lanes.map(lane => lane.id));
+  for (const lane of lanes) if (lane.parent && (!known.has(lane.parent) || lane.parent === lane.id)) delete lane.parent;
+  // Main lanes in the given order, each followed by its parts.
+  const rank = (id: string) => { const index = order?.indexOf(id) ?? -1; return index < 0 ? 1000 + lanes.findIndex(lane => lane.id === id) : index; };
+  const sorted = [...lanes].sort((a, b) => rank(a.id) - rank(b.id));
+  const ordered = sorted.filter(lane => !lane.parent).flatMap(lane => [lane, ...sorted.filter(part => part.parent === lane.id)]);
+  // Epochs of one lane that overlap go on separate tracks.
+  const tracks: Record<string, number> = {}, placed: TimelinePeriod[] = [];
+  for (const lane of ordered) {
+    const ends: number[] = [];
+    for (const period of periods.filter(item => item.lane === lane.id).sort((a, b) => a.start - b.start)) {
+      let track = ends.findIndex(end => end <= period.start);
+      if (track < 0) { track = ends.length; ends.push(0); }
+      ends[track] = period.end;
+      placed.push({ ...period, track });
+    }
+    tracks[lane.id] = Math.max(ends.length, 1);
+  }
+  const years = [...periods.flatMap(item => [item.start, item.end]), ...events.flatMap(item => [item.year, item.end ?? item.year])];
+  return {
+    lanes: ordered, periods: placed, events, tracks,
+    bridges: bridges.map(bridge => ({ ...bridge, points: bridge.points.filter(([lane]) => known.has(lane)) })).filter(bridge => bridge.points.length > 1),
+    first: years.length ? Math.min(...years) : -1000, last: years.length ? Math.max(...years) : 2000,
+  };
+}
+
+/** The timeline of a Gebiet, from all its notes; the entry notes at the top come first. */
+export function areaTimeline(notes: Note[], topics: Topic[], rootId: string): Timeline | null {
+  const scope = getTopicDescendantIds(topics, rootId);
+  const own = notes.filter(note => !note.archived && note.topicId && scope.has(note.topicId) && note.content.includes("zeitstrahl"))
+    .sort((a, b) => Number(b.topicId === rootId) - Number(a.topicId === rootId) || a.title.localeCompare(b.title, "de"));
+  return mergeTimeline(own);
 }

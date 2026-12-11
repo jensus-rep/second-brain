@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaChain, blockKind, decisionState, fencedBlocks, parseBlock, splitSources, termOrigins } from "../lib/brain/content-blocks.ts";
+import { areaChain, areaTimeline, blockKind, decisionState, fencedBlocks, parseBlock, splitSources, termOrigins } from "../lib/brain/content-blocks.ts";
 
 const chain = { begriffe: [{ name: "Frage", typ: "konstrukt", text: "Roter Faden" }], stationen: [
   { id: "1", titel: "Fragen", thema: "sub", ergebnis: ["Frage"] },
@@ -63,4 +63,29 @@ test("a decision drops answers to questions that no longer apply", () => {
   const changed = decisionState(data, { n: "1", v: "j" });
   assert.deepEqual(changed.answers, { n: "1" });
   assert.deepEqual(changed.possible, [true, false, false]);
+});
+
+test("timeline blocks of a Gebiet merge into lanes, epochs on tracks and bridges between known regions", () => {
+  const region = (id, name, extra = {}) => ({ regionen: [{ id, name, ...extra }], epochen: [{ von: -500, bis: 100, name: "Früh" }, { von: 0, bis: 400, name: "Überlappt" }], ereignisse: [{ jahr: 10, art: "politik", titel: `Ereignis ${id}` }] });
+  const fenceTimeline = data => fence("zeitstrahl", data);
+  const notes = [
+    note("east", "sub", fenceTimeline(region("ost", "Osten"))),
+    note("part", "sub", fenceTimeline(region("insel", "Insel", { teil_von: "ost" }))),
+    note("west", "sub", fenceTimeline(region("west", "Westen"))),
+    note("entry", "root", fenceTimeline({ reihenfolge: ["west", "ost"], verbindungen: [{ titel: "Weg", stationen: [{ region: "west", jahr: 1 }, { region: "ost", jahr: 50 }] }, { titel: "Ins Leere", stationen: [{ region: "west", jahr: 1 }, { region: "mond", jahr: 2 }] }] })),
+  ];
+  const timeline = areaTimeline(notes, topics, "root");
+  assert.deepEqual(timeline.lanes.map(lane => lane.id), ["west", "ost", "insel"]);
+  assert.equal(timeline.lanes.find(lane => lane.id === "insel").noteId, "part");
+  assert.equal(timeline.tracks.ost, 2, "overlapping epochs need a second track");
+  assert.deepEqual(timeline.bridges.map(bridge => bridge.title), ["Weg"]);
+  assert.equal(timeline.events.find(event => event.lane === "west").noteId, "west");
+  assert.equal(areaTimeline(notes, topics, "other"), null);
+});
+
+test("a timeline block rejects unknown regions and reversed epochs", () => {
+  assert.equal(parseBlock("zeitstrahl", JSON.stringify({ regionen: [{ id: "a", name: "A" }], epochen: [{ region: "b", von: 1, bis: 2, name: "x" }] })).ok, false);
+  assert.equal(parseBlock("zeitstrahl", JSON.stringify({ regionen: [{ id: "a", name: "A" }], epochen: [{ von: 5, bis: 2, name: "x" }] })).ok, false);
+  assert.equal(parseBlock("zeitstrahl", JSON.stringify({})).ok, false);
+  assert.equal(parseBlock("zeitstrahl", JSON.stringify({ regionen: [{ id: "a", name: "A" }], ereignisse: [{ jahr: -44, art: "politik", titel: "Iden" }] })).ok, true);
 });

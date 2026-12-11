@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { decisionState, parseBlock, type BlockKind, type Decision, type Sentences, type Simulation, type Sorting } from "@/lib/brain/content-blocks";
+import { decisionState, parseBlock, type BlockKind, type Decision, type Sentences, type Simulation, type Sorting, type TimelineBlock } from "@/lib/brain/content-blocks";
 import { ChainView } from "./chain";
+import { TimelineInNote } from "./timeline";
 
 /** Renders one interactive block from a note. Broken blocks stay visible as text instead of breaking the entry. */
 export function LearningBlock({ kind, source }: { kind: BlockKind; source: string }) {
@@ -14,6 +15,7 @@ export function LearningBlock({ kind, source }: { kind: BlockKind; source: strin
       : kind === "entscheidung" ? <DecisionBlock data={parsed.data as Decision} />
       : kind === "zuordnen" ? <SortingBlock data={parsed.data as Sorting} />
       : kind === "satzbau" ? <SentenceBlock data={parsed.data as Sentences} />
+      : kind === "zeitstrahl" ? <TimelineInNote data={parsed.data as TimelineBlock} source={source} />
       : <SimulationBlock data={parsed.data as Simulation} />}
   </div>;
 }

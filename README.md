@@ -7,7 +7,8 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 ## Funktionen
 
 - Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten. Ein Gebiet mit fester Reihenfolge erscheint als Prozesskette, jedes andere als Logikbaum.
-- Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau und Simulation.
+- Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau, Simulation und Zeitstrahl.
+- Zeitstrahl: Weltregionen nebeneinander auf einer Zeitachse, mit Epochen, Ereignissen, Verbindungen zwischen Regionen und einer Linie für „gleichzeitig“. Auf dem Handy läuft die Zeit senkrecht, zwei Regionen nebeneinander.
 - Notizen erstellen, bearbeiten, favorisieren, archivieren und wiederherstellen.
 - Übersetzungen direkt am Wort: indonesischer Grundwortschatz in erkennbar indonesischen Texten automatisch, eigene Wörter und Ausdrücke mit `[Wort](#translation "Übersetzung")`. Per Maus, Tastatur oder Antippen; auf noch verdeckten Lernkarten bleiben die Hilfen ausgeblendet.
 - Eigene Fachthemen und verschachtelte Unterthemen, Tags sowie Verbindungen und automatisch sichtbare Rückverweise.
@@ -248,7 +249,7 @@ Der Markdown-Renderer verwendet react-markdown und remark-gfm: Überschriften, L
 
 „Diagramm einfügen“ legt eine editierbare Mermaid-Vorlage an. Unterstützt sind klassische flowchart/graph-Diagramme, sequenceDiagram und mindmap. HTML, Konfigurationsdirektiven, externe Ressourcen und Bildformen sind ausgeschlossen. Das Ergebnis wird mit DOMPurify bereinigt und als isoliertes SVG-Bild angezeigt.
 
-Interaktive Lernformen stehen wie Diagramme als Codeblock im Markdown: `kette`, `entscheidung`, `zuordnen`, `satzbau` oder `simulation`, der Inhalt ist JSON nach `lib/brain/content-blocks.ts`. Eine `kette`, deren Stationen mit `thema` auf Unterthemen verweisen, macht das Gebiet ihrer Notiz zur Prozesskette. Fehlerhafte Blöcke zeigen den Fehler und den Quelltext.
+Interaktive Lernformen stehen wie Diagramme als Codeblock im Markdown: `kette`, `entscheidung`, `zuordnen`, `satzbau`, `simulation` oder `zeitstrahl`, der Inhalt ist JSON nach `lib/brain/content-blocks.ts`. Eine `kette`, deren Stationen mit `thema` auf Unterthemen verweisen, macht das Gebiet ihrer Notiz zur Prozesskette. Ohne Kette zeigt ein Gebiet mit `zeitstrahl`-Blöcken alle Blöcke seiner Notizen als einen Zeitstrahl: Jede Notiz bringt ihre Regionen mit, `reihenfolge` und `verbindungen` stehen am besten in der Einstiegsnotiz. Fehlerhafte Blöcke zeigen den Fehler und den Quelltext.
 
 Die Diagrammvorlage verläuft von oben nach unten, damit sie auch mobil lesbar bleibt. Drei Einstiegsnotizen neuer Sammlungen erklären Verstehen, Verbindungen und Lernplanung zusätzlich mit SVG-Diagrammen. `test:comparisons` prüft Tabellen auf Desktop und bei 320/390 Pixel Breite, lange Wörter, Links, Vorschau, Lernkarten und die Diagramme; lokale Ausgangsdaten werden anschließend wiederhergestellt.
 
