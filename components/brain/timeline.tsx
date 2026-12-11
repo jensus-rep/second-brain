@@ -9,6 +9,7 @@ import { rootTopicId } from "@/lib/brain/areas";
 import { useKnowledge } from "./knowledge-context";
 
 const KIND_LABELS: Record<EventKind, string> = { politik: "Politik & Krieg", kultur: "Religion & Kultur", wissen: "Wissen & Technik", handel: "Handel & Wirtschaft" };
+const KIND_SHORT: Record<EventKind, string> = { politik: "Politik", kultur: "Kultur", wissen: "Wissen", handel: "Handel" };
 const KIND_HUES: Record<EventKind, number> = { politik: 2, kultur: 3, wissen: 0, handel: 1 };
 const PRESETS: [string, number, number][] = [["3000–800 v. Chr.", -3050, -750], ["800 v.–500 n. Chr.", -850, 550], ["500–1300", 450, 1350], ["1300–1700", 1250, 1750], ["1700–1900", 1680, 1920], ["Seit 1900", 1890, 2030]];
 const THIS_YEAR = new Date().getFullYear();
@@ -19,6 +20,7 @@ type Selection = { type: "event" | "bridge"; id: number } | null;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const fmt = (year: number) => year < 0 ? `${-year} v. Chr.` : year < 500 ? `${year} n. Chr.` : String(year);
 const fmtTick = (year: number) => year === 0 ? "Zeitenwende" : year < 0 ? `${-year} v. Chr.` : String(year);
+const phoneTick = (year: number) => year === 0 ? <b>0</b> : year < 0 ? <><b>{-year}</b><small>v. Chr.</small></> : <b>{year}</b>;
 const fmtEnd = (year: number) => year >= THIS_YEAR ? "heute" : fmt(year);
 function fmtEvent(event: TimelineEvent) {
   const prefix = event.approx ? "ca. " : "";
@@ -197,9 +199,9 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
       if (period.lane !== laneId || x(period.end) < 0 || x(period.start) > length) continue;
       const a = Math.max(x(period.start), -3), b = Math.min(x(period.end), length + 3), extent = b - a;
       if (extent < 2) continue;
-      const style = horizontal ? { left: a + 1, width: Math.max(extent - 2, 1), top: offset + period.track * TRACK } : { left: offset + 3 + period.track * 16, top: a + 1, height: Math.max(extent - 2, 1) };
-      items.push(<button key={`p${period.name}${period.start}`} type="button" className={"tl-period" + (period.track % 2 ? " is-alt" : "")} style={style} title={`${period.name}: ${fmt(period.start)} bis ${fmtEnd(period.end)}`}
-        onClick={() => { const end = Math.min(period.end, max), span = Math.max((end - period.start) * 1.24, MIN_SPAN); goTo({ start: (period.start + end) / 2 - span / 2, span }); }}>{extent > (horizontal ? 34 : 44) ? period.name : ""}</button>);
+      const style = horizontal ? { left: a + 1, width: Math.max(extent - 2, 1), top: offset + period.track * TRACK } : { left: offset + 6 + period.track * 9, top: a + 1, height: Math.max(extent - 2, 1) };
+      items.push(<button key={`p${period.name}${period.start}`} type="button" className={"tl-period" + (period.track % 2 ? " is-alt" : "") + (!horizontal && period.start <= now && period.end >= now ? " is-now" : "")} style={style} title={`${period.name}: ${fmt(period.start)} bis ${fmtEnd(period.end)}`}
+        onClick={() => { const end = Math.min(period.end, max), span = Math.max((end - period.start) * 1.24, MIN_SPAN); goTo({ start: (period.start + end) / 2 - span / 2, span }); }} aria-label={horizontal ? undefined : `${period.name}, ${fmt(period.start)} bis ${fmtEnd(period.end)}`}>{horizontal && extent > 34 ? period.name : ""}</button>);
     }
     if (horizontal) {
       const rows: [number, number][][] = Array.from({ length: ROWS }, () => []), base = offset + (tracks[laneId] ?? 1) * TRACK + 4;
@@ -219,14 +221,14 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
           style={flip ? { right: length - start - 8, top } : { left: start - 4, top }} title={fmtEvent(event)} aria-label={label} onClick={() => openEvent(event.id)}><span>{event.title}</span></button>);
       }
     } else {
-      const width = (size.width - 44) / 2, left = offset + 3 + (tracks[laneId] ?? 1) * 16 + 4, taken: [number, number][] = [];
+      const width = (size.width - 44) / 2, left = offset + 6 + (tracks[laneId] ?? 1) * 9 + 5, taken: [number, number][] = [];
       for (const event of eventsIn(laneId)) {
         const at = x(event.year), top = Math.max(at - 8, 2), bottom = top + 36;
         if (at > length + 4) continue;
         const label = `${event.title}, ${fmtEvent(event)}`, hue = KIND_HUES[event.kind], chosen = isSelected("event", event.id) ? " is-selected" : "";
         if (!taken.every(([p, q]) => bottom < p || top > q) || bottom > length + 20) { items.push(<button key={`e${event.id}`} type="button" className={"tl-event is-minor" + chosen} data-hue={hue} style={{ left, top: at - 6 }} aria-label={label} onClick={() => openEvent(event.id)} />); continue; }
         taken.push([top, bottom]);
-        items.push(<button key={`e${event.id}`} type="button" className={"tl-event is-wrap" + (event.rank === 1 ? " is-top" : "") + chosen} data-hue={hue} style={{ left, top, width: width - (left - offset) - 3 }} aria-label={label} onClick={() => openEvent(event.id)}><span>{event.title}</span></button>);
+        items.push(<button key={`e${event.id}`} type="button" className={"tl-event is-wrap" + (event.rank === 1 ? " is-top" : "") + chosen} data-hue={hue} style={{ left, top, width: width - (left - offset) - 6 }} aria-label={label} onClick={() => openEvent(event.id)}><span>{event.title}</span></button>);
       }
       void column;
     }
@@ -270,15 +272,18 @@ export function TimelineView({ timeline, focus }: { timeline: Timeline; focus?: 
           <span className="tl-zoom"><Button variant="outline" size="icon" aria-label="Zeit stauchen" onClick={() => zoomBy(1.6)}><Minus size={16} /></Button><Button variant="outline" size="icon" aria-label="Zeit auseinanderziehen" onClick={() => zoomBy(.62)}><Plus size={16} /></Button></span>
         </div>
       </div>
-      <div className="tl-kinds" role="group" aria-label="Arten von Ereignissen">{EVENT_KINDS.map(kind => <button key={kind} type="button" data-hue={KIND_HUES[kind]} aria-pressed={kinds.has(kind)} onClick={() => setKinds(current => { const next = new Set(current); if (next.has(kind) && next.size > 1) next.delete(kind); else next.add(kind); return next; })}><i />{KIND_LABELS[kind]}</button>)}</div>
-      {phone && <div className="tl-pick">{pick.map((id, index) => <select key={index} aria-label={index ? "Rechte Region" : "Linke Region"} value={id} onChange={event => setPick(current => { const next = [...current] as [string, string]; next[index] = event.target.value; return next; })}>{lanes.map(lane => <option key={lane.id} value={lane.id}>{lane.name}</option>)}</select>)}</div>}
+      <div className="tl-kinds" role="group" aria-label="Arten von Ereignissen">{EVENT_KINDS.map(kind => <button key={kind} type="button" data-hue={KIND_HUES[kind]} aria-label={KIND_LABELS[kind]} aria-pressed={kinds.has(kind)} onClick={() => setKinds(current => { const next = new Set(current); if (next.has(kind) && next.size > 1) next.delete(kind); else next.add(kind); return next; })}><i />{phone ? KIND_SHORT[kind] : KIND_LABELS[kind]}</button>)}</div>
     </div>
 
     <div className="tl-stage">
+      {phone && <div className="tl-pick">{pick.map((id, index) => <label key={index}>
+        <span className="tl-pick-name"><select aria-label={index ? "Rechte Region" : "Linke Region"} value={id} onChange={event => setPick(current => { const next = [...current] as [string, string]; next[index] = event.target.value; return next; })}>{lanes.map(lane => <option key={lane.id} value={lane.id}>{lane.name}</option>)}</select><ChevronDown size={15} aria-hidden /></span>
+        <small>{periods.filter(period => period.lane === id && period.start <= now && period.end >= now).map(period => period.name).join(" · ") || "\u00a0"}</small>
+      </label>)}</div>}
       <div ref={plotRef} className="tl-plot" style={phone ? undefined : { height: plotHeight }} tabIndex={0} aria-label="Zeitstrahl. Pfeiltasten gehen durch die Zeit, Plus und Minus zoomen."
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onKeyDown={keyDown}>
         {size.width > 0 && <>
-          {ticks(view, length, phone ? 72 : 112).filter(tick => x(tick) > (phone ? 8 : 26) && x(tick) < length - (phone ? 8 : 26)).map(tick => <span key={tick}><i className="tl-grid" style={phone ? { top: x(tick) } : { left: x(tick) }} /><span className="tl-tick" style={phone ? { top: x(tick) } : { left: x(tick) }}>{fmtTick(tick)}</span></span>)}
+          {ticks(view, length, phone ? 72 : 112).filter(tick => x(tick) > (phone ? 8 : 26) && x(tick) < length - (phone ? 8 : 26)).map(tick => <span key={tick}><i className="tl-grid" style={phone ? { top: x(tick) } : { left: x(tick) }} /><span className="tl-tick" style={phone ? { top: x(tick) } : { left: x(tick) }}>{phone ? phoneTick(tick) : fmtTick(tick)}</span></span>)}
           {phone ? shownLanes.map((lane, index) => { const offset = 44 + index * (size.width - 44) / 2; return <div key={lane.id + index}><i className="tl-rule" style={{ left: offset }} />{renderLane(lane.id, offset, false, index)}</div>; })
             : shownLanes.map(lane => { const g = geometry.get(lane.id)!; return <div key={lane.id}><i className={"tl-lane" + (lane.parent ? " is-part" : "")} style={{ top: g.top, height: g.height }} />{renderLane(lane.id, g.top + LABEL, true, 0)}</div>; })}
           {bridgeLayer}
