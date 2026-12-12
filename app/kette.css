@@ -308,6 +308,7 @@ button.chain-entry:hover b { text-decoration: underline; text-underline-offset: 
   .k-actions .today-start { flex: 1; min-width: 0; height: auto; justify-content: space-between; white-space: normal; text-align: left; }
   .landscape-map { height: auto; min-height: 0; aspect-ratio: 400 / 640; max-height: 68svh; }
   .landscape-info { min-height: 108px; align-content: flex-start; }
+  .landscape.is-zoomed .landscape-info { position: sticky; bottom: var(--mobile-navigation-height, 0px); z-index: 2; min-height: 0; padding-bottom: 14px; background: var(--background, #fff); }
   .landscape-info .k-actions, .tree-detail .k-actions { width: 100%; }
   .landscape-info .k-actions > *, .tree-detail .k-actions > * { flex: 1; }
   .k-head .k-actions .today-start { padding-inline: 18px; font-size: .9375rem; letter-spacing: -.01em; }

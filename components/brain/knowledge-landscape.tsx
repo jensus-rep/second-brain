@@ -80,7 +80,7 @@ export function KnowledgeLandscape({ workspace, actions, onOpenArea }: { workspa
 
   const shown = hovered ?? area ?? null;
   const count = data.areas.length;
-  return <section className="landscape" aria-label="Wissenslandkarte">
+  return <section className={"landscape" + (zoomed ? " is-zoomed" : "")} aria-label="Wissenslandkarte">
     <div className="k-head"><h1>{data.notes} {data.notes === 1 ? "Eintrag" : "Einträge"}{count > 0 && `, ${NUMBERS[count] ?? count} ${count === 1 ? "Gebiet" : "Gebiete"}`}</h1>{actions}</div>
     {count > 0 && <>
       <svg ref={svgRef} className="landscape-map" tabIndex={-1} viewBox={box.join(" ")} role="group" aria-label={area ? area.title : "Alle Gebiete"} onKeyDown={event => { if (event.key === "Escape" && zoomed) zoomTo(null); }}>
