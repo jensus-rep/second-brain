@@ -18,8 +18,8 @@ export function FlashcardDeckPicker({ decks, selectedId, disabled, studying, onS
   const terms = query.toLocaleLowerCase("de").trim().split(/\s+/).filter(Boolean);
   const matches = decks.filter(deck => terms.every(term => `${deck.title} ${deck.description}`.toLocaleLowerCase("de").includes(term)));
   return <>
-    <Button type="button" variant="outline" className="flashcard-deck-trigger" disabled={disabled} onClick={() => { setQuery(""); setOpen(true); }}>
-      <ArrowRightLeft size={16} aria-hidden="true" />Deck wechseln
+    <Button type="button" variant="outline" className="flashcard-deck-trigger" aria-label="Deck wechseln" title="Deck wechseln" disabled={disabled} onClick={() => { setQuery(""); setOpen(true); }}>
+      <ArrowRightLeft size={16} aria-hidden="true" /><span>Deck wechseln</span>
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flashcard-deck-dialog">

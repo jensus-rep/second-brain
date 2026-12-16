@@ -272,6 +272,7 @@ try {
   await expect(wholeSubject).toContainText("3 Aufgaben");
   const subjectId = await wholeSubject.getAttribute("value");
   await page.getByLabel("Lernsammlung für Tests", { exact: true }).selectOption(subjectId);
+  await page.getByRole("tab", { name: "Aufgaben" }).click();
   await expect(page.locator(".quiz-history").last().getByRole("button", { name: /^Aufgabe bearbeiten:/ })).toHaveCount(3);
   }
 
@@ -373,6 +374,7 @@ try {
   async function createScopedQuestion(scopeId, scopeTitle, prompt) {
     await navigate("Tests & Übungen");
     await page.getByLabel("Lernsammlung für Tests", { exact: true }).selectOption(scopeId);
+    await page.getByRole("tab", { name: "Aufgaben" }).click();
     await click("Neue Testaufgabe");
     const editor = page.getByRole("dialog", { name: "Neue Testaufgabe", exact: true });
     await expect(editor).toContainText(`Die neue Aufgabe gehört zur Lernsammlung „${scopeTitle}“.`);
@@ -393,6 +395,7 @@ try {
     await reload();
     await navigate("Tests & Übungen");
     await page.getByLabel("Lernsammlung für Tests", { exact: true }).selectOption(scopeId);
+    await page.getByRole("tab", { name: "Aufgaben" }).click();
     await expect(button(`Aufgabe bearbeiten: ${prompt}`)).toBeVisible();
     return createdQuestion;
   }

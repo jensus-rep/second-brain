@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FULL_RUNS_PER_SUBJECT, difficultyLabels, isCorrect, learningProfile, reminderCalendar, restoreQuestion, selectQuestions } from "@/lib/brain/quiz";
 import { quizExamples } from "@/lib/brain/quiz-examples";
@@ -343,6 +344,8 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
   const [resultId, setResultId] = useState<string | null>(() => requestedResult?.id ?? null);
   const [selectedResultRequest, setSelectedResultRequest] = useState<string | null>(resultRequest?.id ?? null);
   const [journal, setJournal] = useState(false);
+  const [quizTab, setQuizTab] = useState("start");
+  const quizScroll = useRef<HTMLDivElement>(null);
   const [launching, setLaunching] = useState(false);
   const [continuing, setContinuing] = useState(false);
   const continuingRequest = useRef(false);
@@ -573,9 +576,113 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
     </div>;
   }
 
-  return <div className="quizzes"><div className="quiz-actions"><Button onClick={() => setEditing(newQuestion(subject))} disabled={saving}><Plus size={16} />Neue Testaufgabe</Button><Button variant="outline" disabled={saving || quizExamples.every(q => workspace.quizQuestions.some(existing => existing.id === q.id))} onClick={() => void save(w => ({ ...w, quizQuestions: [...w.quizQuestions, ...quizExamples.filter(q => !w.quizQuestions.some(existing => existing.id === q.id))] }), "Beispielaufgaben hinzugefügt")}><ClipboardCheck size={16} />Beispiele hinzufügen</Button></div><p className="small-note">12 Beispielaufgaben in drei Stufen: Projektmanagement am Scrum-Beispiel und Produktmanagement mit Discovery-Risiken. Eigene Aufgaben kannst du für jedes Fachthema anlegen.</p><section className="quiz-panel quiz-collection-scope"><label className="field"><span>Lernsammlung für den Test</span><select aria-label="Lernsammlung für Tests" value={collection?.id ?? ""} onChange={event => { onCollectionChange?.(event.target.value); setJournal(false); }}><option value="">Alle Testaufgaben ({workspace.quizQuestions.length})</option>{collections.map(item => <option key={item.id} value={item.id}>{item.title} ({collectionItems(workspace, item).questions.length} Aufgaben)</option>)}</select></label><p className="small-note">{collection && contents ? `${collection.title}: insgesamt ${contents.questions.length} Testaufgaben, ${contents.notes.length} Notizen und ${contents.cards.length} Lernkarten. Die folgende Vorbereitung und neue Testrunden verwenden diese Auswahl.` : `Gesamter Bestand: ${workspace.quizQuestions.length} Testaufgaben. Wähle eine Lernsammlung, um zusammengehörende Inhalte zu üben.`}</p></section><QuizPreparation subject={subject} areas={preparationAreas(preparationWorkspace, subject)} workspace={workspace} saving={saving || launching || workspace.quizRuns.length >= 200} onStart={(concept, allQuestions) => void startPreparation(concept, allQuestions)} onOpenNote={onOpenNote} /><section className="quiz-panel"><div className="quiz-config"><label className="field"><span>Fachthema für den Test</span><select aria-label="Fachthema für den Test" value={subject} onChange={e => { setSubject(e.target.value); setJournal(false); }}>{subjects.map(s => <option key={s}>{s}</option>)}</select></label><label className="field"><span>Modus</span><select aria-label="Modus" value={mode} onChange={e => setMode(e.target.value as QuizRun["mode"])}><option value="practice">Adaptiv üben</option><option value="exam">Prüfungssimulation</option></select></label><label className="field"><span>Aufgabenanzahl</span><select aria-label="Aufgabenanzahl" value={count} onChange={e => setCount(Number(e.target.value))}>{[2, 3, 6, 10, 20].map(n => <option key={n} value={n}>{n}</option>)}</select></label>{mode === "exam" && <label className="field"><span>Zeitlimit</span><select aria-label="Zeitlimit" value={minutes} onChange={e => setMinutes(Number(e.target.value))}><option value={0}>Ohne Zeitlimit</option>{[5, 10, 20, 30].map(n => <option key={n} value={n}>{n} Minuten</option>)}</select></label>}</div><p>{mode === "practice" ? "Direkte Erklärungen nach jeder Antwort. Schwächere Bereiche kommen zuerst. Nach zwei richtigen Antworten auf der aktuellen Stufe steigt das Niveau; bei einem Fehler geht es eine Stufe zurück. Die nächste Runde berücksichtigt deinen gespeicherten Lernstand." : "Zufällige Aufgaben aus dem gewählten Fachthema. Bis zur Abgabe bleiben die Lösungen verborgen; gespeicherte Antworten kannst du über die Aufgabennummern ändern."}</p><p>{pool.length ? `${selectQuestions(scopedQuestions, workspace.quizRuns, subject, mode, count).length} unterschiedliche Aufgaben aus ${pool.length} verfügbaren Aufgaben.` : "Füge Beispiele oder eigene Testaufgaben hinzu, um zu starten."} {workspace.quizRuns.length >= 200 && "Die Grenze von 200 gespeicherten Runden ist erreicht."}</p><Button disabled={saving || launching || !pool.length || workspace.quizRuns.length >= 200} onClick={async () => {
-    const startedAt = new Date().toISOString();
-    const run: QuizRun = { id: crypto.randomUUID(), subject, mode, ...(collection ? { collectionId: collection.id } : {}), startedAt, deadlineAt: mode === "exam" && minutes ? new Date(Date.parse(startedAt) + minutes * 60000).toISOString() : null, finishedAt: null, questions: selectQuestions(scopedQuestions, workspace.quizRuns, subject, mode, count).map(question => withLearningNotes(question)), answers: [] };
-    await persistRun(run, "Testrunde gestartet");
-  }}><RotateCcw size={16} />{mode === "exam" ? "Simulation starten" : "Übungsrunde starten"}</Button></section>{profile.length > 0 && <section className="quiz-panel"><h2>Deine Lernbereiche</h2><p className="small-note">Dein Lernstand gilt für denselben Lernbereich in allen Sammlungen.</p><div className="quiz-profile">{profile.map(p => <article key={p.concept}><h3>{p.concept}</h3><p>Nächste Stufe: {difficultyLabels[p.level]}</p><small>{p.correct} richtig · {p.wrong} falsch{p.lastWrong ? " · Wiederholung empfohlen" : ""}</small></article>)}</div><Button variant="outline" onClick={() => setJournal(!journal)}>{journal ? "Fehlerjournal schließen" : `Fehlerjournal öffnen (${mistakes.length})`}</Button></section>}{journal && <section aria-label="Fehlerjournal"><h2 className="quiz-journal-title">Was ich verwechselt habe</h2>{!mistakes.length && <p>Noch keine falsch beantworteten Aufgaben in diesem Fachthema.</p>}{mistakes.map(({ run, question, answer }) => <article className="quiz-panel" key={run.id + question.id}><p className="small-note">{dateLabel(answer.answeredAt)} · {question.concept}</p><h3>{question.prompt}</h3><Feedback question={question} answer={answer} run={run} workspace={workspace} save={save} saving={saving} onOpenNote={onOpenNote} /></article>)}</section>}<LearningReminders workspace={workspace} save={save} saving={saving} /><ReminderForm subject={subject} workspace={workspace} save={save} saving={saving} />{scopedRuns.some(r => r.finishedAt) && <section className="quiz-panel"><h2>Bisherige Testrunden</h2><ul className="quiz-history">{[...scopedRuns].filter(r => r.finishedAt).reverse().map(r => <li key={r.id}><button onClick={() => setResultId(r.id)}><span>{r.subject} · {r.mode === "exam" ? "Simulation" : "Übung"}</span><small>{dateLabel(r.finishedAt!)} · {r.questions.filter(q => isCorrect(q, r.answers.find(a => a.questionId === q.id)?.selectedOptionIds ?? [])).length}/{r.questions.length} richtig</small></button></li>)}</ul></section>}{pool.length > 0 && <section className="quiz-panel"><h2>Aufgaben verwalten</h2><ul className="quiz-history">{pool.map(q => <li key={q.id}><div><span>{q.prompt}</span><small>{q.concept} · {difficultyLabels[q.difficulty]}</small></div><Button variant="ghost" size="icon" onClick={() => setEditing(withLearningNotes(q, workspace.notes))} aria-label={"Aufgabe bearbeiten: " + q.prompt}><Pencil size={16} /></Button></li>)}</ul><p className="small-note">Die letzten {FULL_RUNS_PER_SUBJECT} Runden je Fachthema behalten die damaligen Aufgaben und Erklärungen, auch wenn du eine Aufgabe bearbeitest. Ältere Runden behalten Antworten und Ergebnis; Wortlaut und Erklärungen zeigen sie aus der aktuellen Aufgabe.</p></section>}{editing && <QuestionEditor key={editing.id} question={editing} collectionId={collection?.id} workspace={workspace} save={save} saving={saving} onClose={() => setEditing(null)} />}</div>;
+  const createQuestions = <div className="quiz-actions quiz-create">
+    <Button onClick={() => setEditing(newQuestion(subject))} disabled={saving}><Plus size={16} />Neue Testaufgabe</Button>
+    <Button variant="outline" disabled={saving || quizExamples.every(q => workspace.quizQuestions.some(existing => existing.id === q.id))} onClick={() => void save(w => ({ ...w, quizQuestions: [...w.quizQuestions, ...quizExamples.filter(q => !w.quizQuestions.some(existing => existing.id === q.id))] }), "Beispielaufgaben hinzugefügt")}><ClipboardCheck size={16} />Beispiele hinzufügen</Button>
+  </div>;
+  const finishedRuns = scopedRuns.filter(run => run.finishedAt).reverse();
+  function historyItem(run: QuizRun) {
+    const correct = run.questions.filter(q => isCorrect(q, run.answers.find(answer => answer.questionId === q.id)?.selectedOptionIds ?? [])).length;
+    return <li key={run.id}>
+      <button onClick={() => setResultId(run.id)}>
+        <span>{run.subject} · {run.mode === "exam" ? "Simulation" : "Übung"}</span>
+        <small>{dateLabel(run.finishedAt!)} · {correct}/{run.questions.length} richtig</small>
+      </button>
+    </li>;
+  }
+  const availableCount = selectQuestions(scopedQuestions, workspace.quizRuns, subject, mode, count).length;
+  return <Tabs className="quizzes quiz-home atlas-board" value={quizTab} onValueChange={tab => {
+    setQuizTab(tab);
+    if (quizScroll.current) quizScroll.current.scrollTop = 0;
+  }}>
+    <TabsList aria-label="Testbereich">
+      <TabsTrigger value="start">Üben</TabsTrigger>
+      <TabsTrigger value="prepare">Vorbereitung</TabsTrigger>
+      <TabsTrigger value="history">Verlauf</TabsTrigger>
+      <TabsTrigger value="questions">Aufgaben</TabsTrigger>
+    </TabsList>
+    <div className="quiz-scroll" ref={quizScroll}>
+      <section className="quiz-collection-scope" aria-label="Auswahl für den Test">
+        <label className="field"><span>Lernsammlung</span>
+          <select aria-label="Lernsammlung für Tests" value={collection?.id ?? ""} onChange={event => { onCollectionChange?.(event.target.value); setJournal(false); }}>
+            <option value="">Alle Testaufgaben ({workspace.quizQuestions.length})</option>
+            {collections.map(item => <option key={item.id} value={item.id}>{item.title} ({collectionItems(workspace, item).questions.length} Aufgaben)</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Fachthema</span>
+          <select aria-label="Fachthema für den Test" value={subject} onChange={event => { setSubject(event.target.value); setJournal(false); }}>
+            {subjects.map(s => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        {collection && contents && <small>Die Sammlung enthält insgesamt {contents.questions.length} Testaufgaben, {contents.notes.length} Notizen und {contents.cards.length} Lernkarten.</small>}
+      </section>
+      <TabsContent value="start">
+        <section className="quiz-panel quiz-start">
+          <div className="quiz-config">
+            <label className="field"><span>Modus</span><select aria-label="Modus" value={mode} onChange={e => setMode(e.target.value as QuizRun["mode"])}><option value="practice">Adaptiv üben</option><option value="exam">Prüfungssimulation</option></select></label>
+            <label className="field"><span>Aufgaben</span><select aria-label="Aufgabenanzahl" value={count} onChange={e => setCount(Number(e.target.value))}>{[2, 3, 6, 10, 20].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+            {mode === "exam" && <label className="field"><span>Zeitlimit</span><select aria-label="Zeitlimit" value={minutes} onChange={e => setMinutes(Number(e.target.value))}><option value={0}>Ohne Zeitlimit</option>{[5, 10, 20, 30].map(n => <option key={n} value={n}>{n} Minuten</option>)}</select></label>}
+          </div>
+          <div className="quiz-ready">
+            <p>{pool.length ? `${availableCount} von ${pool.length} Aufgaben` : "Für diese Auswahl gibt es noch keine Aufgaben."}</p>
+            <Button disabled={saving || launching || !pool.length || workspace.quizRuns.length >= 200} onClick={async () => {
+              const startedAt = new Date().toISOString();
+              const run: QuizRun = { id: crypto.randomUUID(), subject, mode, ...(collection ? { collectionId: collection.id } : {}), startedAt, deadlineAt: mode === "exam" && minutes ? new Date(Date.parse(startedAt) + minutes * 60000).toISOString() : null, finishedAt: null, questions: selectQuestions(scopedQuestions, workspace.quizRuns, subject, mode, count).map(question => withLearningNotes(question)), answers: [] };
+              await persistRun(run, "Testrunde gestartet");
+            }}><RotateCcw size={16} />{mode === "exam" ? "Simulation starten" : "Übungsrunde starten"}</Button>
+          </div>
+          {workspace.quizRuns.length >= 200 && <p role="status">Die Grenze von 200 gespeicherten Runden ist erreicht.</p>}
+          {pool.length > 0 && <p>{mode === "practice"
+            ? "Du erhältst nach jeder Antwort eine Erklärung. Die Runde beginnt mit deinen schwächeren Themen und passt die Schwierigkeit an."
+            : "Die Aufgaben erscheinen in zufälliger Reihenfolge. Bis zur Abgabe kannst du Antworten ändern. Die Lösungen siehst du danach."}</p>}
+        </section>
+        {!pool.length && createQuestions}
+      </TabsContent>
+      <TabsContent value="prepare">
+        {pool.length ? <QuizPreparation subject={subject} areas={preparationAreas(preparationWorkspace, subject)} workspace={workspace} saving={saving || launching || workspace.quizRuns.length >= 200} onStart={(concept, allQuestions) => void startPreparation(concept, allQuestions)} onOpenNote={onOpenNote} />
+          : <p className="small-note">Wähle ein Fachthema mit Aufgaben oder lege unter „Aufgaben“ eine Frage an.</p>}
+      </TabsContent>
+      <TabsContent value="history" forceMount>
+        {profile.length > 0 && <Button className="quiz-journal-button" variant="outline" aria-expanded={journal} onClick={() => setJournal(!journal)}>
+          {journal ? "Fehlerjournal schließen" : `Fehlerjournal öffnen (${mistakes.length})`}
+        </Button>}
+        {journal && <section aria-label="Fehlerjournal">
+          <h2 className="quiz-journal-title">Was ich verwechselt habe</h2>
+          {!mistakes.length && <p>Noch keine falsch beantworteten Aufgaben in diesem Fachthema.</p>}
+          {mistakes.map(({ run, question, answer }) => <article className="quiz-panel" key={run.id + question.id}>
+            <p className="small-note">{dateLabel(answer.answeredAt)} · {question.concept}</p>
+            <h3>{question.prompt}</h3>
+            <Feedback question={question} answer={answer} run={run} workspace={workspace} save={save} saving={saving} onOpenNote={onOpenNote} />
+          </article>)}
+        </section>}
+        <section className="quiz-panel">
+          <h2>Bisherige Testrunden</h2>
+          {finishedRuns.length ? <ul className="quiz-history">
+            {finishedRuns.slice(0, 3).map(historyItem)}
+          </ul> : <p className="small-note">Hier erscheinen deine abgeschlossenen Testrunden.</p>}
+          {finishedRuns.length > 3 && <details key={collection?.id ?? "all"} className="quiz-disclosure">
+            <summary>Ältere Runden ({finishedRuns.length - 3})</summary>
+            <ul className="quiz-history">{finishedRuns.slice(3).map(historyItem)}</ul>
+          </details>}
+        </section>
+        {profile.length > 0 && <details className="quiz-panel quiz-disclosure">
+          <summary>Deine Lernbereiche ({profile.length})</summary>
+          <p className="small-note">Dein Lernstand gilt für denselben Lernbereich in allen Sammlungen.</p>
+          <div className="quiz-profile">{profile.map(p => <article key={p.concept}>
+            <h3>{p.concept}</h3>
+            <p>Nächste Stufe für dich ist „{difficultyLabels[p.level]}“.</p>
+            <small>{p.correct} richtig · {p.wrong} falsch{p.lastWrong ? " · Wiederholung empfohlen" : ""}</small>
+          </article>)}</div>
+        </details>}
+        <LearningReminders workspace={workspace} save={save} saving={saving} />
+        <ReminderForm subject={subject} workspace={workspace} save={save} saving={saving} />
+      </TabsContent>
+      <TabsContent value="questions">
+        {createQuestions}
+        {!quizExamples.every(q => workspace.quizQuestions.some(existing => existing.id === q.id)) && <p className="small-note">Die 12 Beispielaufgaben behandeln Projektmanagement und Produktmanagement in drei Schwierigkeitsstufen.</p>}
+        {pool.length > 0 && <section className="quiz-panel"><h2>Aufgaben verwalten</h2><ul className="quiz-history">{pool.map(q => <li key={q.id}><div><span>{q.prompt}</span><small>{q.concept} · {difficultyLabels[q.difficulty]}</small></div><Button variant="ghost" size="icon" onClick={() => setEditing(withLearningNotes(q, workspace.notes))} aria-label={"Aufgabe bearbeiten: " + q.prompt}><Pencil size={16} /></Button></li>)}</ul><p className="small-note">Die letzten {FULL_RUNS_PER_SUBJECT} Runden je Fachthema behalten die damaligen Aufgaben und Erklärungen, auch wenn du eine Aufgabe bearbeitest. Ältere Runden behalten Antworten und Ergebnis. Wortlaut und Erklärungen zeigen sie aus der aktuellen Aufgabe.</p></section>}
+      </TabsContent>
+    </div>
+    {editing && <QuestionEditor key={editing.id} question={editing} collectionId={collection?.id} workspace={workspace} save={save} saving={saving} onClose={() => setEditing(null)} />}
+  </Tabs>;
 }

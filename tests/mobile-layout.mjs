@@ -84,8 +84,15 @@ try {
       await reader.getByRole("button", { name: alt + " vergrößern", exact: true }).click();
       const imagebox = page.getByRole("dialog", { name: alt, exact: true });
       await loaded(imagebox.getByRole("img")); await fits(imagebox);
-      await expect.poll(() => imagebox.getByRole("img").evaluate(img => Math.abs(img.getBoundingClientRect().width - img.naturalWidth))).toBeLessThan(1);
       const imageViewport = imagebox.locator(".diagram-viewport");
+      // Like diagrams, large images open at the smaller of 150% and their original size.
+      await expect.poll(() => imageViewport.evaluate(el => {
+        const image = el.querySelector("img");
+        const fit = Math.min(el.clientWidth / image.naturalWidth, el.clientHeight / image.naturalHeight);
+        return Math.abs(image.getBoundingClientRect().width - image.naturalWidth * Math.min(1, 1.5 * fit));
+      })).toBeLessThan(1);
+      await imagebox.getByRole("button", { name: "Originalgröße anzeigen", exact: true }).click();
+      await expect.poll(() => imagebox.getByRole("img").evaluate(img => Math.abs(img.getBoundingClientRect().width - img.naturalWidth))).toBeLessThan(1);
       assert.ok(await imageViewport.evaluate(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight), "Original-size images have reachable overflow");
       await imagebox.getByRole("button", { name: "Abbildung einpassen", exact: true }).click();
       const imageBounds = await imagebox.getByRole("img").boundingBox();

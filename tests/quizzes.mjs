@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { openView } from "./navigation.mjs";
@@ -75,11 +75,13 @@ try {
   let calendar = ""; for await (const chunk of stream) calendar += chunk.toString();
   assert.match(calendar, /BEGIN:VALARM/); assert.match(calendar, /DTSTART:/);
   await reload();
+  await page.getByRole("tab", { name: "Verlauf" }).click();
   await page.getByRole("button", { name: /^Fehlerjournal öffnen/ }).click();
   await page.getByRole("region", { name: "Fehlerjournal" }).getByText(first.prompt, { exact: true }).waitFor();
   assert.equal((await snapshot()).workspace.learningReminders.length, 1);
 
   // Full simulation: exact multi-select scoring, hidden solutions, editable answers.
+  await page.getByRole("tab", { name: "Üben" }).click();
   await page.getByLabel("Fachthema für den Test").selectOption("Produktmanagement");
   await page.getByLabel("Modus", { exact: true }).selectOption("exam");
   await page.getByLabel("Aufgabenanzahl").selectOption("6");
@@ -119,6 +121,7 @@ try {
   await page.getByRole("button", { name: "Zur Testübersicht" }).click();
 
   // Create and edit a custom question without rewriting historical snapshots.
+  await page.getByRole("tab", { name: "Aufgaben" }).click();
   await page.getByRole("button", { name: "Neue Testaufgabe" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Fachthema", { exact: true }).fill("Eigene Aufgaben");
@@ -143,7 +146,7 @@ try {
   await page.screenshot({ path: ".sites-runtime/qa/quizzes-desktop.png", fullPage: true });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Quiz view should fit ${width}px`);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: `Quiz view should fit ${width}px` }).toBeLessThanOrEqual(width);
   }
   await page.screenshot({ path: ".sites-runtime/qa/quizzes-mobile.png", fullPage: true });
   assert.deepEqual(errors, [], "No browser runtime errors");

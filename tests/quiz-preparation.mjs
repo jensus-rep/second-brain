@@ -72,8 +72,9 @@ async function result(correct, total, incorrect, unanswered) {
   await expect(heading).toBeVisible();
   await expect.poll(() => summary.evaluate(element => {
     const bounds = element.getBoundingClientRect();
-    return bounds.top >= -1 && bounds.top < 10 && bounds.top < innerHeight;
-  }), { message: "Result summary immediately returns to the top of the viewport" }).toBe(true);
+    const header = document.querySelector(".atlas-header")?.getBoundingClientRect().bottom ?? 0;
+    return bounds.top >= header - 1 && bounds.top <= header + 12 && bounds.top < innerHeight;
+  }), { message: "Result summary starts directly below the sticky navigation" }).toBe(true);
   await expect(heading).toBeFocused();
   await expect(summary.locator(".quiz-result-ring-label strong")).toHaveText(`${percent}%`);
   await expect(summary.locator(".is-correct dd")).toHaveText(String(correct));
@@ -125,6 +126,7 @@ try {
   await reload();
 
   console.log("Checking preparation overview, reading material and short round");
+  await page.getByRole("tab", { name: "Vorbereitung" }).click();
   const preparation = page.locator(".quiz-preparation");
   await expect(preparation.locator(".quiz-preparation-unit")).toHaveCount(2);
   await expect(preparation.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "0 von 2 Lerneinheiten bearbeitet");
@@ -182,6 +184,7 @@ try {
   await mobileFits("Animated final result");
   await click("Zur Testübersicht");
   await reload();
+  await page.getByRole("tab", { name: "Vorbereitung" }).click();
   await expect(preparation.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 von 2 Lerneinheiten bearbeitet");
   await expect(preparation.locator(".quiz-preparation-unit.is-complete")).toHaveCount(1);
   await preparation.locator(".quiz-preparation-unit").filter({ hasText: concept }).click();
@@ -216,16 +219,20 @@ try {
   await result(1, 3, 0, 2);
   await click("Zur Testübersicht");
   await reload();
+  await page.getByRole("tab", { name: "Vorbereitung" }).click();
   await expect(preparation.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 von 2 Lerneinheiten bearbeitet");
   await expect(preparation.locator(".quiz-preparation-unit").filter({ hasText: otherConcept })).not.toHaveClass(/is-complete/);
   await mobileFits("Durable preparation progress after early finish");
   await page.screenshot({ path: ".sites-runtime/qa/quiz-preparation-overview-desktop.png", fullPage: true, animations: "disabled" });
 
   console.log("Checking exam privacy through reload and final scoring");
+  await page.getByRole("tab", { name: "Üben" }).click();
   await page.getByLabel("Modus", { exact: true }).selectOption("exam");
   await page.getByLabel("Aufgabenanzahl").selectOption("3");
   await page.getByLabel("Zeitlimit").selectOption("0");
   await click("Simulation starten");
+  await expect(page.locator(".quiz-session")).toBeVisible();
+  await expect.poll(async () => (await snapshot()).workspace.quizRuns.at(-1)?.mode).toBe("exam");
   run = (await snapshot()).workspace.quizRuns.at(-1);
   const first = run.questions[0];
   await page.getByRole("checkbox", { name: first.options.find(option => option.id === first.correctOptionIds[0]).text, exact: true }).check();
@@ -244,6 +251,7 @@ try {
 
   console.log("Checking question-editor learning links and persistence");
   await click("Zur Testübersicht");
+  await page.getByRole("tab", { name: "Aufgaben" }).click();
   await click(`Aufgabe bearbeiten: ${questions[0].prompt}`);
   const editor = page.getByRole("dialog", { name: "Testaufgabe bearbeiten", exact: true });
   await expect(editor).toBeVisible();

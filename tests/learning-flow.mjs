@@ -166,7 +166,8 @@ try {
   await expect(button("Unsicheren Bereich festigen", next)).toBeVisible();
   await expect(next.locator("p").first()).toContainText(concepts[0]);
   await expect(next.locator("p").first()).toContainText(/falsch|unsicher|Fehler|nicht/);
-  await expect(summary.getByRole("button")).toHaveCount(1);
+  await expect(summary.getByRole("button", { name: /^Falsche und offene Aufgaben ansehen/ })).toBeVisible();
+  await expect(summary.getByRole("button")).toHaveCount(2);
   await page.screenshot({ path: ".sites-runtime/qa/learning-flow-result-desktop.png", fullPage: true });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });

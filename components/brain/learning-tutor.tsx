@@ -245,7 +245,7 @@ export function LearningTutor({ mode, onModeChange, workspace, save, saving, now
   }
 
   return <section className="learning-tutor tutor-guided" aria-label="Dein Tutor">
-    <div className="tutor-focus-header"><div className="tutor-focus-title"><span className="tutor-icon"><Target size={22} aria-hidden="true" /></span><div><span className="eyebrow">DEIN TUTOR</span><h2>{recommendation.title}</h2><p>{currentMode === "exam" ? "Prüfungsnah testen. Jede Simulation passt sich an." : "Kurze Einheiten. Ein klarer nächster Schritt."}</p></div></div></div>
+    <div className={currentMode === "guided" && recommendation.title === guided.title ? "sr-only" : "tutor-focus-header"}><div className="tutor-focus-title"><span className="tutor-icon"><Target size={22} aria-hidden="true" /></span><div><span className="eyebrow">DEIN TUTOR</span><h2>{recommendation.title}</h2><p>{currentMode === "exam" ? "Prüfungsnah testen. Jede Simulation passt sich an." : "Kurze Einheiten. Ein klarer nächster Schritt."}</p></div></div></div>
 
     <Tabs value={currentMode} onValueChange={value => { const next = value as TutorMode; setLocalMode(next); onModeChange?.(next); }} className="tutor-tabs tutor-mode-tabs">
     <TabsList aria-label="Lernmodus des Tutors"><TabsTrigger value="guided">Kurze Einheiten</TabsTrigger><TabsTrigger value="exam">Prüfungssimulation</TabsTrigger></TabsList>

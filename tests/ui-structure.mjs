@@ -81,7 +81,8 @@ try {
   await screenshot("ui-collection-desktop");
   await detail.getByRole("button", { name: "Jetzt lernen", exact: true }).click();
   await expect(page.locator(".study-topline")).toContainText("1 von 2");
-  await expect(page.locator(".study-scope-line")).toContainText(aiCollection.title);
+  await expect(page.locator(".flashcard-study-deck-bar strong")).toHaveText(aiCollection.title);
+  await expect(page.locator(".study-scope-line")).toContainText("Fällige Karten wiederholen");
   assert.deepEqual((await snapshot()).workspace.cards, cards, "Opening a round alone preserves progress.");
   await visibleButton("Beenden").click();
   await visibleButton("Zur Lernsammlung").click();
@@ -89,9 +90,10 @@ try {
   await visibleButton("Alle Lernsammlungen").click();
   await page.locator(".collection-card").filter({ hasText: futureCollection.title }).click();
   await visibleButton("Jetzt lernen").click();
-  await expect(page.getByRole("alertdialog", { name: "Pausierte Lernrunde ersetzen?", exact: true })).toBeVisible();
-  await visibleButton("Neue Runde beginnen").click();
   await expect(page.locator(".study-question")).toHaveText(cards[2].question);
+  const switched = (await snapshot()).workspace;
+  assert.equal(switched.flashcardSession.collectionId, futureCollection.id);
+  assert.equal(switched.pausedFlashcardSessions.find(session => session.collectionId === aiCollection.id)?.index, 0);
   await expect(page.locator(".study-scope-line")).toContainText("Alle ausgewählten Karten üben");
   await visibleButton("Beenden").click();
   await visibleButton("Zur Lernsammlung").click();
@@ -108,6 +110,8 @@ try {
   await page.locator(".rate-known").click();
   await expect(page.locator(".error-banner")).toBeVisible();
   await visibleButton("Aktuellen Stand laden").click();
+  await expect(page.getByRole("heading", { name: "Deine Lernrunde hat sich geändert." })).toBeVisible();
+  await visibleButton("Zur Kartenübersicht").click();
   await expect(page.locator(".flashcard-start-panel")).toBeVisible();
   await expect(page.locator(".study-session")).toHaveCount(0);
   assert.deepEqual((await snapshot()).workspace.cards, cards, "Conflict reload preserves the newer revision without restarting the consumed round.");

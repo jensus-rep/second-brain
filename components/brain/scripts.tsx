@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Download, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Download, FileText, Info, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { normalizeTags, scriptSchema, type Script, type ScriptChapter, type Workspace } from "@/lib/brain/model";
 import { acknowledgeChapterSources, addScript, chapterFromNotes, chapterSourceState, editScript, newScript, removeScript, researchScriptProposal, saveScriptPosition, scriptMarkdown, scriptSourceFingerprint, scriptStatusLabels, searchScripts } from "@/lib/brain/scripts";
@@ -14,7 +15,7 @@ import { flattenTopics, getTopicOptionLabel, getTopicPathLabel } from "@/lib/bra
 import { Markdown } from "./markdown";
 import { MediaToolbar } from "./media-toolbar";
 
-type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean; query: string;
+type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean; query: string; searchBar: ReactNode;
   selectedId: string | null; onSelect: (id: string | null) => void; onOpenNote: (id: string) => void };
 
 function exportMarkdown(script: Script, workspace: Workspace) {
@@ -34,7 +35,7 @@ function ScriptEditor({ script, workspace, save, saving, onClose, onSaved }: {
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const existed = useRef(!!workspace.scripts?.some(item => item.id === script.id));
+  const [existed] = useState(() => !!workspace.scripts?.some(item => item.id === script.id));
   const busy = saving || uploading;
   const dirty = JSON.stringify(draft) !== JSON.stringify(script) || tags !== script.tags.join(", ");
   const chapter = draft.chapters.find(item => item.id === chapterId) ?? draft.chapters[0];
@@ -54,13 +55,13 @@ function ScriptEditor({ script, workspace, save, saving, onClose, onSaved }: {
     setDraft({ ...draft, chapters });
   }
   return <Dialog open onOpenChange={open => { if (!open) close(); }}><DialogContent className="editor-dialog script-editor" onInteractOutside={event => event.preventDefault()}>
-    <DialogHeader><DialogTitle>{existed.current ? "Skript bearbeiten" : "Skript anlegen"}</DialogTitle><DialogDescription>Verbinde Wissen zu einer zusammenhängenden Erklärung. Kapitel und Quellen bleiben einzeln bearbeitbar.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>{existed ? "Skript bearbeiten" : "Skript anlegen"}</DialogTitle><DialogDescription>Verbinde Wissen zu einer zusammenhängenden Erklärung. Kapitel und Quellen bleiben einzeln bearbeitbar.</DialogDescription></DialogHeader>
     <form className="editor-form" inert={busy} aria-busy={busy} onSubmit={async event => {
       event.preventDefault(); setError("");
       const candidate = { ...draft, tags: normalizeTags(tags), readingPosition: draft.readingPosition && draft.chapters.some(item => item.id === draft.readingPosition?.chapterId) ? draft.readingPosition : null };
       const result = scriptSchema.safeParse(candidate);
       if (!result.success) { setError(result.error.issues[0]?.message ?? "Bitte das Skript prüfen."); return; }
-      const ok = await save(current => existed.current ? editScript(current, script, result.data) : addScript(current, result.data,
+      const ok = await save(current => existed ? editScript(current, script, result.data) : addScript(current, result.data,
         script.id === "script-research-methods" ? "learning-collection-research-methods" : undefined), "Skript gespeichert");
       if (ok) { onSaved(script.id); onClose(); }
     }}>
@@ -141,8 +142,20 @@ function ScriptReader({ script, workspace, save, saving, onBack, onEdit, onOpenN
     void flush();
   }
   return <article className="script-reader" aria-label={script.title}>
-    <div className="script-actions"><Button variant="ghost" disabled={saving} onClick={async () => { if (await flush()) onBack(); }}><ArrowLeft size={16} />Alle Skripte</Button><span>{scriptStatusLabels[script.status]}</span><Button variant="outline" disabled={saving} onClick={async () => { if (await flush()) onEdit(); }}><Pencil size={15} />Skript bearbeiten</Button><Button variant="outline" onClick={() => exportMarkdown(script, workspace)}><Download size={15} />Markdown exportieren</Button></div>
-    <header className="script-heading"><span className="eyebrow">SKRIPT · {script.chapters.length} KAPITEL</span><h2>{script.title}</h2><p>{script.summary}</p>{script.topicId && <small>{getTopicPathLabel(workspace.topics, script.topicId)}</small>}</header>
+    <header className="script-actions">
+      <Button variant="ghost" disabled={saving} aria-label="Alle Skripte" title="Alle Skripte" onClick={async () => { if (await flush()) onBack(); }}><ArrowLeft size={18} /></Button>
+      <h1>{script.title}</h1>
+      <Popover>
+        <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="Über dieses Skript" title="Über dieses Skript"><Info size={18} /></Button></PopoverTrigger>
+        <PopoverContent className="script-info" collisionPadding={12}>
+          <strong>{scriptStatusLabels[script.status]} · {script.chapters.length} Kapitel</strong>
+          {script.summary && <p>{script.summary}</p>}
+          {script.topicId && <small>{getTopicPathLabel(workspace.topics, script.topicId)}</small>}
+        </PopoverContent>
+      </Popover>
+      <Button variant="outline" aria-label="Skript bearbeiten" title="Skript bearbeiten" disabled={saving} onClick={async () => { if (await flush()) onEdit(); }}><Pencil size={16} /><span>Skript bearbeiten</span></Button>
+      <Button variant="outline" aria-label="Markdown exportieren" title="Markdown exportieren" onClick={() => exportMarkdown(script, workspace)}><Download size={16} /><span>Markdown exportieren</span></Button>
+    </header>
     {positionError && <p role="status">Die Leseposition konnte nicht gespeichert werden. Du kannst weiterlesen. <Button variant="link" disabled={saving} onClick={() => void flush()}>Leseposition erneut speichern</Button></p>}
     <div className="script-reading-layout"><aside className="script-outline"><h3>Inhalt</h3><Button className="script-outline-toggle" variant="outline" aria-expanded={outlineOpen} aria-controls={"script-outline-" + script.id} onClick={() => setOutlineOpen(!outlineOpen)}><BookOpen size={16} />Inhaltsübersicht<span>{index + 1} / {script.chapters.length}</span></Button><div id={"script-outline-" + script.id} className={"script-outline-content" + (outlineOpen ? " is-open" : "")}><ol>{script.chapters.map((item, i) => <li key={item.id}><button aria-current={!whole && item.id === chapter.id ? "step" : undefined} onClick={() => void navigate(item.id)}><span>{i + 1}.</span><span className="script-outline-title">{item.title}{chapterSourceState(item, workspace.notes).some(source => source.state !== "current") && <small>Quelle prüfen</small>}</span></button></li>)}</ol>
       <Button variant="outline" aria-pressed={whole} disabled={saving} onClick={async () => { if (await flush()) setWhole(!whole); }}>{whole ? "Kapitelansicht" : "Gesamtes Skript lesen"}</Button><p className="small-note">Die Leseposition in der Kapitelansicht wird automatisch gespeichert.</p></div></aside>
@@ -166,25 +179,33 @@ function ScriptReader({ script, workspace, save, saving, onBack, onEdit, onOpenN
           }, "Kapitel als geprüft markiert")}><Check size={14} />Nach Prüfung als aktuell markieren</Button>}</div>}
           <Markdown content={chapter.content || "Dieses Kapitel hat noch keinen Text."} />
           {!!states.length && <div className="script-sources"><h4>Fachnotizen zu diesem Kapitel</h4>{states.map(source => <div key={source.noteId}>{source.note ? <Button variant="link" onClick={async () => { if (await flush()) onOpenNote(source.noteId); }}>{source.note.title}</Button> : <span>Fehlende Fachnotiz: {source.noteId}</span>}<small>{({ current: "Stand übernommen", changed: "Geändert – prüfen", archived: "Archiviert – prüfen", missing: "Nicht mehr vorhanden" })[source.state]}</small></div>)}</div>}
-          <div className="script-chapter-navigation"><Button variant="outline" disabled={index === 0} onClick={() => void navigate(script.chapters[index - 1].id)}><ArrowLeft size={15} />Vorheriges Kapitel</Button><span>{index + 1} / {script.chapters.length}</span><Button disabled={index === script.chapters.length - 1} onClick={() => void navigate(script.chapters[index + 1].id)}>Nächstes Kapitel<ArrowRight size={15} /></Button></div>
         </section>}
       </div>
     </div>
+    {!whole && <div className="script-chapter-navigation">
+      <Button variant="outline" aria-label="Vorheriges Kapitel" disabled={index === 0} onClick={() => navigate(script.chapters[index - 1].id)}><ArrowLeft size={16} /><span>Vorheriges Kapitel</span></Button>
+      <span>Kapitel {index + 1} / {script.chapters.length}</span>
+      <Button aria-label="Nächstes Kapitel" disabled={index === script.chapters.length - 1} onClick={() => navigate(script.chapters[index + 1].id)}><span>Nächstes Kapitel</span><ArrowRight size={16} /></Button>
+    </div>}
   </article>;
 }
 
-export function Scripts({ workspace, save, saving, query, selectedId, onSelect, onOpenNote }: Props) {
+export function Scripts({ workspace, save, saving, query, searchBar, selectedId, onSelect, onOpenNote }: Props) {
   const [editing, setEditing] = useState<Script | null>(null);
   const [status, setStatus] = useState("");
   const [topicId, setTopicId] = useState("");
   const selected = workspace.scripts?.find(script => script.id === selectedId);
   const scripts = searchScripts(workspace.scripts ?? [], query, workspace.topics).filter(script => (!status || script.status === status) && (!topicId || script.topicId === topicId));
   const proposal = researchScriptProposal(workspace);
-  return <section className="scripts-workspace" aria-label="Skripte">
+  return <section className={selected ? "scripts-workspace atlas-board" : "scripts-workspace"} aria-label="Skripte">
     {selected ? <ScriptReader key={selected.id} script={selected} workspace={workspace} save={save} saving={saving} onBack={() => onSelect(null)} onEdit={() => setEditing(selected)} onOpenNote={onOpenNote} /> : <>
-      <div className="section-heading"><div><h2>Deine Skripte</h2><p>Wissen in einem roten Faden – mit Kapiteln, Beispielen und verknüpften Fachnotizen.</p></div><Button disabled={saving || (workspace.scripts?.length ?? 0) >= 100} onClick={() => setEditing(newScript(crypto.randomUUID()))}><Plus size={16} />Neues Skript</Button></div>
+      <div className="page-heading">
+        <div><h1>Skripte</h1></div>
+        <div className="heading-actions"><Button className="primary-action" aria-label="Neues Skript" title="Neues Skript" disabled={saving || (workspace.scripts?.length ?? 0) >= 100} onClick={() => setEditing(newScript(crypto.randomUUID()))}><Plus size={18} /><span>Neues Skript</span></Button></div>
+      </div>
+      {!!workspace.scripts?.length && searchBar}
       {proposal && <div className="script-proposal"><BookOpen size={25} /><div><h3>Forschungsmethoden als zusammenhängendes Skript</h3><p>Aus deinen vorhandenen Fachnotizen: {proposal.chapters.length} Kapitel mit Einordnungen, Übergängen und Quellenverweisen.</p></div><Button variant="outline" disabled={saving || (workspace.scripts?.length ?? 0) >= 100} onClick={() => setEditing(proposal)}>Forschungsmethoden-Skript vorbereiten</Button></div>}
-      <div className="script-filters"><label>Bearbeitungsstand<select value={status} onChange={event => setStatus(event.target.value)}><option value="">Alle</option><option value="draft">Entwurf</option><option value="ready">Lesefassung</option></select></label><label>Fachthema<select value={topicId} onChange={event => setTopicId(event.target.value)}><option value="">Alle Themen</option>{flattenTopics(workspace.topics).map(({ topic }) => <option key={topic.id} value={topic.id}>{getTopicOptionLabel(workspace.topics, topic.id)}</option>)}</select></label></div>
+      {!!workspace.scripts?.length && <div className="script-filters"><label>Bearbeitungsstand<select value={status} onChange={event => setStatus(event.target.value)}><option value="">Alle</option><option value="draft">Entwurf</option><option value="ready">Lesefassung</option></select></label><label>Fachthema<select value={topicId} onChange={event => setTopicId(event.target.value)}><option value="">Alle Themen</option>{flattenTopics(workspace.topics).map(({ topic }) => <option key={topic.id} value={topic.id}>{getTopicOptionLabel(workspace.topics, topic.id)}</option>)}</select></label></div>}
       {!scripts.length && <p className="script-empty">{workspace.scripts?.length ? "Keine Skripte zu dieser Suche oder Filterauswahl." : "Lege dein erstes Skript an. Du kannst frei schreiben und Texte aus vorhandenen Fachnotizen übernehmen."}</p>}
       <div className="script-cards">{scripts.map(script => {
         const changed = script.chapters.filter(chapter => chapterSourceState(chapter, workspace.notes).some(source => source.state !== "current")).length;

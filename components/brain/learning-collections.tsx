@@ -92,7 +92,7 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
   const [editing, setEditing] = useState<LearningCollection | null>(null);
   const [topicFilter, setTopicFilter] = useState("");
   const detailHeading = useRef<HTMLHeadingElement>(null);
-  const overviewHeading = useRef<HTMLHeadingElement>(null);
+  const cards = useRef<HTMLDivElement>(null);
   const previousSelection = useRef<string | null>(null);
   const collections = learningCollections(workspace);
   const entries = collections.map(collection => ({ collection, contents: collectionItems(workspace, collection) }));
@@ -107,30 +107,44 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
   const selectedId = selected?.id ?? null;
   useEffect(() => {
     if (compact) return;
-    const heading = selectedId ? detailHeading.current : previousSelection.current ? overviewHeading.current : null;
+    const previousId = previousSelection.current;
     previousSelection.current = selectedId;
-    if (!heading) return;
-    heading.focus({ preventScroll: true });
-    heading.scrollIntoView({ block: "start" });
+    if (selectedId) {
+      detailHeading.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    } else if (previousId) {
+      const card = Array.from(cards.current?.querySelectorAll("button") ?? []).find(button => button.dataset.collection === previousId);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "nearest" });
+    }
   }, [compact, selectedId]);
   const choose = (id: string) => { setTopicFilter(""); onCollectionChange(id); if (compact) onOpenCollection?.(id); };
   const newCollection = () => setEditing({ id: crypto.randomUUID(), title: "", description: "", noteIds: [], questionIds: [], cardIds: [], pathIds: [] });
   return <section className="learning-collections" aria-label="Lernsammlungen">
+    {!compact && !selected && <div className="page-heading">
+      <div><h1>Deine Lernsammlungen</h1></div>
+      <div className="heading-actions"><Button className="primary-action" aria-label="Neue Lernsammlung" title="Neue Lernsammlung" disabled={saving || workspace.learningCollections.length >= 100} onClick={newCollection}><Plus size={18} /><span>Neue Lernsammlung</span></Button></div>
+    </div>}
     {!compact && <TopicStructureSetup workspace={workspace} save={save} saving={saving} />}
-    {(compact || !selected) && <><div className="section-heading"><div><h2 ref={overviewHeading} tabIndex={-1}>Deine Lernsammlungen</h2><p>Bündle Wissen und Übungen aus mehreren Themen für ein gemeinsames Lernziel.</p></div><Button variant="outline" size="sm" disabled={saving || workspace.learningCollections.length >= 100} onClick={newCollection}><Plus size={15} />Neue Lernsammlung</Button></div>
-    <div className="collection-cards">{displayedEntries.map(({ collection, contents }) => {
-      return <button type="button" className={`collection-card${selected?.id === collection.id ? " is-selected" : ""}`} key={collection.id} onClick={() => choose(collection.id)} aria-pressed={selected?.id === collection.id}>
+    {(compact || !selected) && <>{compact && <div className="section-heading"><h2>Deine Lernsammlungen</h2><Button variant="outline" size="sm" aria-label="Neue Lernsammlung" title="Neue Lernsammlung" disabled={saving || workspace.learningCollections.length >= 100} onClick={newCollection}><Plus size={16} /><span>Neue Lernsammlung</span></Button></div>}
+    <div className="collection-cards" ref={cards}>{displayedEntries.map(({ collection, contents }) => {
+      return <button type="button" className={`collection-card${selected?.id === collection.id ? " is-selected" : ""}`} key={collection.id} data-collection={collection.id} onClick={() => choose(collection.id)} aria-pressed={selected?.id === collection.id}>
         <span className="collection-card-icon"><FolderOpen size={22} aria-hidden="true" /></span><h3>{collection.title}</h3>{collection.description && <p>{collection.description}</p>}
-        <div className="collection-card-counts"><span>{contents.notes.length} Notizen</span><span>{contents.cards.length} Lernkarten</span><span>{contents.questions.length} Testaufgaben</span>{contents.scripts.length > 0 && <span>{contents.scripts.length} Skripte</span>}</div>
-        <small>{contents.topics.length} Fachthemen · Gesamter Bestand dieser Sammlung</small>
-        <span className="collection-card-open">Sammlung öffnen <ArrowRight size={16} aria-hidden="true" /></span>
+        <div className="collection-card-counts">
+          <span>{contents.notes.length} {contents.notes.length === 1 ? "Notiz" : "Notizen"}</span>
+          <span>{contents.cards.length} {contents.cards.length === 1 ? "Lernkarte" : "Lernkarten"}</span>
+          <span>{contents.questions.length} {contents.questions.length === 1 ? "Testaufgabe" : "Testaufgaben"}</span>
+          {contents.scripts.length > 0 && <span>{contents.scripts.length} {contents.scripts.length === 1 ? "Skript" : "Skripte"}</span>}
+        </div>
+        <small>{contents.topics.length} {contents.topics.length === 1 ? "Fachthema" : "Fachthemen"}</small>
+        <span className="collection-card-open"><span className="sr-only">Sammlung öffnen</span><ArrowRight size={18} aria-hidden="true" /></span>
       </button>;
     })}</div>
     {compact && entries.length > displayedEntries.length && onOpenAllCollections && <div className="collection-overview-footer"><span>{entries.length} Lernsammlungen insgesamt</span><Button variant="outline" size="sm" onClick={onOpenAllCollections}>Alle Lernsammlungen ansehen<ArrowRight size={15} aria-hidden="true" /></Button></div>}
     {!collections.length && <p className="collection-empty">Stelle deine erste Lernsammlung aus zusammengehörenden Notizen und Aufgaben zusammen.</p>}</>}
     {!compact && selected && items && <article className="collection-detail" aria-label={`Lernsammlung ${selected.title}`}>
       <Button className="collection-back" variant="ghost" size="sm" onClick={() => choose("")}><ArrowLeft size={16} />Alle Lernsammlungen</Button>
-      <div className="collection-detail-heading"><div><span className="eyebrow">LERNSAMMLUNG</span><h2 ref={detailHeading} tabIndex={-1}>{selected.title}</h2>{selected.description && <p>{selected.description}</p>}</div><Button variant="outline" size="sm" disabled={saving} onClick={() => setEditing(selected)}><Pencil size={15} />Sammlung bearbeiten</Button></div>
+      <div className="collection-detail-heading"><div><h1 ref={detailHeading} tabIndex={-1}>{selected.title}</h1>{selected.description && <p>{selected.description}</p>}</div><Button variant="outline" size="sm" aria-label="Sammlung bearbeiten" title="Sammlung bearbeiten" disabled={saving} onClick={() => setEditing(selected)}><Pencil size={16} /><span>Sammlung bearbeiten</span></Button></div>
       <div className="collection-actions">
         {onStartCards && <Button onClick={() => onStartCards(selected.id)} disabled={!items.cards.length}><Play size={16} />Jetzt lernen</Button>}
         <Button variant={onStartCards ? "outline" : "default"} onClick={() => onOpenCards(selected.id)} disabled={!items.cards.length}><Layers3 size={16} />Lernkarten öffnen</Button>

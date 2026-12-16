@@ -70,3 +70,7 @@
   .mobile-menu-heading [data-slot="sheet-description"], .mobile-menu-footer > span { display: none; }
   .mobile-menu-footer { padding: 4px 0; justify-content: flex-end; }
 }
+@media (min-width: 520px) and (max-width: 767px) and (max-height: 500px) {
+  :root { --mobile-navigation-height: calc(55px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-navigation-item { flex-direction: row; gap: 7px; height: 44px; }
+}

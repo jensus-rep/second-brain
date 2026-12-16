@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import type { Note, Topic, Workspace } from "@/lib/brain/model";
@@ -28,7 +28,6 @@ export function LogicTree({ rootId, focusId }: { rootId: string; focusId?: strin
   });
   const treeRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const detailRef = useRef<HTMLElement>(null);
   const [lines, setLines] = useState<{ d: string; active: boolean }[]>([]);
   const columns = useMemo(() => {
     const result: Node[][] = [];
@@ -45,6 +44,7 @@ export function LogicTree({ rootId, focusId }: { rootId: string; focusId?: strin
     const tree = treeRef.current;
     if (!tree) return;
     const draw = () => {
+      if (window.matchMedia("(max-width: 767px)").matches) return;
       const base = tree.getBoundingClientRect();
       const cols = [...tree.querySelectorAll<HTMLElement>(".tree-column")];
       setLines(cols.flatMap((column, index) => {
@@ -60,6 +60,7 @@ export function LogicTree({ rootId, focusId }: { rootId: string; focusId?: strin
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(tree);
+    if (scrollRef.current) observer.observe(scrollRef.current);
     return () => observer.disconnect();
   }, [columns, path]);
 
@@ -68,8 +69,14 @@ export function LogicTree({ rootId, focusId }: { rootId: string; focusId?: strin
     requestAnimationFrame(() => {
       const scroll = scrollRef.current;
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-      scroll?.scrollTo({ left: scroll.scrollWidth, behavior });
-      if (workspace.notes.some(note => note.id === id)) detailRef.current?.scrollIntoView({ block: "nearest", behavior });
+      if (!scroll) return;
+      if (window.matchMedia("(max-width: 767px)").matches && scroll.querySelectorAll(".tree-column").length > depth + 1) {
+        scroll.scrollTop = 0;
+        scroll.querySelector<HTMLElement>(".tree-column:last-child button")?.focus({ preventScroll: true });
+      } else {
+        scroll.scrollTo({ left: scroll.scrollWidth, behavior });
+        scroll.querySelector<HTMLElement>('.tree-column:last-child [aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+      }
     });
   }
 
@@ -78,14 +85,20 @@ export function LogicTree({ rootId, focusId }: { rootId: string; focusId?: strin
   const noteIds = new Set(scopeNotes.map(note => note.id));
   const cardCount = workspace.cards.filter(card => card.noteId && noteIds.has(card.noteId)).length;
   const sequence = columns.at(-1)?.flatMap(node => node.note?.id ?? []);
+  const parentIndex = columns.at(-2)?.findIndex(node => node.id === path[columns.length - 2]) ?? -1;
+  const parent = columns.at(-2)?.[parentIndex];
   return <div className="logic-tree">
+    {parent && <button className="tree-return" type="button" aria-label={`Zurück aus ${parent.title}`} onClick={() => {
+      setPath(path.slice(0, columns.length - 2));
+      requestAnimationFrame(() => scrollRef.current?.querySelectorAll<HTMLElement>(".tree-column:last-child button")[parentIndex]?.focus());
+    }}><ChevronLeft size={18} aria-hidden="true" />{parent.title}</button>}
     <div className="tree-scroll" ref={scrollRef}>
       <div className="tree" ref={treeRef}>
         <svg aria-hidden="true">{lines.map((line, index) => <path key={index} d={line.d} className={line.active ? "is-active" : undefined} />)}</svg>
         {columns.map((nodes, depth) => <div className="tree-column" key={depth}>{nodes.map(node => <button key={node.id} type="button" className={"tree-node" + (node.note ? " is-leaf" : "")} aria-pressed={path[depth] === node.id} onClick={() => choose(depth, node.id)}><span>{node.title}</span>{node.topic && <ChevronRight size={16} aria-hidden="true" />}</button>)}</div>)}
       </div>
     </div>
-    {selected && <section className="tree-detail" ref={detailRef} aria-live="polite">
+    {selected && (selected.note || selected.topic?.description || cardCount > 0) && <section className="tree-detail" aria-live="polite">
       <div><h2>{selected.note?.title ?? selected.title}</h2><p>{selected.note ? selected.note.summary : selected.topic?.description}</p></div>
       <div className="k-actions">
         {cardCount > 0 && <Button variant="outline" onClick={() => knowledge.studyNotes([...noteIds])}>{cardCount} {cardCount === 1 ? "Karte" : "Karten"} üben</Button>}

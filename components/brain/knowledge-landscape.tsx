@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ChevronRight, List, Map as MapIcon } from "lucide-react";
 import type { Workspace } from "@/lib/brain/model";
 import { knowledgeMap, layoutAreas, packCircles, shortTitle, type MapFolder } from "@/lib/brain/knowledge-map";
 
@@ -29,6 +30,7 @@ export function KnowledgeLandscape({ workspace, actions, onOpenArea }: { workspa
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoomed, setZoomed] = useState<string | null>(null);
+  const [list, setList] = useState(false);
   const [hovered, setHovered] = useState<MapFolder | null>(null);
   const [animated, setAnimated] = useState<Box | null>(null);
   const frame = useRef(0);
@@ -47,7 +49,7 @@ export function KnowledgeLandscape({ workspace, actions, onOpenArea }: { workspa
     const observer = new ResizeObserver(measure);
     observer.observe(svg);
     return () => observer.disconnect();
-  }, [data.areas.length]);
+  }, [data.areas.length, list]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   const boxFor = (index: number): Box => {
@@ -80,9 +82,20 @@ export function KnowledgeLandscape({ workspace, actions, onOpenArea }: { workspa
 
   const shown = hovered ?? area ?? null;
   const count = data.areas.length;
-  return <section className={"landscape" + (zoomed ? " is-zoomed" : "")} aria-label="Wissenslandkarte">
-    <div className="k-head"><h1>{data.notes} {data.notes === 1 ? "Eintrag" : "Einträge"}{count > 0 && `, ${NUMBERS[count] ?? count} ${count === 1 ? "Gebiet" : "Gebiete"}`}</h1>{actions}</div>
-    {count > 0 && <>
+  return <section className={"atlas-board landscape" + (area ? " is-zoomed" : "")} aria-label="Wissenslandkarte">
+    <div className="k-head">
+      <h1>{data.notes} {data.notes === 1 ? "Eintrag" : "Einträge"}{count > 0 && `, ${NUMBERS[count] ?? count} ${count === 1 ? "Gebiet" : "Gebiete"}`}</h1>
+      {count > 0 && <Button variant="ghost" className="landscape-switch" aria-label={list ? "Landkarte anzeigen" : "Gebiete als Liste anzeigen"} onClick={() => setList(!list)}>
+        {list ? <MapIcon size={18} /> : <List size={18} />}<span>{list ? "Karte" : "Liste"}</span>
+      </Button>}
+      {actions}
+    </div>
+    {list ? <div className="landscape-list" role="group" aria-label="Alle Gebiete">
+      {data.areas.map(item => <button key={item.id} type="button" onClick={() => onOpenArea(item.id)}>
+        <span><strong>{item.title}</strong><small>{item.notes} {item.notes === 1 ? "Eintrag" : "Einträge"}{item.cards > 0 && ` · ${item.reviewed} von ${item.cards} Karten wiederholt`}</small></span>
+        <ChevronRight size={18} aria-hidden="true" />
+      </button>)}
+    </div> : count > 0 && <>
       <svg ref={svgRef} className="landscape-map" tabIndex={-1} viewBox={box.join(" ")} role="group" aria-label={area ? area.title : "Alle Gebiete"} onKeyDown={event => { if (event.key === "Escape" && zoomed) zoomTo(null); }}>
         {!zoomed && data.links.map(([a, b]) => <line key={`${a}-${b}`} x1={circles[a].x} y1={circles[a].y} x2={circles[b].x} y2={circles[b].y} className="landscape-link" />)}
         {data.areas.map((item, index) => {
@@ -105,7 +118,7 @@ export function KnowledgeLandscape({ workspace, actions, onOpenArea }: { workspa
                 {!zoomed && !animated && spot.r / unit > 13 && <text x={x} y={y + 5 * unit} fontSize={14 * unit} className="landscape-label">{folder.notes}</text>}
               </g>;
             })}
-            {!zoomed && !animated && <text x={circle.x} y={circle.y - circle.r - 10 * unit} fontSize={17 * unit} className="landscape-title">{shortTitle(item.title)}</text>}
+            {!zoomed && !animated && <text x={circle.x} y={circle.y - circle.r - 10 * unit} fontSize={(width < 560 ? 14 : 17) * unit} className="landscape-title">{shortTitle(item.title)}</text>}
           </g>;
         })}
       </svg>

@@ -98,7 +98,7 @@ export function TopicEditor({ topic, workspace, save, saving, onClose }: { topic
   </DialogContent></Dialog>;
 }
 
-export function PathEditor({ path, workspace, save, saving, onClose }: { path: LearningPath; workspace: Workspace; save: SaveWorkspace; saving: boolean; onClose: () => void }) {
+export function PathEditor({ path, workspace, save, saving, onClose, onSaved }: { path: LearningPath; workspace: Workspace; save: SaveWorkspace; saving: boolean; onClose: () => void; onSaved: () => void }) {
   const [draft, setDraft] = useState(path);
   const [query, setQuery] = useState("");
   const dirty = JSON.stringify(path) !== JSON.stringify(draft);
@@ -112,7 +112,7 @@ export function PathEditor({ path, workspace, save, saving, onClose }: { path: L
     <form className="editor-form" inert={saving} aria-busy={saving} onSubmit={async e => {
       e.preventDefault();
       const removed = path.steps.filter(s => !draft.steps.some(d => d.id === s.id)).map(s => s.id);
-      if (await save(w => ({ ...w, paths: w.paths.some(p => p.id === draft.id) ? w.paths.map(p => p.id === draft.id ? draft : p) : [...w.paths, draft], completedStepIds: w.completedStepIds.filter(id => !removed.includes(id)) }), "Lernpfad gespeichert")) onClose();
+      if (await save(w => ({ ...w, paths: w.paths.some(p => p.id === draft.id) ? w.paths.map(p => p.id === draft.id ? draft : p) : [...w.paths, draft], completedStepIds: w.completedStepIds.filter(id => !removed.includes(id)) }), "Lernpfad gespeichert")) onSaved();
     }}>
       <Field label="Titel"><Input required autoFocus value={draft.title} maxLength={160} onChange={e => setDraft({ ...draft, title: e.target.value })} /></Field>
       <Field label="Dein Lernziel"><Textarea value={draft.description} maxLength={600} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="Was möchtest du anschließend können?" /></Field>

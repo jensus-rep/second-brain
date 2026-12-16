@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { Check, ChevronDown, Download, KeyRound, LockKeyhole, LogOut, Search, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -82,9 +83,25 @@ export function AtlasHeader({ view, go, saveLabel, saving, transferDisabled, onS
 
 export function AtlasSubnav({ view, go }: { view: BrainView; go: (view: BrainView) => void }) {
   const area = areaOf(view);
+  const nav = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const strip = nav.current;
+    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !current) return;
+    const reveal = () => {
+      const left = current.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+      if (left < 12 || left + current.offsetWidth > strip.clientWidth - 12) {
+        strip.scrollLeft += left + (current.offsetWidth - strip.clientWidth) / 2;
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [view]);
   if (!area.views.length) return null;
   return <nav className="atlas-subnav" aria-label={"Bereich " + area.label}>
-    <div className="atlas-subnav-inner">
+    <div className="atlas-subnav-inner" ref={nav}>
       {area.views.map(item => <button key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}>{item.label}</button>)}
     </div>
   </nav>;
