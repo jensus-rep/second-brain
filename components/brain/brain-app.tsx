@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, FileText, FolderPlus, LayoutGrid, List, Pencil, Plus, Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import { Quizzes, LearningReminders, type QuizLaunchRequest } from "./quizzes";
 import { LearningOverview } from "./learning-overview";
 import { KnowledgeLandscape } from "./knowledge-landscape";
 import { AreaView } from "./area-view";
+import { chronological, noteDates } from "@/lib/brain/content-blocks";
 import { KnowledgeContext, type KnowledgeApi } from "./knowledge-context";
 import { rootTopicId } from "@/lib/brain/areas";
 import { collectionItems, learningCollections } from "@/lib/brain/learning-collections";
@@ -129,9 +130,16 @@ export function BrainApp() {
   // A topic opens with its entry notes (tag „einstieg“) first; search results keep their ranking.
   const entryFirst = !!topicId && !query && matched.some(n => n.tags.includes("einstieg"));
   const filtered = entryFirst ? [...matched].sort((a, b) => Number(b.tags.includes("einstieg")) - Number(a.tags.includes("einstieg"))) : matched;
-  const readingIds = readingNoteIds ?? (note ? searchNotes(w.notes.filter(n => n.topicId === note.topicId && n.archived === note.archived), "", w.topics).map(n => n.id) : []);
+  // Folders of people and events are read along the timeline, all others newest first.
+  const dates = useMemo(() => noteDates(w.notes), [w.notes]);
+  const siblingIds = (target?: Note) => {
+    const siblings = searchNotes(w.notes.filter(n => n.topicId === target?.topicId && n.archived === target?.archived), "", w.topics);
+    return (siblings.some(n => dates.has(n.id)) ? chronological(siblings, dates) : siblings).map(n => n.id);
+  };
+  const readingIds = (readingNoteIds ?? (note ? siblingIds(note) : [])).filter(id => w.notes.some(n => n.id === id));
   const readingIndex = note ? readingIds.indexOf(note.id) : -1;
-  const nextNote = readingIndex < 0 ? undefined : readingIds.slice(readingIndex + 1).map(id => w.notes.find(n => n.id === id)).find(n => n !== undefined);
+  const nextNote = readingIndex < 0 ? undefined : w.notes.find(n => n.id === readingIds[readingIndex + 1]);
+  const previousNote = readingIndex < 1 ? undefined : w.notes.find(n => n.id === readingIds[readingIndex - 1]);
   const allTags = [...new Set(scopeNotes.filter(matchesTopic).flatMap(n => n.tags))].sort();
   const freshNote = (): Note => ({ id: crypto.randomUUID(), title: "", summary: "", content: "", topicId: topicId && topicId !== UNASSIGNED ? topicId : null, tags: [], relatedIds: [], favorite: false, archived: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   function go(v: View) { if (quizPending.current) { toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde."); return false; } setSelectedScriptId(null); if (/^#(script|gebiet)=/.test(window.location.hash)) window.history.replaceState(null, "", window.location.pathname + window.location.search); navigationVersion.current += 1; setOverviewClock(currentTime()); setStudying(false); setCardStartRequest(0); setCardResumeRequest(0); setQuizLaunchRequest(undefined); setQuizResultRequest(undefined); if (v === "collections") setLearningCollectionId(""); setView(v); setTopicId(""); setTag(""); setQuery(""); setSelectedPathId(null); window.scrollTo({ top: 0, behavior: "instant" }); return true; }
@@ -141,7 +149,7 @@ export function BrainApp() {
       const target = w.notes.find(n => n.id === id);
       const ids = sequence ?? (view === "paths" && selectedPath ? selectedPath.steps.map(step => step.noteId)
         : ["home", "library", "favorites", "archive"].includes(view) && filtered.some(n => n.id === id) ? filtered.map(n => n.id)
-          : searchNotes(w.notes.filter(n => n.topicId === target?.topicId && n.archived === target?.archived), "", w.topics).map(n => n.id));
+          : siblingIds(target));
       setReadingNoteIds([...new Set(ids)]);
     }
     setSelectedId(id); window.history.pushState({ noteDepth: noteDepth() + 1 }, "", "#note=" + encodeURIComponent(id));
@@ -363,7 +371,7 @@ export function BrainApp() {
       </>}
     </div>
   </main>{!focusedLearning && !note && !editingNote && !editingTopic && !editingPath && !editingCard && !showTransfer && !showKeys && <MobileNavigation view={view} go={go} loading={loading} newNote={() => setEditingNote(freshNote())} openTransfer={() => setShowTransfer(true)} openKeys={() => setShowKeys(true)} signOut={guardedSignOut} />}<Toaster position="bottom-right" richColors />
-  {note && !editingNote && !editingCard && <NoteReader key={note.id} note={note} nextNote={nextNote} closeLabel={view === "flashcards" || view === "quizzes" ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={leaveNote} onOpen={openNote} onEdit={() => setEditingNote(note)} onFlashcard={() => setEditingCard(newFlashcard(note))} onFavorite={() => toggleFavorite(note)} onArchive={() => void save(state => ({ ...state, notes: state.notes.map(n => n.id === note.id ? { ...n, archived: !n.archived } : n) }), note.archived ? "Notiz wiederhergestellt" : "Notiz archiviert")} onTopic={id => { closeNote(); go(note.archived ? "archive" : "library"); setTopicId(id); }} onTag={value => { closeNote(); go(note.archived ? "archive" : "library"); setTag(value); }} />}
+  {note && !editingNote && !editingCard && <NoteReader key={note.id} note={note} nextNote={nextNote} previousNote={previousNote} position={readingIndex < 0 || readingIds.length < 2 ? undefined : { index: readingIndex + 1, total: readingIds.length }} closeLabel={view === "flashcards" || view === "quizzes" ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={leaveNote} onOpen={openNote} onEdit={() => setEditingNote(note)} onFlashcard={() => setEditingCard(newFlashcard(note))} onFavorite={() => toggleFavorite(note)} onArchive={() => void save(state => ({ ...state, notes: state.notes.map(n => n.id === note.id ? { ...n, archived: !n.archived } : n) }), note.archived ? "Notiz wiederhergestellt" : "Notiz archiviert")} onTopic={id => { closeNote(); go(note.archived ? "archive" : "library"); setTopicId(id); }} onTag={value => { closeNote(); go(note.archived ? "archive" : "library"); setTag(value); }} />}
   {editingCard && <FlashcardEditor card={editingCard} workspace={w} save={save} saving={saving} collectionId={view === "flashcards" ? learningCollectionId : undefined} onClose={() => setEditingCard(null)} />}
   {editingNote && <NoteEditor note={editingNote} workspace={w} save={save} saving={saving} onClose={() => setEditingNote(null)} />}
   {editingTopic && <TopicEditor topic={editingTopic} workspace={w} save={save} saving={saving} onClose={() => setEditingTopic(null)} />}

@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { areaTimeline, EVENT_KINDS, mergeTimeline, type EventKind, type Timeline, type TimelineEvent, type TimelineBlock } from "@/lib/brain/content-blocks";
 import { rootTopicId } from "@/lib/brain/areas";
+import { leadImage } from "@/lib/brain/media";
 import { useKnowledge } from "./knowledge-context";
 
 const KIND_LABELS: Record<EventKind, string> = { politik: "Politik & Krieg", kultur: "Religion & Kultur", wissen: "Wissen & Technik", handel: "Handel & Wirtschaft" };
@@ -381,12 +382,16 @@ export function TimelineView({ timeline, focus, noteId, standalone = false }: { 
   const marks = ticks(view, length, phone ? 72 : 112).filter(tick => x(tick) > (phone ? 14 : 38) && x(tick) < length - (phone ? 14 : 38));
   const panelTitle = selectedEvent?.title ?? selectedBridge?.title ?? `Um ${fmt(now)}`;
   const overviewTitle = singleRegion ? "Ereignisse" : "Was gleichzeitig geschah";
+  // An event with its own entry shows that entry's title image.
+  const eventNote = selectedEvent && selectedEvent.noteId !== noteId ? knowledge?.workspace.notes.find(note => note.id === selectedEvent.noteId) : undefined;
+  const eventCover = eventNote ? leadImage(eventNote.content) : null;
   const panel = selected && <>
     <header className="tl-detail-head">
       <p className="tl-meta">{selectedEvent ? <><i data-hue={KIND_HUES[selectedEvent.kind]} />{regionNames(selectedEvent.lane)} · {KIND_LABELS[selectedEvent.kind]}</> : selectedBridge ? "Verbindung" : overviewTitle}</p>
       <button type="button" className="tl-close" aria-label="Schließen" onClick={closePanel}><X size={18} /></button>
     </header>
     <div key={panelTitle + (selected.type === "now" ? "" : selected.id)} className="tl-detail-scroll">
+      {eventCover && <img className="tl-cover" src={eventCover.src} alt={eventCover.alt} />}
       {sheet ? <SheetTitle asChild><h3>{panelTitle}</h3></SheetTitle> : <h3>{panelTitle}</h3>}
       {selectedEvent ? <>
         <p className="tl-date">{fmtEvent(selectedEvent)}</p>

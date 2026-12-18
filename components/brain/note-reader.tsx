@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArrowRight, ChevronDown, ChevronRight, Clock3, FileText, Layers3, Link2, List, MoreHorizontal, Pencil, Star, X } from "lucide-react";
+import { Archive, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Layers3, Link2, List, MoreHorizontal, Pencil, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,15 +12,20 @@ import { getTopicAncestors } from "@/lib/brain/topics";
 import { Markdown } from "./markdown";
 import { splitSources } from "@/lib/brain/content-blocks";
 import { splitNoteTitle } from "@/lib/brain/glossary";
+import { leadImage } from "@/lib/brain/media";
+import { Figure } from "./visual";
 
 type Heading = { id: string; title: string; level: number };
 // Related notes remount the reader; only the first one in a reading session plays the entrance.
 let mountedReaders = 0;
 const date = (value: string) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(value));
 
-export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", workspace, saving, onClose, onOpen, onEdit, onFlashcard, onFavorite, onArchive, onTopic, onTag }: {
+export function NoteReader({ note, nextNote, previousNote, position, closeLabel = "Zur Übersicht", workspace, saving, onClose, onOpen, onEdit, onFlashcard, onFavorite, onArchive, onTopic, onTag }: {
   note: Note; workspace: Workspace; saving: boolean; onClose: () => void; onOpen: (id: string) => void;
   nextNote?: Pick<Note, "id" | "title">;
+  previousNote?: Pick<Note, "id" | "title">;
+  /** Where this entry stands in the current reading order, counted from 1. */
+  position?: { index: number; total: number };
   closeLabel?: string;
   onEdit: () => void; onFlashcard: () => void; onFavorite: () => void; onArchive: () => void;
   onTopic: (id: string) => void; onTag: (tag: string) => void;
@@ -38,7 +43,10 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
   const topic = workspace.topics.find(t => t.id === note.topicId);
   const ancestors = topic ? getTopicAncestors(workspace.topics, topic.id) : [];
   const related = workspace.notes.filter(n => note.relatedIds.includes(n.id) || n.relatedIds.includes(note.id));
-  const { body, sources } = useMemo(() => splitSources(note.content), [note.content]);
+  const { body, sources, cover } = useMemo(() => {
+    const split = splitSources(note.content), cover = leadImage(split.body);
+    return { body: cover ? cover.rest : split.body, sources: split.sources, cover };
+  }, [note.content]);
   const { head, subtitle } = splitNoteTitle(note.title);
   const separator = subtitle ? note.title.slice(head.length, note.title.length - subtitle.length) : "";
   const minutes = Math.max(1, Math.ceil(note.content.split(/\s+/).filter(Boolean).length / 220));
@@ -54,6 +62,20 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
     desktop.addEventListener("change", closeMobileOutline);
     return () => desktop.removeEventListener("change", closeMobileOutline);
   }, []);
+
+  // Arrow keys turn to the neighbouring entry, unless something inside the entry uses them itself.
+  useEffect(() => {
+    if (!position) return;
+    const turn = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".entry-reader") || target.closest('input, textarea, select, [contenteditable="true"], .timeline, .markdown-table-scroll, [role="slider"], [role="menu"], [role="tablist"], [role="radiogroup"]') || document.querySelector(".lightbox")) return;
+      const neighbour = event.key === "ArrowLeft" ? previousNote : nextNote;
+      if (neighbour) { event.preventDefault(); onOpen(neighbour.id); }
+    };
+    document.addEventListener("keydown", turn);
+    return () => document.removeEventListener("keydown", turn);
+  }, [position, previousNote, nextNote, onOpen]);
 
   function requestClose() {
     if (!open) return;
@@ -96,6 +118,12 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
   }
 
   const outline = <nav aria-label="In diesem Eintrag">{headings.map(heading => <button key={heading.id} className={heading.level > 2 ? "outline-subheading" : ""} aria-current={activeHeading === heading.id ? "location" : undefined} onClick={() => jump(heading.id)}>{heading.title}</button>)}</nav>;
+  const short = (title: string) => splitNoteTitle(title).head;
+  const pager = position && <nav className="entry-pager" aria-label="Zwischen Einträgen blättern">
+    <button type="button" disabled={!previousNote} onClick={() => previousNote && onOpen(previousNote.id)} aria-label={previousNote ? `Vorheriger Eintrag: ${previousNote.title}` : "Kein vorheriger Eintrag"}><ChevronLeft size={18} aria-hidden="true" /><span>{previousNote ? short(previousNote.title) : ""}</span></button>
+    <span className="entry-pager-count" aria-label={`Eintrag ${position.index} von ${position.total}`}>{position.index} / {position.total}</span>
+    <button type="button" disabled={!nextNote} onClick={() => nextNote && onOpen(nextNote.id)} aria-label={nextNote ? `Nächster Eintrag: ${nextNote.title}` : "Kein nächster Eintrag"}><span>{nextNote ? short(nextNote.title) : ""}</span><ChevronRight size={18} aria-hidden="true" /></button>
+  </nav>;
   const noteActions = <>
     <DropdownMenuItem disabled={saving} onSelect={onFavorite}><Star size={16} />{note.favorite ? "Favorit entfernen" : "Als Favorit merken"}</DropdownMenuItem>
     <DropdownMenuItem onSelect={onFlashcard}><Layers3 size={16} />Lernkarte erstellen</DropdownMenuItem>
@@ -106,6 +134,7 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
     <DialogContent className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus(); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .tl-sheet[data-state="open"]')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .tl-sheet[data-state="open"]')) event.preventDefault(); }}>
       <header className="entry-toolbar">
         <DialogClose asChild><Button variant="ghost" className="reader-back"><X size={17} /><span>Schließen</span></Button></DialogClose>
+        {pager}
         <div className="entry-toolbar-actions">
           <Button variant="outline" size="sm" onClick={onEdit}><Pencil size={15} />Bearbeiten</Button>
           <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Weitere Notizaktionen"><MoreHorizontal size={20} /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
@@ -114,13 +143,17 @@ export function NoteReader({ note, nextNote, closeLabel = "Zur Übersicht", work
         </div>
       </header>
       <div className="entry-scroll" ref={scrollRef}>
+        {pager && <div className="entry-pager-mobile">{pager}</div>}
         <div className={"entry-layout " + (headings.length > 2 ? "with-outline" : "")}>
           <article className="entry-article" ref={articleRef} tabIndex={-1}>
-            <header className="entry-heading">
+            <header className={"entry-heading" + (cover ? " has-cover" : "")}>
+              <div className="entry-heading-text">
               {ancestors.length > 0 && <nav className="entry-topic-path" aria-label="Themenpfad des Eintrags">{ancestors.map((ancestor, index) => <span key={ancestor.id}>{index > 0 && <ChevronRight size={13} />}<button onClick={() => onTopic(ancestor.id)}>{ancestor.title}</button></span>)}<ChevronRight size={13} /><span aria-current="page">{topic?.title}</span></nav>}
               <div className="entry-kicker">{!ancestors.length && <button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}>{topic?.title ?? "Ohne Thema"}</button>}{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
               <DialogTitle className="entry-title">{subtitle ? <>{head}<span className="sr-only">{separator}</span><span className="entry-title-sub">{subtitle}</span></> : note.title}</DialogTitle>
               <DialogDescription className={note.summary ? "entry-summary" : "sr-only"}>{note.summary || "Wissenseintrag lesen"}</DialogDescription>
+              </div>
+              {cover && <div className="entry-cover"><Figure src={cover.src} alt={cover.alt || note.title} caption={cover.caption} /></div>}
             </header>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
             <Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" />

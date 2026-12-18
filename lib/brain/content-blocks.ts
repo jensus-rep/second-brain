@@ -257,6 +257,29 @@ export function mergeTimeline(notes: Pick<Note, "id" | "content">[]): Timeline |
   };
 }
 
+export type NoteDate = { year: number; end?: number; approx: boolean };
+/** When a note happens: the most important timeline event that names it in `notiz`, the earliest among equals. Gives folders of people and events their order. */
+export function noteDates(notes: Pick<Note, "id" | "content">[]): Map<string, NoteDate> {
+  const dates = new Map<string, NoteDate>(), ranks = new Map<string, number>();
+  for (const note of notes) for (const source of note.content.includes("zeitstrahl") ? fencedBlocks(note.content, "zeitstrahl") : []) {
+    const parsed = parseBlock("zeitstrahl", source);
+    if (!parsed.ok) continue;
+    for (const item of parsed.data.ereignisse) {
+      if (!item.notiz || item.notiz === note.id) continue;
+      const known = dates.get(item.notiz), rank = ranks.get(item.notiz) ?? Infinity;
+      if (known && (item.rang > rank || (item.rang === rank && item.jahr >= known.year))) continue;
+      dates.set(item.notiz, { year: item.jahr, end: item.bis, approx: !!item.ca });
+      ranks.set(item.notiz, item.rang);
+    }
+  }
+  return dates;
+}
+/** Notes of one folder in reading order: the entry note, then along the timeline, then the rest by title. */
+export function chronological<T extends Pick<Note, "id" | "title" | "tags">>(notes: T[], dates: Map<string, NoteDate>): T[] {
+  const place = (note: T) => note.tags.includes("einstieg") ? -Infinity : dates.get(note.id)?.year ?? Infinity;
+  return [...notes].sort((a, b) => { const x = place(a), y = place(b); return x === y ? a.title.localeCompare(b.title, "de") : x < y ? -1 : 1; });
+}
+
 /** The timeline of a Gebiet, from all its notes; the entry notes at the top come first. */
 export function areaTimeline(notes: Note[], topics: Topic[], rootId: string): Timeline | null {
   const scope = getTopicDescendantIds(topics, rootId);

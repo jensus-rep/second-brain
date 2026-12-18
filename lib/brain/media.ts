@@ -8,6 +8,15 @@ export function firstImage(content: string): { src: string; alt: string } | null
   const match = content.match(/!\[([^\]]*)\]\((\/api\/media\/[0-9a-f-]{36})(?:\s+"[^"]*")?\)/i);
   return match ? { src: match[2], alt: match[1] } : null;
 }
+/** A note that opens with an image shows it as its title image; the text follows without it. */
+export function leadImage(content: string): { src: string; alt: string; caption: string; rest: string } | null {
+  const match = content.match(/^\s*!\[([^\]]*)\]\((\/api\/media\/[0-9a-f-]{36})(?:\s+"([^"]*)")?\)[ \t]*(?:\r?\n|$)/i);
+  return match ? { src: match[2], alt: match[1], caption: match[3] ?? "", rest: content.slice(match[0].length) } : null;
+}
+/** The short bold line that opens some notes, e.g. „1724–1804 · Königsberg“. */
+export function noteByline(content: string): string {
+  return (leadImage(content)?.rest ?? content).match(/^\s*\*\*([^*\n]{1,90})\*\*[ \t]*(?:\r?\n|$)/)?.[1].trim() ?? "";
+}
 export function noteExcerpt(content: string): string {
   return content.replace(/```[\s\S]*?```/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[#*>_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 150) || "Eine visuelle Notiz.";
 }

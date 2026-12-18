@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaChain, areaTimeline, blockKind, decisionState, fencedBlocks, parseBlock, splitSources, termOrigins } from "../lib/brain/content-blocks.ts";
+import { areaChain, areaTimeline, blockKind, chronological, decisionState, fencedBlocks, noteDates, parseBlock, splitSources, termOrigins } from "../lib/brain/content-blocks.ts";
+import { leadImage, noteByline } from "../lib/brain/media.ts";
 
 const chain = { begriffe: [{ name: "Frage", typ: "konstrukt", text: "Roter Faden" }], stationen: [
   { id: "1", titel: "Fragen", thema: "sub", ergebnis: ["Frage"] },
@@ -88,4 +89,28 @@ test("a timeline block rejects unknown regions and reversed epochs", () => {
   assert.equal(parseBlock("zeitstrahl", JSON.stringify({ regionen: [{ id: "a", name: "A" }], epochen: [{ von: 5, bis: 2, name: "x" }] })).ok, false);
   assert.equal(parseBlock("zeitstrahl", JSON.stringify({})).ok, false);
   assert.equal(parseBlock("zeitstrahl", JSON.stringify({ regionen: [{ id: "a", name: "A" }], ereignisse: [{ jahr: -44, art: "politik", titel: "Iden" }] })).ok, true);
+});
+
+test("notes linked from timeline events are read in the order of time", () => {
+  const block = { regionen: [{ id: "a", name: "A" }], ereignisse: [
+    { jahr: -399, art: "kultur", titel: "Tod", notiz: "sokrates" }, { jahr: -469, bis: -399, ca: true, art: "kultur", titel: "Leben", notiz: "sokrates" },
+    { jahr: -428, art: "kultur", titel: "Platon", notiz: "platon" }, { jahr: 100, art: "politik", titel: "Ohne Notiz" }, { jahr: 5, art: "politik", titel: "Eigene", notiz: "region" },
+  ] };
+  const notes = [note("region", "root", fence("zeitstrahl", block)), note("platon", "sub", ""), note("sokrates", "sub", ""), note("zusatz", "sub", ""), { ...note("start", "sub", ""), tags: ["einstieg"] }];
+  const dates = noteDates(notes);
+  assert.deepEqual(dates.get("sokrates"), { year: -469, end: -399, approx: true });
+  assert.equal(dates.has("region"), false);
+  assert.deepEqual(chronological(notes.slice(1), dates).map(item => item.id), ["start", "sokrates", "platon", "zusatz"]);
+  // A more important event decides, even if a lesser one is earlier.
+  const print = { regionen: [{ id: "a", name: "A" }], ereignisse: [{ jahr: 868, rang: 3, art: "wissen", titel: "Sutra", notiz: "druck" }, { jahr: 1450, rang: 1, art: "wissen", titel: "Presse", notiz: "druck" }] };
+  assert.equal(noteDates([note("region", "root", fence("zeitstrahl", print))]).get("druck").year, 1450);
+});
+
+test("a note that opens with an image has a title image", () => {
+  const src = "/api/media/123e4567-e89b-12d3-a456-426614174000";
+  assert.deepEqual(leadImage(`![Kopf](${src} "Illustration")\n\n**1724–1804 · Königsberg**\n\nText`), { src, alt: "Kopf", caption: "Illustration", rest: "\n**1724–1804 · Königsberg**\n\nText" });
+  assert.equal(leadImage(`Text\n\n![Kopf](${src})`), null);
+  assert.equal(leadImage("![Kopf](https://example.org/x.png)\n\nText"), null);
+  assert.equal(noteByline(`![Kopf](${src})\n\n**1724–1804 · Königsberg**\n\nText`), "1724–1804 · Königsberg");
+  assert.equal(noteByline("Text ohne Zeile"), "");
 });
