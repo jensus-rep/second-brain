@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { chronological, noteDates, type NoteDate } from "@/lib/brain/content-blocks";
 import { splitNoteTitle } from "@/lib/brain/glossary";
-import { leadImage, noteByline } from "@/lib/brain/media";
+import { leadImage, noteByline, rememberShape } from "@/lib/brain/media";
 import type { Note, Topic } from "@/lib/brain/model";
 import { getTopicDescendantIds } from "@/lib/brain/topics";
 import { useKnowledge } from "./knowledge-context";
@@ -55,7 +55,7 @@ export function Gallery({ topic }: { topic: Topic }) {
       {group.title && <h2>{group.title}</h2>}
       <div className="gallery-grid">{group.items.map(({ note, head, subtitle, cover, when }) => <button key={note.id} type="button" className="gallery-card" onClick={() => knowledge.openNote(note.id, sequence)}>
         <span className="gallery-image">{cover
-          ? <img src={cover.src} alt="" loading="lazy" onLoad={event => { if (event.currentTarget.naturalWidth > event.currentTarget.naturalHeight * 1.25) setWide(true); }} />
+          ? <img src={cover.src} alt="" loading="lazy" onLoad={event => { const image = event.currentTarget; rememberShape(cover.src, image.naturalWidth, image.naturalHeight); if (image.naturalWidth > image.naturalHeight * 1.25) setWide(true); }} />
           : <span aria-hidden="true">{head.slice(0, 1)}</span>}</span>
         <strong>{head}</strong>
         {when && <small>{when}</small>}

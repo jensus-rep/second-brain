@@ -15,7 +15,7 @@ export function leadImage(content: string): { src: string; alt: string; caption:
 }
 /** The short bold line that opens some notes, e.g. „1724–1804 · Königsberg“. */
 export function noteByline(content: string): string {
-  return (leadImage(content)?.rest ?? content).match(/^\s*\*\*([^*\n]{1,90})\*\*[ \t]*(?:\r?\n|$)/)?.[1].trim() ?? "";
+  return (leadImage(content)?.rest ?? content).match(/^\s*\*\*([^*\n]{1,140})\*\*[ \t]*(?:\r?\n|$)/)?.[1].trim() ?? "";
 }
 export function noteExcerpt(content: string): string {
   return content.replace(/```[\s\S]*?```/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[#*>_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 150) || "Eine visuelle Notiz.";
@@ -37,4 +37,15 @@ export function imageMarkdown(src: string, alt: string, caption: string) {
   const safeAlt = alt.replace(/[\[\]\r\n]/g, " ").trim() || "Abbildung";
   const safeCaption = caption.replace(/["\r\n]/g, " ").trim();
   return "![" + safeAlt + "](" + src + (safeCaption ? ' "' + safeCaption + '"' : "") + ")";
+}
+
+/** Wide or not, known once an image has loaded; until then the shape seen last is the best guess (the empty key). */
+const shapes = new Map<string, "wide" | "tall">();
+export function imageShape(src: string): "wide" | "tall" | undefined { return shapes.get(src) ?? shapes.get(""); }
+/** Records the shape of a loaded image. True when this changes what imageShape answers for it. */
+export function rememberShape(src: string, width: number, height: number): boolean {
+  if (!(width > 0 && height > 0)) return false;
+  const shape = width > height * 1.25 ? "wide" : "tall", changed = imageShape(src) !== shape;
+  shapes.set(src, shape); shapes.set("", shape);
+  return changed;
 }

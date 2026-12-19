@@ -30,7 +30,7 @@ export function AreaView({ workspace, root, focusId, onMap, onList, onNewNote }:
     </div>
     {galleries.length > 0 && <div className="area-tabs" role="group" aria-label="Ansicht">
       <button type="button" aria-pressed={!gallery} onClick={() => setTab("")}>Zeitstrahl</button>
-      {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={() => setTab(topic.id)}>{topic.title}</button>)}
+      {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={event => { setTab(topic.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}>{topic.title}</button>)}
     </div>}
     {found ? <ChainView chain={found.chain} focusTopicId={focusId} /> : gallery ? <Gallery key={gallery.id} topic={gallery} /> : timeline ? <TimelineView key={root.id} timeline={timeline} standalone /> : <LogicTree key={root.id + focusId} rootId={root.id} focusId={focusId} />}
   </section>;

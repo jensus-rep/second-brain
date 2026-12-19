@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { areaChain, areaTimeline, blockKind, chronological, decisionState, fencedBlocks, noteDates, parseBlock, splitSources, termOrigins } from "../lib/brain/content-blocks.ts";
-import { leadImage, noteByline } from "../lib/brain/media.ts";
+import { imageShape, leadImage, noteByline, rememberShape } from "../lib/brain/media.ts";
 
 const chain = { begriffe: [{ name: "Frage", typ: "konstrukt", text: "Roter Faden" }], stationen: [
   { id: "1", titel: "Fragen", thema: "sub", ergebnis: ["Frage"] },
@@ -110,6 +110,13 @@ test("a note that opens with an image has a title image", () => {
   const src = "/api/media/123e4567-e89b-12d3-a456-426614174000";
   assert.deepEqual(leadImage(`![Kopf](${src} "Illustration")\n\n**1724–1804 · Königsberg**\n\nText`), { src, alt: "Kopf", caption: "Illustration", rest: "\n**1724–1804 · Königsberg**\n\nText" });
   assert.equal(leadImage(`Text\n\n![Kopf](${src})`), null);
+  assert.equal(imageShape(src), undefined);
+  assert.equal(rememberShape(src, 0, 0), false);
+  assert.equal(rememberShape(src, 1200, 800), true);
+  assert.equal(imageShape(src), "wide");
+  assert.equal(imageShape("/api/media/unbekannt"), "wide", "until an image has loaded, the shape seen last is the guess");
+  assert.equal(rememberShape("/api/media/kopf", 640, 640), true);
+  assert.equal(rememberShape(src, 1200, 800), false);
   assert.equal(leadImage("![Kopf](https://example.org/x.png)\n\nText"), null);
   assert.equal(noteByline(`![Kopf](${src})\n\n**1724–1804 · Königsberg**\n\nText`), "1724–1804 · Königsberg");
   assert.equal(noteByline("Text ohne Zeile"), "");

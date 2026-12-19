@@ -598,12 +598,15 @@ aside.tl-detail { position: absolute; z-index: 5; top: 10px; right: 12px; width:
 .timeline.is-phone .tl-event.is-minor::before { opacity: 1; box-shadow: 0 0 0 1.5px #fff; }
 @media (prefers-reduced-motion: reduce) { .timeline *, .tl-sheet[data-state] { animation: none; transition: none; } }
 
-/* Title image of an entry: a note that opens with an image shows it beside its title. */
+/* Title image of an entry: a portrait stands beside the title, a wide picture runs across the page above it. */
 .entry-heading.has-cover { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: clamp(20px, 4vw, 48px); }
 .entry-cover .knowledge-figure { display: grid; width: min-content; margin: 0; border-radius: 0; background: none; }
 .entry-cover .figure-zoom { width: max-content; max-width: none; border: 0; border-radius: 22px; background: var(--k-soft); }
-.entry-cover .figure-zoom img { width: auto; max-width: min(330px, 34vw); height: clamp(150px, 17vw, 220px); max-height: none; object-fit: cover; }
+.entry-cover .figure-zoom img { width: clamp(200px, 24vw, 300px); height: auto; aspect-ratio: 1; max-height: none; object-fit: cover; }
 .entry-cover figcaption { margin-top: 8px; padding: 0; color: var(--k-muted); font-size: .75rem; line-height: 1.35; text-align: left; }
+.entry-heading[data-cover="wide"] { display: flex; flex-direction: column-reverse; gap: clamp(20px, 3vw, 32px); }
+.entry-heading[data-cover="wide"] .knowledge-figure, .entry-heading[data-cover="wide"] .figure-zoom { width: 100%; }
+.entry-heading[data-cover="wide"] .figure-zoom img { width: 100%; aspect-ratio: 2 / 1; max-height: 46dvh; }
 
 /* Turning to the neighbouring entry */
 .entry-pager { display: flex; align-items: center; gap: 4px; min-width: 0; margin-inline: auto; }
@@ -644,8 +647,19 @@ aside.tl-detail { position: absolute; z-index: 5; top: 10px; right: 12px; width:
 
 @media (max-width: 767px) {
   .entry-heading.has-cover { display: flex; flex-direction: column-reverse; gap: 20px; }
-  .entry-cover .figure-zoom img { max-width: 100%; height: 148px; }
-  .entry-cover .knowledge-figure { max-width: 100%; }
+  .entry-cover { align-self: center; }
+  .entry-cover .figure-zoom img { width: min(248px, 66vw); }
+  .entry-cover figcaption { text-align: center; }
+  .entry-heading[data-cover="wide"] .entry-cover { align-self: stretch; }
+  .entry-heading[data-cover="wide"] .figure-zoom img { width: 100%; aspect-ratio: 3 / 2; max-height: none; }
+  .entry-heading[data-cover="wide"] figcaption { text-align: left; }
+  /* A Gebiet with a timeline uses the whole phone screen: no app header above it, one tight row for title and tabs each. */
+  .atlas-shell:has(.area-tabs, .timeline.is-standalone) .atlas-header { display: none; }
+  .workspace-content:has(.area-tabs, .timeline.is-standalone) { padding-top: max(6px, env(safe-area-inset-top)); }
+  .area-view:has(.area-tabs, .timeline.is-standalone) .k-head { margin-bottom: 0; }
+  .area-view:has(.area-tabs, .timeline.is-standalone) .k-head h1 { font-size: 1.25rem; }
+  .area-tabs { gap: 20px; margin-bottom: 6px; }
+  .area-tabs button { min-height: 40px; }
   .entry-pager-mobile { display: block; position: sticky; top: 0; z-index: 3; padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); border-bottom: 1px solid var(--k-line); background: #fffffff2; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   .entry-pager-mobile .entry-pager { justify-content: space-between; margin: 0; }
   .entry-pager-mobile .entry-pager button { flex: 1 1 0; min-height: 44px; max-width: none; padding: 0 6px; }

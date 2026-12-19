@@ -12,7 +12,7 @@ import { getTopicAncestors } from "@/lib/brain/topics";
 import { Markdown } from "./markdown";
 import { splitSources } from "@/lib/brain/content-blocks";
 import { splitNoteTitle } from "@/lib/brain/glossary";
-import { leadImage } from "@/lib/brain/media";
+import { imageShape, leadImage, rememberShape } from "@/lib/brain/media";
 import { Figure } from "./visual";
 
 type Heading = { id: string; title: string; level: number };
@@ -39,6 +39,7 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
   const [activeHeading, setActiveHeading] = useState("");
   const [entrance] = useState(() => mountedReaders > 0 ? "is-switch" : "is-enter");
   const [open, setOpen] = useState(true);
+  const [, setCoverLoads] = useState(0);
   const closeTimer = useRef<number | undefined>(undefined);
   const topic = workspace.topics.find(t => t.id === note.topicId);
   const ancestors = topic ? getTopicAncestors(workspace.topics, topic.id) : [];
@@ -146,14 +147,14 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
         {pager && <div className="entry-pager-mobile">{pager}</div>}
         <div className={"entry-layout " + (headings.length > 2 ? "with-outline" : "")}>
           <article className="entry-article" ref={articleRef} tabIndex={-1}>
-            <header className={"entry-heading" + (cover ? " has-cover" : "")}>
+            <header className={"entry-heading" + (cover ? " has-cover" : "")} data-cover={cover ? imageShape(cover.src) ?? "tall" : undefined}>
               <div className="entry-heading-text">
               {ancestors.length > 0 && <nav className="entry-topic-path" aria-label="Themenpfad des Eintrags">{ancestors.map((ancestor, index) => <span key={ancestor.id}>{index > 0 && <ChevronRight size={13} />}<button onClick={() => onTopic(ancestor.id)}>{ancestor.title}</button></span>)}<ChevronRight size={13} /><span aria-current="page">{topic?.title}</span></nav>}
               <div className="entry-kicker">{!ancestors.length && <button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}>{topic?.title ?? "Ohne Thema"}</button>}{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
               <DialogTitle className="entry-title">{subtitle ? <>{head}<span className="sr-only">{separator}</span><span className="entry-title-sub">{subtitle}</span></> : note.title}</DialogTitle>
               <DialogDescription className={note.summary ? "entry-summary" : "sr-only"}>{note.summary || "Wissenseintrag lesen"}</DialogDescription>
               </div>
-              {cover && <div className="entry-cover"><Figure src={cover.src} alt={cover.alt || note.title} caption={cover.caption} /></div>}
+              {cover && <div className="entry-cover" onLoad={event => { const image = event.target; if (image instanceof HTMLImageElement && rememberShape(cover.src, image.naturalWidth, image.naturalHeight)) setCoverLoads(count => count + 1); }}><Figure src={cover.src} alt={cover.alt || note.title} caption={cover.caption} /></div>}
             </header>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
             <Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" />

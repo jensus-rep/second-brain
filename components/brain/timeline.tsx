@@ -11,7 +11,6 @@ import { leadImage } from "@/lib/brain/media";
 import { useKnowledge } from "./knowledge-context";
 
 const KIND_LABELS: Record<EventKind, string> = { politik: "Politik & Krieg", kultur: "Religion & Kultur", wissen: "Wissen & Technik", handel: "Handel & Wirtschaft" };
-const KIND_SHORT: Record<EventKind, string> = { politik: "Politik", kultur: "Kultur", wissen: "Wissen", handel: "Handel" };
 const KIND_HUES: Record<EventKind, number> = { politik: 2, kultur: 3, wissen: 0, handel: 1 };
 const PRESETS: [string, number, number][] = [["3000–800 v. Chr.", -3050, -750], ["800 v.–500 n. Chr.", -850, 550], ["500–1300", 450, 1350], ["1300–1700", 1250, 1750], ["1700–1900", 1680, 1920], ["Seit 1900", 1890, 2030]];
 const THIS_YEAR = new Date().getFullYear();
@@ -424,7 +423,7 @@ export function TimelineView({ timeline, focus, noteId, standalone = false }: { 
         if (!next.has(kind)) next.add(kind);
         else if (next.size > 1) next.delete(kind);
         return next;
-      })}><i />{phone && !short ? KIND_SHORT[kind] : KIND_LABELS[kind]}</button>)}
+      })}><i />{KIND_LABELS[kind]}</button>)}
   </div>;
   return <section ref={rootRef} className={"timeline" + (phone ? " is-phone" : "") + (standalone ? " is-standalone" : "")} aria-label="Zeitstrahl"
     onKeyDown={event => { if (!sheet && selected && event.key === "Escape" && !event.defaultPrevented) closePanel(); }}>
@@ -438,8 +437,8 @@ export function TimelineView({ timeline, focus, noteId, standalone = false }: { 
           <ChevronDown size={16} aria-hidden="true" />
         </label> : <div className="tl-segments" role="group" aria-label="Zeitraum">{ranges.map(([label], index) => <button key={label} type="button" aria-pressed={currentRange === index} onClick={() => chooseRange(index)}>{label}</button>)}</div>}
         <div className="tl-tools">
-          {short && <Popover>
-            <PopoverTrigger asChild><Button variant="outline" size="icon" aria-label="Ereignisse filtern"><SlidersHorizontal size={17} /></Button></PopoverTrigger>
+          {(short || phone) && <Popover>
+            <PopoverTrigger asChild><Button variant="outline" size="icon" aria-label="Ereignisse filtern" title="Farben und Filter"><SlidersHorizontal size={17} /></Button></PopoverTrigger>
             <PopoverContent align="end" className="tl-filters" collisionPadding={8}>{filters}</PopoverContent>
           </Popover>}
           {!phone && (mains.length > 1 || singleRegion) && <Popover open={regionsOpen} onOpenChange={setRegionsOpen}>
@@ -466,7 +465,7 @@ export function TimelineView({ timeline, focus, noteId, standalone = false }: { 
           </Button>
         </div>
       </div>
-      {!short && filters}
+      {!short && !phone && filters}
     </div>
 
     <div className="tl-stage">
