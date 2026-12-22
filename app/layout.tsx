@@ -19,6 +19,7 @@ import "./glossary.css";
 import "./atlas.css";
 import "./kette.css";
 import "./workspace-ui.css";
+import "./study.css";
 
 const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
 

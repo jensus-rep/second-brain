@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
 import { brainBody } from "./brain-request.mjs";
-import { openView } from "./navigation.mjs";
+import { openView, ownAnswer } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Flashcard tests may only change localhost.");
@@ -150,7 +150,7 @@ try {
   comparisonHandler = async (route, body) => route.fulfill({ json: shortComparison(body) });
   await start();
   const preparedRequestCount = comparisonRequests.length;
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Ein eigenes Beispiel hilft beim aktiven Erinnern.");
+  await (await ownAnswer(page)).fill("Ein eigenes Beispiel hilft beim aktiven Erinnern.");
   await expect.poll(() => comparisonRequests.length).toBe(preparedRequestCount + 1);
   await expect(page.locator(".study-answer")).toHaveCount(0);
   await reveal().click();
@@ -160,7 +160,7 @@ try {
   await start();
   await holdComparison();
   const pendingRequestCount = comparisonRequests.length;
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Diese Erklärung wird bereits vor dem Aufdecken vorbereitet.");
+  await (await ownAnswer(page)).fill("Diese Erklärung wird bereits vor dem Aufdecken vorbereitet.");
   await heldComparison.request;
   await reveal().click();
   await expect(page.locator(".study-answer-comparison")).toHaveAttribute("aria-busy", "true");
@@ -174,10 +174,10 @@ try {
   await start();
   await holdComparison();
   const editedRequestCount = comparisonRequests.length;
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Ein erster Entwurf, der noch verändert wird.");
+  await (await ownAnswer(page)).fill("Ein erster Entwurf, der noch verändert wird.");
   await heldComparison.request;
   const finalResponse = "Mein endgültiges Beispiel erklärt den Zusammenhang mit aktivem Erinnern.";
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill(finalResponse);
+  await (await ownAnswer(page)).fill(finalResponse);
   heldComparison.release();
   await heldComparison.done;
   heldComparison = null;
@@ -195,7 +195,7 @@ try {
   await page.setViewportSize({ width: 320, height: 844 });
   await start();
   const comparisonResponse = "Mein eigenes Beispiel macht den Gedanken auf eine neue Situation anwendbar.";
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("  " + comparisonResponse + "  ");
+  await (await ownAnswer(page)).fill("  " + comparisonResponse + "  ");
   const beforeComparison = await snapshot();
   await reveal().click();
   const comparison = page.locator(".study-answer-comparison");
@@ -223,7 +223,7 @@ try {
   console.log("Checking comparison failure, empty answers and stale completion");
   comparisonHandler = async route => route.fulfill({ status: 503, json: { error: "Kurzvergleich nicht erreichbar." } });
   await start();
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Eine Erklärung mit einem Beispiel hilft beim Erinnern.");
+  await (await ownAnswer(page)).fill("Eine Erklärung mit einem Beispiel hilft beim Erinnern.");
   await reveal().click();
   await expect(comparison).toHaveAttribute("aria-busy", "false");
   await expect(comparison).toHaveAttribute("data-source", "reference");
@@ -238,7 +238,7 @@ try {
 
   console.log("Checking recovery without re-entering the answer or restarting the card");
   await start();
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Ein Praxisbeispiel hilft mir beim aktiven Erinnern.");
+  await (await ownAnswer(page)).fill("Ein Praxisbeispiel hilft mir beim aktiven Erinnern.");
   await reveal().click();
   await expect(comparison).toHaveAttribute("aria-busy", "false");
   await expect(comparison).toHaveAttribute("data-source", "reference");
@@ -254,7 +254,7 @@ try {
 
   comparisonHandler = async (route, body) => route.fulfill({ json: { ...shortComparison(body), revision: body.revision + 1, summary: "Dieser fremde Vergleich darf nicht erscheinen." } });
   await start();
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Diese eigene Erklärung gehört zur aktuellen Revision.");
+  await (await ownAnswer(page)).fill("Diese eigene Erklärung gehört zur aktuellen Revision.");
   await reveal().click();
   await expect(comparison).toHaveAttribute("aria-busy", "false");
   await expect(comparison).toHaveAttribute("data-source", "reference");
@@ -270,7 +270,7 @@ try {
   assert.equal(comparisonRequests.length, requestsBeforeEmpty, "An empty own answer does not issue a comparison request.");
 
   await start();
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Diese Antwort wird vor dem verspäteten Vergleich selbst bewertet.");
+  await (await ownAnswer(page)).fill("Diese Antwort wird vor dem verspäteten Vergleich selbst bewertet.");
   await holdComparison();
   await reveal().click();
   await heldComparison.request;
@@ -311,7 +311,7 @@ try {
   await expect(page.locator(".study-answer")).toHaveCount(0);
   assert.equal((await snapshot()).revision, beforeSelection.revision, "Choosing options alone must not save, reveal or rate the card.");
   const choiceExplanation = "Ich verbinde Beispiele mit aktivem Erinnern.";
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill(choiceExplanation);
+  await (await ownAnswer(page)).fill(choiceExplanation);
   await page.waitForTimeout(1400);
   assert.equal(comparisonRequests.length, requestsBeforeSelection, "A selected choice also suppresses speculative comparisons while writing an explanation.");
   await checkChoices().click();
@@ -332,7 +332,7 @@ try {
   }
   await expect(choiceFeedback).toHaveCount(0);
   await expect(reveal()).toBeFocused();
-  await expect(page.getByLabel("Deine Antwort in eigenen Worten", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Deine Antwort in eigenen Worten", { exact: true })).toHaveCount(0);
   const selectedReview = (await snapshot()).workspace.cardReviewEvents.at(-1);
   assert.match(selectedReview.response, /^Auswahl: A, C, D(?:\n\n|$)/);
   assert.ok(selectedReview.response.includes(choiceExplanation), "A selected answer and the optional own explanation are both saved.");
@@ -342,7 +342,7 @@ try {
   console.log("Checking pause/resume clears the selection and its optional explanation together");
   const pausedChoiceSession = (await snapshot()).workspace.flashcardSession;
   await choice("B").click();
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill("Diese unbewertete Auswahl wird beim Fortsetzen neu begonnen.");
+  await (await ownAnswer(page)).fill("Diese unbewertete Auswahl wird beim Fortsetzen neu begonnen.");
   await page.getByRole("button", { name: "Beenden", exact: true }).click();
   await page.getByRole("button", { name: "Lernrunde fortsetzen", exact: true }).click();
   await expect(page.locator(".study-topline")).toContainText("2 von 2");
@@ -351,14 +351,14 @@ try {
   assert.equal(resumedChoiceSession.id, pausedChoiceSession.id, "Resuming keeps the same saved round.");
   assert.equal(resumedChoiceSession.index, pausedChoiceSession.index);
   for (const letter of ["A", "B", "C", "D"]) await expect(choice(letter)).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByLabel("Deine Antwort in eigenen Worten", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Deine Antwort in eigenen Worten", { exact: true })).toHaveCount(0);
   await expect(reveal()).toBeFocused();
   await expect(choiceFeedback).toHaveCount(0);
   assert.deepEqual((await snapshot()).workspace.cards.map(card => card.reviews), [1, 0], "Pausing and resuming never rates the unanswered card.");
 
   console.log("Checking selected-answer persistence at the response length limit");
   await start();
-  const limitedResponseField = page.getByLabel("Deine Antwort in eigenen Worten", { exact: true });
+  const limitedResponseField = await ownAnswer(page);
   const selectionPrefix = "Auswahl: A, B, C, D\n\n";
   const textLimit = Number(await limitedResponseField.getAttribute("maxlength"));
   assert.equal(textLimit, 1500 - selectionPrefix.length, "The text field reserves space for every selectable option and the separator.");
@@ -427,7 +427,7 @@ try {
   await choice("A").click();
   await choice("C").click();
   const failedChoiceExplanation = "Diese Auswahl und Erklärung bleiben nach einem Speicherfehler erhalten.";
-  await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill(failedChoiceExplanation);
+  await (await ownAnswer(page)).fill(failedChoiceExplanation);
   await checkChoices().click();
   await holdWrite(503);
   await rating(false).click();
@@ -468,7 +468,7 @@ try {
     await expect(options.locator("code")).toHaveText("aktiver Wiederholung");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.screenshot({ path: `.sites-runtime/qa/flashcards-choices-${width}.png`, fullPage: true });
-    const responseField = page.getByLabel("Deine Antwort in eigenen Worten", { exact: true });
+    const responseField = await ownAnswer(page);
     const ownResponse = "Ein Praxisbeispiel und eine eigene Erklärung helfen beim aktiven Erinnern.";
     await responseField.fill(ownResponse);
     await reveal().click();
@@ -489,8 +489,8 @@ try {
     await expect(page.locator(".study-question")).toHaveText(cards[1].question);
     await expect(page.locator(".study-question")).toBeInViewport();
     await expect(page.locator(".study-save-status")).toBeVisible();
-    await expect(responseField).toHaveValue("");
-    await expect(responseField).toBeEnabled();
+    await expect(responseField).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Antwort notieren", exact: true })).toBeEnabled();
     await expect(reveal()).toBeFocused();
     assert.equal((await snapshot()).workspace.cards[0].reviews, 0, "The rating is still awaiting confirmation from the server.");
     await finishWrite();
@@ -524,7 +524,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const final of [false, true]) {
     await start(final ? { ...fixture, cards: [cards[0]] } : fixture);
-    const responseField = page.getByLabel("Deine Antwort in eigenen Worten", { exact: true });
+    const responseField = await ownAnswer(page);
     await responseField.fill("Diese eigene Erklärung bleibt bei einem fehlgeschlagenen Speichern erhalten.");
     await reveal().click();
     const questionText = await page.locator(".study-question").textContent();
@@ -571,18 +571,20 @@ try {
   const conflicted = (await snapshot()).workspace.cards;
   assert.deepEqual(conflicted.map(card => card.reviews), [0, 4, 0], "Conflict preserves the external revision without adding a review.");
 
-  console.log("Checking reduced motion and a stationary mobile answer reveal");
+  console.log("Checking reduced motion and an answer that is on screen after revealing");
   await page.setViewportSize({ width: 320, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await start();
   const reducedCard = await page.locator(".study-card").evaluate(element => ({ animation: getComputedStyle(element).animationName, transition: getComputedStyle(element).transitionDuration }));
   assert.equal(reducedCard.animation, "none");
   assert.equal(reducedCard.transition, "0s");
-  const scrollBeforeReveal = await page.evaluate(() => scrollY);
   await reveal().click();
   await expect(page.locator(".study-answer")).toBeVisible();
   assert.equal(await page.locator(".study-answer").evaluate(element => getComputedStyle(element).animationName), "none");
-  await expect.poll(() => page.evaluate(() => scrollY)).toBe(scrollBeforeReveal);
+  await expect.poll(async () => {
+    const [bar, answer, topline] = [await page.locator(".study-rating").boundingBox(), await page.locator(".study-answer").boundingBox(), await page.locator(".study-topline").boundingBox()];
+    return answer.y >= topline.y + topline.height - 1 && answer.y < bar.y - 40;
+  }).toBe(true, { message: "The revealed answer starts between the progress line and the rating bar." });
   const footer = await page.locator(".study-rating").boundingBox();
   assert.ok(Math.abs(footer.y + footer.height - page.viewportSize().height) < 1, "Reduced-motion controls remain fixed to the viewport.");
   assert.deepEqual(errors, [], "No browser runtime errors.");

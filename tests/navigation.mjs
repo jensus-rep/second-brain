@@ -43,3 +43,20 @@ export async function accountItem(page, name) {
 export async function closeAccountMenu(page) {
   if (await page.getByRole("menu").isVisible()) await page.keyboard.press("Escape");
 }
+
+/** The own-answer field of a study card; it stays folded until the learner wants to write. */
+export async function ownAnswer(page) {
+  const field = page.getByLabel("Deine Antwort in eigenen Worten", { exact: true });
+  await page.locator(".study-session .study-reveal-controls").waitFor();
+  if (!await field.isVisible()) await page.getByRole("button", { name: /^(Antwort notieren|Erklärung ergänzen)$/ }).click();
+  await field.waitFor();
+  return field;
+}
+
+/** Opens "Diese Karte" with exercise, sound, source and deck; returns the dialog. */
+export async function cardMenu(page) {
+  const menu = page.getByRole("dialog", { name: "Diese Karte", exact: true });
+  if (!await menu.isVisible()) await page.getByRole("button", { name: "Mehr zur Karte", exact: true }).click();
+  await menu.waitFor();
+  return menu;
+}

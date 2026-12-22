@@ -9,7 +9,6 @@
 .flashcard-paused-actions { display: grid; gap: 8px; }
 .flashcard-paused-actions > button { min-height: 44px; height: auto; max-width: 100%; white-space: normal; }
 .flashcard-start-status { display: flex; gap: 8px; align-items: center; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; margin: 13px 0 0; }
-.study-resume-hint { color: var(--muted-foreground); font-size: 11px; line-height: 1.75; margin: 7px 0 -2px; }
 .flashcard-filter-panel { min-width: 0; padding: 26px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
 .flashcard-start-panel { border-top: 3px solid var(--accent-emphasis); }
 .flashcard-collection-back { margin: -6px 0 14px -8px; color: var(--muted-foreground); }
@@ -21,10 +20,6 @@
 .flashcard-filter-heading { display: flex; align-items: flex-start; gap: 16px; }
 .flashcard-filter-heading > div { min-width: 0; flex: 1; }
 .flashcard-deck-trigger { min-height: 44px; flex-shrink: 0; gap: 8px; white-space: nowrap; }
-.flashcard-study-deck-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface-subtle); }
-.flashcard-study-deck-bar > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.flashcard-study-deck-bar > div > span { color: var(--muted-foreground); font-size: 10px; font-weight: 600; letter-spacing: .07em; }
-.flashcard-study-deck-bar strong { color: var(--foreground-soft); font-size: 14px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .flashcard-deck-dialog { width: 600px; max-width: calc(100vw - 32px); max-height: min(760px, calc(100dvh - 40px)); display: flex; flex-direction: column; gap: 16px; padding: 24px; }
 .flashcard-deck-dialog [data-slot="dialog-header"] { flex-shrink: 0; padding-right: 20px; text-align: left; }
 .flashcard-deck-dialog [data-slot="dialog-title"] { color: var(--foreground-soft); line-height: 1.5; }
@@ -108,9 +103,6 @@
 .flashcard-source { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .flashcard-source > span { min-width: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .flashcard-source > button { font-size: 11px; color: var(--muted-foreground); min-height: 32px; height: auto; white-space: normal; }
-.study-session > .flashcard-context { margin: 15px 0 0; padding: 13px 15px; border: 1px solid var(--border); border-radius: 9px; background: #fff; }
-.study-scope-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; margin: -8px 0 0; overflow-wrap: anywhere; }
-.study-scope-line strong { color: var(--foreground-soft); font-weight: 500; }
 .study-finished-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .study-finished-actions > button { max-width: 100%; min-height: 44px; height: auto; white-space: normal; }
 .flashcard-empty-selection { color: var(--muted-foreground); font-size: 13px; line-height: 1.8; padding: 14px 0; }
@@ -127,9 +119,6 @@
 @media (max-width: 600px) {
   .flashcard-filter-heading { flex-wrap: wrap; gap: 12px; }
   .flashcard-filter-heading > div { flex-basis: 100%; }
-  .flashcard-study-deck-bar { flex-wrap: wrap; gap: 10px; padding: 12px; }
-  .flashcard-study-deck-bar > div { flex-basis: 100%; }
-  .flashcard-study-deck-bar .flashcard-deck-trigger { min-height: 44px; }
   .flashcard-deck-dialog { padding: 18px; gap: 12px; }
   .flashcard-deck-option { padding: 12px 10px; gap: 10px; }
   .flashcard-deck-icon { display: none; }
@@ -159,7 +148,6 @@
   .flashcard-list > article { align-items: flex-start; padding: 16px 12px; gap: 10px; }
   .flashcard-list-icon { display: none; }
   .flashcard-list > article > button { flex-shrink: 0; }
-  .study-session > .flashcard-context { padding: 11px 12px; }
   .study-finished-actions { display: grid; }
 }
 

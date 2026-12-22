@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { openView } from "./navigation.mjs";
+import { cardMenu, openView } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname)) throw new Error("UI structure tests may only change localhost.");
@@ -81,8 +81,8 @@ try {
   await screenshot("ui-collection-desktop");
   await detail.getByRole("button", { name: "Jetzt lernen", exact: true }).click();
   await expect(page.locator(".study-topline")).toContainText("1 von 2");
-  await expect(page.locator(".flashcard-study-deck-bar strong")).toHaveText(aiCollection.title);
-  await expect(page.locator(".study-scope-line")).toContainText("Fällige Karten wiederholen");
+  await expect((await cardMenu(page)).getByRole("heading", { name: "Deck", exact: true }).locator("..")).toContainText(aiCollection.title);
+  await page.keyboard.press("Escape");
   assert.deepEqual((await snapshot()).workspace.cards, cards, "Opening a round alone preserves progress.");
   await visibleButton("Beenden").click();
   await visibleButton("Zur Lernsammlung").click();
@@ -94,7 +94,6 @@ try {
   const switched = (await snapshot()).workspace;
   assert.equal(switched.flashcardSession.collectionId, futureCollection.id);
   assert.equal(switched.pausedFlashcardSessions.find(session => session.collectionId === aiCollection.id)?.index, 0);
-  await expect(page.locator(".study-scope-line")).toContainText("Alle ausgewählten Karten üben");
   await visibleButton("Beenden").click();
   await visibleButton("Zur Lernsammlung").click();
 

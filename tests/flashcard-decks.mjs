@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
 import { brainBody } from "./brain-request.mjs";
-import { openView } from "./navigation.mjs";
+import { cardMenu, openView, ownAnswer } from "./navigation.mjs";
 
 // Use an isolated local dev server and explicitly choose the same SQLite file.
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5193";
@@ -91,6 +91,7 @@ async function openFilters() {
   if (!await disclosure.evaluate(element => element.open)) await disclosure.locator("summary").click();
 }
 async function chooseDeck(deck, { discard = false } = {}) {
+  if (await page.locator(".study-session").count()) await cardMenu(page);
   await button("Deck wechseln").click();
   await expect(deckDialog()).toBeVisible();
   await deckDialog().getByLabel("Deck suchen", { exact: true }).fill(deck.title.split(" · ")[0]);
@@ -210,7 +211,7 @@ try {
   const sessionA = stored.flashcardSession.id;
   await expect(page.locator(".study-question")).toHaveText(cards[0].question);
   const firstResponse = "Bonjour, je m’appelle Alex.";
-  await responseField().fill(firstResponse);
+  await (await ownAnswer(page)).fill(firstResponse);
   await button("Antwort aufdecken").click();
   await rate(true).click();
   stored = await waitSaved(workspace => workspace.cards[0].reviews === 1 && workspace.flashcardSession?.index === 1);
@@ -224,7 +225,7 @@ try {
   assert.equal(stored.pausedFlashcardSessions.find(session => session.id === sessionA).index, 1);
   assert.deepEqual(stored.cardReviewEvents, [firstReview]);
   await expect(page.locator(".study-question")).toHaveText(cards[3].question);
-  await expect(responseField()).toHaveValue("");
+  await expect(responseField()).toHaveCount(0);
   await chooseDeck(decks[0]);
   stored = await waitSaved(workspace => workspace.flashcardSession?.id === sessionA && workspace.flashcardSession.index === 1);
   assert.equal(stored.pausedFlashcardSessions.find(session => session.id === sessionB).index, 0);
@@ -238,7 +239,7 @@ try {
 
   console.log("Checking unreviewed answer cancellation and failed switch preserve the current answer");
   const draft = "Aujourd’hui, je travaille et j’apprends le français.";
-  await responseField().fill(draft);
+  await (await ownAnswer(page)).fill(draft);
   await chooseDeck(decks[1]);
   await expect(discardDialog()).toBeVisible();
   await button("Weiterlernen", discardDialog()).click();
@@ -260,7 +261,7 @@ try {
 
   console.log("Checking a delayed comparison cannot cross into the selected deck");
   await holdNextComparison();
-  await responseField().fill(draft + " Une nouvelle phrase.");
+  await (await ownAnswer(page)).fill(draft + " Une nouvelle phrase.");
   await button("Antwort aufdecken").click();
   const compared = await heldComparison.request;
   assert.equal(compared.cardId, cards[1].id);
@@ -268,7 +269,7 @@ try {
   await chooseDeck(decks[1], { discard: true });
   stored = await waitSaved(workspace => workspace.flashcardSession?.id === sessionB);
   await expect(page.locator(".study-question")).toHaveText(cards[3].question);
-  await expect(responseField()).toHaveValue("");
+  await expect(responseField()).toHaveCount(0);
   heldComparison.release();
   await heldComparison.done;
   heldComparison = null;
@@ -284,26 +285,32 @@ try {
   const pendingBody = await heldWrite.request;
   assert.equal(pendingBody.workspace.cardReviewEvents.at(-1).cardId, cards[3].id);
   await expect(page.locator(".study-question")).toHaveText(cards[4].question);
+  await cardMenu(page);
   await expect(button("Deck wechseln")).toBeDisabled();
   assert.equal((await snapshot()).workspace.cards[3].reviews, 0, "The held write has not reached SQLite yet.");
   await finishWrite();
   stored = await waitSaved(workspace => workspace.cards[3].reviews === 1 && workspace.flashcardSession?.index === 1);
   await expect(button("Deck wechseln")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   assert.deepEqual(stored.cards.map(card => card.reviews), [1, 0, 0, 1, 0, 0]);
   assert.deepEqual(stored.cardReviewEvents.map(event => event.cardId), [cards[0].id, cards[3].id]);
   assert.equal(stored.cardReviewEvents[1].response ?? "", "", "An earlier deck's answer is never saved against the new deck.");
   await chooseDeck(decks[0]);
   stored = await waitSaved(workspace => workspace.flashcardSession?.id === sessionA && workspace.flashcardSession.index === 1);
   await expect(page.locator(".study-question")).toHaveText(cards[1].question);
-  await expect(responseField()).toHaveValue("");
+  await expect(responseField()).toHaveCount(0);
   assert.deepEqual(stored.cardReviewEvents.map(event => event.cardId), [cards[0].id, cards[3].id], "Switching back never repeats a pending rating.");
 
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    await cardMenu(page);
     await expect(button("Deck wechseln")).toBeVisible();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `Active round fits ${width}px.`);
     await page.screenshot({ path: `${output}/deck-active-${width}.png`, fullPage: true, animations: "disabled" });
+    await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   assert.deepEqual(errors, [], "Deck changes cause no client runtime errors.");
   console.log("Deck browser tests passed: direct search, filter reset, exact per-deck resume, answer cancellation, failed-switch preservation, stale-comparison isolation, pending-rating protection, and 390/320px layout.");

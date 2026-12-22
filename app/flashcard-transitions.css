@@ -9,8 +9,6 @@
 .study-position {
   font-variant-numeric: tabular-nums;
 }
-.study-session > .flashcard-context { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 14px; margin: 10px 0 12px; padding: 9px 12px; }
-.study-session > .flashcard-context .flashcard-source { margin-left: auto; }
 .study-session > [data-slot="progress"] { margin-bottom: 18px; }
 .study-session > [data-slot="progress"] [data-slot="progress-indicator"] {
   transition: transform 260ms cubic-bezier(.2, .8, .2, 1);
@@ -53,11 +51,6 @@
 .study-choice-feedback[data-correct="false"] { border-color: #e8d5b3; background: #fdf8ef; color: #795b28; }
 .study-reveal-controls { margin: 20px 0; }
 
-@media (min-width: 768px) {
-  .study-session .study-session-controls { position: sticky; z-index: 20; bottom: 16px; width: fit-content; max-width: 100%; margin: 20px auto; padding: 12px 18px; border: 1px solid var(--border); border-radius: 14px; background: #fffffff5; box-shadow: 0 5px 24px color-mix(in srgb, var(--foreground-soft) 7.06%, transparent); backdrop-filter: blur(12px); }
-  .study-controls-heading > p { margin-bottom: 10px; }
-}
-
 .study-answer-comparison { display: grid; gap: 16px; min-width: 0; }
 .study-comparison-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .study-comparison-source { color: var(--foreground-soft); font-size: .72rem; }
@@ -85,7 +78,6 @@
   .study-finished[aria-busy="false"] > .study-complete-icon { animation: study-complete-arrive 260ms cubic-bezier(.2, .8, .2, 1) both; }
   .study-choice-feedback { animation: study-answer-arrive 220ms ease-out both; }
   .study-choice[aria-pressed="true"] .study-choice-marker > svg { animation: study-complete-arrive 150ms ease-out both; }
-  .study-card.revealed .study-label > svg { animation: study-recall-turn 380ms cubic-bezier(.2, .8, .2, 1) both; }
 }
 
 @keyframes study-card-arrive {
@@ -103,10 +95,6 @@
 @keyframes study-complete-arrive {
   from { opacity: .7; transform: scale(.92); }
   to { opacity: 1; transform: none; }
-}
-@keyframes study-recall-turn {
-  from { transform: perspective(100px) rotateY(-75deg); }
-  to { transform: perspective(100px) rotateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { brainBody } from "./brain-request.mjs";
-import { openView } from "./navigation.mjs";
+import { openView, ownAnswer } from "./navigation.mjs";
 
 // Every mutation needs loopback and proof of the exact local SQLite store.
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -131,7 +131,7 @@ async function rateCurrent(known = true, response = "") {
   assert.ok(session);
   const cardId = session.queue[session.index].id;
   await expect(page.locator(".study-question")).toContainText(before.cards.find(card => card.id === cardId).question);
-  if (response) await page.getByLabel("Deine Antwort in eigenen Worten", { exact: true }).fill(response);
+  if (response) await (await ownAnswer(page)).fill(response);
   await click("Antwort aufdecken");
   return uiSave(() => click(known ? /^Gewusst/ : /^Noch üben/, page.getByRole("group", { name: "Bewertung der Lernkarte", exact: true })), workspace =>
     workspace.cardReviewEvents?.some(event => event.sessionId === session.id && event.cardId === cardId));

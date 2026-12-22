@@ -24,6 +24,7 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 - Sichere Mermaid-Ablaufdiagramme, Sequenzdiagramme und Mindmaps direkt im Markdown.
 - Markdown-Tabellen erscheinen als responsive SVG-Karten mit umbrechender Schrift. Eine aufklappbare Textansicht erhält Formatierungen und bedienbare Links; Notizen und Lernkarten nutzen dieselbe Darstellung.
 - Lernkarten mit Frage, aufdeckbarer Antwort und geplanten Wiederholungen; Bilder und Diagramme auf beiden Seiten. Fachbegriffe öffnen per Klick eine Begriffskarte mit Abbildung und Kurzbeschreibung.
+- Sprachkarten mit vier Übungsarten (Verstehen, Sprechen, Hören, Schreiben), Wort-für-Wort-Bedeutung und Vorlesen über die Stimmen des Geräts.
 - Eigener Bereich für Lernsammlungen mit sofortiger Detailansicht und direktem Lernstart; zugehörige Notizen, Lernkarten, Tests und Lernpfade sowie drei Prioritätsstufen für die Karten.
 - Sammlungsauswahl und Lernstart gemeinsam im Lernkartenbereich; freies Üben bleibt auch ohne fällige Karten verfügbar.
 - Multiple-Choice-Prüfungssimulationen mit optionalem Zeitlimit und adaptiver Übung, Fehlerjournal und eigenen Testaufgaben. Die letzte gespeicherte Antwort schließt eine vollständig beantwortete Runde automatisch ab.
@@ -55,6 +56,7 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 | Leseansicht und kompakte Wissensfilter | components/brain/note-reader.tsx, knowledge-filters.tsx |
 | Abbildungen, Diagramme, Uploads | components/brain/visual.tsx, media-toolbar.tsx, app/api/media/ |
 | Lernkarten und Lernansicht | components/brain/flashcards.tsx |
+| Sprachkarten: Format, Übungsarten, Prüfung der Eingabe | lib/brain/vocabulary.ts, components/brain/vocabulary-card.tsx, use-speech.ts |
 | Begriffsvorschau in Lernkarten | lib/brain/glossary.ts, components/brain/term-preview.tsx, glossary-context.tsx |
 | Lernsammlungen, Zuordnung und Kartenprioritäten | components/brain/learning-collections.tsx, lib/brain/learning-collections.ts |
 | Tests, Fehlerjournal und Erinnerungen | components/brain/quizzes.tsx, lib/brain/quiz.ts, quiz-examples.ts |
@@ -99,6 +101,7 @@ npm run test:structure
 npm run test:reentry
 npm run test:comparisons
 npm run test:mobile
+npm run test:vocabulary
 npm run test:zoom
 ~~~
 
@@ -260,6 +263,8 @@ Abbildungen und Diagramme öffnen in Originalgröße. Auf dem Handy nutzt die An
 ## Lernen mit Karten
 
 Unter „Lernkarten“ eigene Fragen und Antworten erstellen, oder im Notizleser „Lernkarte erstellen“ wählen. Eine Lernrunde zeigt fällige Karten. Erst nach dem Aufdecken erscheinen die Bewertungen. „Noch üben“ plant zehn Minuten später; „Gewusst“ steigert den Abstand auf 1, 3, 7, 14 und höchstens 30 Tage. Eine neue Runde wird vor der Anzeige gespeichert. Jede Bewertung speichert Kartenfortschritt und nächste Position atomar. Die nächste Karte erscheint sofort; Bewertungen werden in Reihenfolge im Hintergrund gespeichert, höchstens fünf bleiben gleichzeitig unbestätigt. Ein Speicherfehler führt zur ersten nicht gespeicherten Karte zurück, mit aufgedeckter Antwort und eigenem Text, damit sie erneut bewertet werden kann. „Beenden“ pausiert die Runde für den späteren Wiedereinstieg. Ältere Sammlungen ohne Lernkarten bleiben kompatibel. Termine werden in UTC gespeichert und für Europe/Berlin angezeigt.
+
+Eine Sprachkarte trägt die deutsche Bedeutung als Frage und in der Antwort einen Codeblock `vokabel` mit JSON nach `lib/brain/vocabulary.ts`: `sprache`, `satz`, `woerter` als Paare aus Wort und Bedeutung, optional `hinweis`. Der Editor füllt den Block über „Kartenart“. Die Übungsart richtet sich nach dem Wiederholungsabstand und lässt sich unter „Mehr zur Karte“ wechseln; fehlt eine passende Stimme, ersetzt „Verstehen“ das Hören.
 
 Karten lassen sich nach Lernsammlung, Fachthema, Suche und Priorität filtern. Die drei Stufen heißen „Kernwissen“ (muss sicher sitzen), „Vertiefung“ (Zusammenhänge und Anwendung) und „Ergänzung“ (weitere Details). Nicht eingestufte Karten bleiben separat sichtbar. Jede Karte zeigt ihre Quellnotiz und die zugehörigen Sammlungen; die Quelle lässt sich auch während einer Lernrunde öffnen. Die Runde verwendet ausschließlich fällige Karten des gewählten Ausschnitts.
 

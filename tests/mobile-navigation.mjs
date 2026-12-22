@@ -178,7 +178,7 @@ async function learningLayouts(workspace, note) {
     const answerEnd = await page.getByText("Lesbarer Schluss der Lernantwort.", { exact: true }).boundingBox();
     assert.ok(answerEnd.y + answerEnd.height <= ratingBounds.y + 1, "Long learning answer remains above its rating actions");
     if (width === 390) await page.screenshot({ path: `.sites-runtime/qa/mobile-navigation-${engine.name()}-learning-card.png`, animations: "disabled" });
-    await rating.getByRole("button", { name: "Beenden", exact: true }).click();
+    await page.getByRole("button", { name: "Beenden", exact: true }).click();
     await expect(navigation).toBeVisible();
     await page.getByRole("button", { name: "Lernrunde fortsetzen", exact: true }).click();
     await page.getByRole("group", { name: "Aktionen für die Lernkarte", exact: true }).getByRole("button", { name: "Antwort aufdecken", exact: true }).click();

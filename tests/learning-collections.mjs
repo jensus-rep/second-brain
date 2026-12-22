@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { brainBody } from "./brain-request.mjs";
-import { openView } from "./navigation.mjs";
+import { cardMenu, openView } from "./navigation.mjs";
 
 // Run against npm run dev. An isolated preview may override both variables:
 // BRAIN_TEST_URL=http://127.0.0.1:5185 BRAIN_TEST_SQLITE_PATH=/absolute/preview.sqlite
@@ -216,9 +216,12 @@ try {
   await click("Lernrunde starten");
   await expect(page.locator(".study-topline")).toContainText("1 von 2");
   await expect(page.locator(".study-question")).toHaveText(cards[0].question);
-  await expect(page.locator(".study-session .flashcard-context")).toContainText("1 Kernwissen");
-  await openSource(page.locator(".study-session"), notes[0]);
-  await mobileFits("card-round", ".study-session, .study-card, .flashcard-context");
+  const menu = await cardMenu(page);
+  await expect(menu.locator(".flashcard-context")).toContainText("1 Kernwissen");
+  await openSource(menu, notes[0]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await mobileFits("card-round", ".study-session, .study-card");
   for (const selected of cards.slice(0, 2)) {
     await expect(page.locator(".study-question")).toHaveText(selected.question);
     await click("Antwort aufdecken");
