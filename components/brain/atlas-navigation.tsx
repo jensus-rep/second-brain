@@ -24,6 +24,7 @@ export const AREAS: Area[] = [
   ] },
   { id: "lernen", label: "Lernen", home: "today", views: [
     { id: "today", label: "Heute" },
+    { id: "thinking", label: "Denktraining" },
     { id: "tutor", label: "Tutor" },
     { id: "collections", label: "Lernsammlungen" },
     { id: "paths", label: "Lernpfade" },

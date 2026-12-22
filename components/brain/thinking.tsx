@@ -1,0 +1,321 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowRight, ArrowUp, Brain, Check, ChevronDown, Lightbulb, Play, RotateCcw, Sparkles, Timer, Trophy, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
+import type { ThinkingFocus, Workspace } from "@/lib/brain/model";
+import type { SaveWorkspace } from "@/lib/brain/use-brain";
+import { FAMILY_INFO, answerText, type ChoiceOption, type ThinkingTask } from "@/lib/brain/thinking-core";
+import { BRANCHES, THINKING_TOOLS, toolById, type ThinkingBranch } from "@/lib/brain/thinking-tools";
+import { ROUND_TASKS, SOCIAL_ROUND_TASKS, abandonThinkingRound, answerThinkingTask, branchLevel, currentTask, startThinkingRound, thinkingToday, type ThinkingOutcome } from "@/lib/brain/thinking";
+import { learningStreak, milestones, type Milestone } from "@/lib/brain/progress";
+import { FigureSvg } from "./thinking-figure";
+
+// Event handlers read the clock; keeping the call outside the component keeps render pure.
+const clock = () => Date.now();
+const LETTERS = "ABCDEF";
+const FOCUS: { id: ThinkingFocus; label: string }[] = [
+  { id: "mix", label: "Gemischt" }, { id: "muster", label: "Muster" }, { id: "logik", label: "Logik" }, { id: "mathe", label: "Mathe" }, { id: "sozial", label: "Sozial" },
+];
+type RoundState = NonNullable<NonNullable<Workspace["thinking"]>["round"]>;
+// The round is kept with the feedback: after the last answer is saved, the stored round is already closed.
+type Feedback = { task: ThinkingTask; outcome: ThinkingOutcome; response: string; hint: boolean; timedOut: boolean; round: RoundState; retry: () => void };
+type Summary = { outcomes: ThinkingOutcome[]; before: Set<string> };
+
+function Visual({ task, reveal }: { task: ThinkingTask; reveal: boolean }) {
+  const visual = task.visual;
+  if (!visual) return null;
+  if (visual.kind === "sequence") return <ol className="thinking-sequence" aria-label="Reihe">{visual.items.map((item, index) =>
+    <li key={index} className={item === "?" ? "is-gap" : undefined}>{item === "?" && reveal ? answerText(task) : item}</li>)}</ol>;
+  if (visual.kind === "matrix") {
+    const answer = task.answer.kind === "choice" ? task.answer.options.find(option => option.id === (task.answer as { correct: string }).correct)?.figure : undefined;
+    return <div className="thinking-matrix" role="group" aria-label="Figurenmatrix mit einem leeren Feld">{visual.cells.map((cell, index) =>
+      <div key={index} className={cell ? "thinking-cell" : "thinking-cell is-gap"}>{cell ? <FigureSvg figure={cell} /> : reveal && answer ? <FigureSvg figure={answer} /> : <span aria-label="leeres Feld">?</span>}</div>)}</div>;
+  }
+  if (visual.kind === "table") return <div className="thinking-table-wrap"><table className="thinking-table"><caption>{visual.caption}</caption>
+    <thead><tr>{visual.head.map(cell => <th key={cell} scope="col">{cell}</th>)}</tr></thead>
+    <tbody>{visual.rows.map(row => <tr key={row[0]}>{row.map((cell, index) => index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index}>{cell}</td>)}</tr>)}</tbody></table></div>;
+  if (task.family === "situationen") return <blockquote className="thinking-situation">{visual.items[0]}</blockquote>;
+  return <div className="thinking-statements">
+    <ul>{visual.items.map(item => <li key={item}>{item}</li>)}</ul>
+    {visual.conclusion && <p className="thinking-conclusion"><span>Schluss</span>{visual.conclusion}</p>}
+  </div>;
+}
+
+function OptionContent({ option, index }: { option: ChoiceOption; index: number }) {
+  return <>{option.figure ? <FigureSvg figure={option.figure} size={64} /> : null}<span className="thinking-option-key" aria-hidden="true">{LETTERS[index]}</span>{option.text && <span className="thinking-option-text">{option.text}</span>}</>;
+}
+
+function ToolChips({ ids }: { ids: string[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const tool = open ? toolById.get(open) : null;
+  return <div className="thinking-tools-inline">
+    <div className="thinking-chip-row">{ids.map(id => <button key={id} type="button" className={"thinking-chip" + (open === id ? " is-open" : "")} aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}><Sparkles size={13} aria-hidden="true" />{toolById.get(id)?.title}</button>)}</div>
+    {tool && <div className="thinking-tool-card"><p>{tool.summary}</p><p className="thinking-tool-example">Beispiel: {tool.example}</p></div>}
+  </div>;
+}
+
+function TaskView({ workspace, save, saving, onPause, onFinished }: {
+  workspace: Workspace; save: SaveWorkspace; saving: boolean; onPause: () => void; onFinished: (outcome: ThinkingOutcome) => void;
+}) {
+  const liveTask = useMemo(() => currentTask(workspace), [workspace]);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const storedRound = workspace.thinking?.round ?? null;
+  const round = feedback?.round ?? storedRound;
+  const [response, setResponse] = useState("");
+  const [hint, setHint] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const shownAt = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const task = feedback?.task ?? liveTask;
+  const taskId = liveTask?.id;
+
+  useEffect(() => {
+    shownAt.current = clock();
+    queueMicrotask(() => { setElapsed(0); inputRef.current?.focus({ preventScroll: true }); });
+  }, [taskId]);
+
+  function submit(value: string, timedOut = false) {
+    if (!liveTask || feedback || !round) return;
+    if (!timedOut && !value.trim()) return;
+    const input = { roundId: round.id, taskId: liveTask.id, response: value, hint, seconds: (clock() - shownAt.current) / 1000, timedOut };
+    let outcome: ThinkingOutcome;
+    try { outcome = answerThinkingTask(workspace, input).outcome; }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Antwort konnte nicht geprüft werden."); return; }
+    const store = () => void save(current => answerThinkingTask(current, input).workspace, "");
+    setFeedback({ task: liveTask, outcome, response: value, hint, timedOut, round, retry: store });
+    store();
+    queueMicrotask(() => nextRef.current?.focus({ preventScroll: true }));
+  }
+
+  // The next task appears only once the answer is stored; otherwise the same task would come back.
+  const pending = !!feedback && liveTask?.id === feedback.task.id;
+  function next() {
+    if (!feedback || pending) return;
+    const finished = feedback.outcome;
+    setFeedback(null); setResponse(""); setHint(false);
+    onFinished(finished);
+  }
+
+  const submitRef = useRef(submit);
+  const nextHandler = useRef(next);
+  useEffect(() => { submitRef.current = submit; nextHandler.current = next; });
+
+  const timed = !!round?.timed && !feedback && !!liveTask;
+  const limit = task?.seconds ?? 0;
+  useEffect(() => {
+    if (!timed) return;
+    const timer = setInterval(() => {
+      const seconds = (clock() - shownAt.current) / 1000;
+      setElapsed(seconds);
+      if (seconds >= limit) submitRef.current("", true);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [timed, limit, taskId]);
+
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement && event.key !== "Enter") return;
+      if (event.key === "Enter" && feedback) { event.preventDefault(); nextHandler.current(); return; }
+      if (!task || task.answer.kind !== "choice" || feedback) return;
+      const index = Number(event.key) - 1;
+      if (index >= 0 && index < task.answer.options.length) setResponse(task.answer.options[index].id);
+      else if (event.key.length === 1 && LETTERS.toLowerCase().indexOf(event.key.toLowerCase()) >= 0 && LETTERS.toLowerCase().indexOf(event.key.toLowerCase()) < task.answer.options.length) setResponse(task.answer.options[LETTERS.toLowerCase().indexOf(event.key.toLowerCase())].id);
+      else if (event.key === "Enter" && response) submitRef.current(response);
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [task, feedback, response]);
+
+  useEffect(() => { if (!storedRound && !feedback) onPause(); }, [storedRound, feedback, onPause]);
+  if (!task || !round) return null;
+  const info = FAMILY_INFO[task.family];
+  const answered = feedback ? feedback.round.answered + 1 : round.answered;
+  const outcome = feedback?.outcome;
+  const remaining = Math.max(0, Math.ceil(limit - elapsed));
+  const choice = task.answer.kind === "choice" ? task.answer : null;
+  const figures = !!choice?.options[0]?.figure;
+  return <section className="thinking-task" aria-label="Denkaufgabe">
+    <header className="thinking-task-head">
+      <div className="thinking-task-meta"><span className="thinking-family">{info.title} · Stufe {task.level}</span>
+        <ol className="thinking-dots" aria-label={`Aufgabe ${feedback ? answered : answered + 1} von ${round.total}`}>{Array.from({ length: round.total }, (_, index) =>
+          <li key={index} className={index < answered ? "is-done" : index === answered && !feedback ? "is-current" : ""} />)}</ol></div>
+      <div className="thinking-task-tools">
+        {round.timed && !feedback && <span className={"thinking-timer" + (remaining <= 10 ? " is-low" : "")} role="timer" aria-label={`Noch ${remaining} Sekunden`}><Timer size={15} aria-hidden="true" />{remaining} s</span>}
+        <Button variant="ghost" size="sm" onClick={onPause} disabled={saving && !feedback}>Pause</Button>
+      </div>
+    </header>
+    <h2 className="thinking-prompt">{task.prompt}</h2>
+    <Visual task={task} reveal={!!feedback} />
+    {choice ? <div className={"thinking-options" + (figures ? " is-figures" : choice.options.length === 2 ? " is-binary" : "")} role="radiogroup" aria-label="Antwortmöglichkeiten">
+      {choice.options.map((option, index) => {
+        const state = feedback ? (option.id === choice.correct ? " is-correct" : option.id === feedback.response ? " is-wrong" : " is-muted") : response === option.id ? " is-selected" : "";
+        return <button key={option.id} type="button" role="radio" aria-checked={response === option.id} className={"thinking-option" + state} disabled={!!feedback}
+          onClick={() => setResponse(option.id)} onDoubleClick={() => submit(option.id)}><OptionContent option={option} index={index} /></button>;
+      })}
+    </div> : <form className="thinking-number" onSubmit={event => { event.preventDefault(); submit(response); }}>
+      <Input ref={inputRef} inputMode="decimal" autoComplete="off" aria-label="Deine Antwort" placeholder="Deine Antwort" value={feedback ? feedback.response : response} disabled={!!feedback} onChange={event => setResponse(event.target.value)} />
+      {task.answer.kind === "number" && task.answer.unit && <span className="thinking-unit">{task.answer.unit}</span>}
+    </form>}
+    {!feedback && <div className="thinking-actions">
+      <Button onClick={() => submit(response)} disabled={!response.trim()}><Check size={16} />Prüfen</Button>
+      {!hint ? <Button variant="ghost" onClick={() => setHint(true)}><Lightbulb size={16} />Hinweis</Button> : <p className="thinking-hint" role="status"><Lightbulb size={15} aria-hidden="true" />{task.hint}</p>}
+    </div>}
+    {feedback && outcome && <div className={"thinking-feedback" + (outcome.correct ? " is-correct" : " is-wrong")} role="status">
+      <div className="thinking-feedback-head">
+        <span className="thinking-feedback-mark">{outcome.correct ? <Check size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}</span>
+        <div><strong>{outcome.correct ? (feedback.hint ? "Richtig, mit Hinweis" : "Richtig!") : feedback.timedOut ? "Die Zeit ist um." : "Nicht ganz."}</strong>
+          {!outcome.correct && <span> {choice && (choice.options[0]?.figure || answerText(task).length > 40) ? "Richtig ist die grün markierte Antwort." : `Richtig ist: ${answerText(task)}`}</span>}</div>
+        {outcome.levelAfter !== outcome.levelBefore && <span className={"thinking-level-change" + (outcome.levelAfter > outcome.levelBefore ? " is-up" : " is-down")}>
+          {outcome.levelAfter > outcome.levelBefore ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}Stufe {outcome.levelAfter}</span>}
+      </div>
+      <ol className="thinking-steps">{task.steps.map(step => <li key={step}>{step}</li>)}</ol>
+      <ToolChips ids={task.tools} />
+      {outcome.newTools.length > 0 && <p className="thinking-new-tools"><Sparkles size={14} aria-hidden="true" />Neu entdeckt: {outcome.newTools.map(id => toolById.get(id)?.title).join(", ")}</p>}
+      {pending && !saving ? <Button className="thinking-next" variant="outline" onClick={feedback.retry}><RotateCcw size={16} />Antwort erneut speichern</Button>
+        : <Button ref={nextRef} className="thinking-next" disabled={pending} onClick={next}>{pending ? "Speichert …" : outcome.finished ? "Zur Auswertung" : "Weiter"}<ArrowRight size={16} /></Button>}
+    </div>}
+  </section>;
+}
+
+function RoundSummary({ workspace, summary, now, saving, onAgain, onBack }: { workspace: Workspace; summary: Summary; now: number; saving: boolean; onAgain: () => void; onBack: () => void }) {
+  const streak = learningStreak(workspace, now);
+  const { achieved, next } = milestones(workspace, now);
+  const fresh = achieved.filter(item => !summary.before.has(item.id));
+  const correct = summary.outcomes.filter(item => item.correct).length;
+  const changes = new Map<string, { before: number; after: number }>();
+  for (const item of summary.outcomes) { const entry = changes.get(item.family); changes.set(item.family, { before: entry?.before ?? item.levelBefore, after: item.levelAfter }); }
+  const tools = [...new Set(summary.outcomes.flatMap(item => item.newTools))];
+  const ratio = summary.outcomes.length ? correct / summary.outcomes.length : 0;
+  const praise = ratio === 1 ? "Alles richtig. Die nächste Runde wird anspruchsvoller." : ratio >= 0.6 ? "Gut gemacht. Genau in diesem Bereich lernst du am meisten." : "Das war fordernd. Lies dir die Erklärungen in Ruhe durch, das zahlt sich aus.";
+  return <section className="thinking-summary" aria-label="Auswertung der Denkrunde">
+    <div className="thinking-summary-hero"><span className="thinking-summary-mark"><Trophy size={26} aria-hidden="true" /></span>
+      <div><h2>{correct} von {summary.outcomes.length} richtig</h2><p>{praise}</p></div></div>
+    <div className="thinking-summary-grid">
+      <div className="thinking-summary-box"><h3>Serie</h3><p className="thinking-big">{streak.current} {streak.current === 1 ? "Tag" : "Tage"}</p><p>Heute gesichert{streak.best > streak.current ? ` · Rekord ${streak.best}` : streak.current > 1 ? " · neuer Rekord" : ""}</p></div>
+      <div className="thinking-summary-box"><h3>Stufen</h3><ul className="thinking-changes">{[...changes.entries()].map(([family, change]) =>
+        <li key={family}><span>{FAMILY_INFO[family as keyof typeof FAMILY_INFO].title}</span><span className={change.after > change.before ? "is-up" : change.after < change.before ? "is-down" : ""}>{change.before === change.after ? `Stufe ${change.after}` : `${change.before} → ${change.after}`}</span></li>)}</ul></div>
+    </div>
+    {(fresh.length > 0 || tools.length > 0) && <div className="thinking-summary-new">
+      {fresh.map(item => <span key={item.id} className="thinking-badge is-new"><Trophy size={14} aria-hidden="true" />{item.title}</span>)}
+      {tools.map(id => <span key={id} className="thinking-badge"><Sparkles size={14} aria-hidden="true" />{toolById.get(id)?.title}</span>)}
+    </div>}
+    {next[0] && <NextMilestone item={next[0]} />}
+    <div className="thinking-summary-actions"><Button disabled={saving} onClick={onAgain}><RotateCcw size={16} />Noch eine Runde</Button><Button variant="outline" onClick={onBack}>Zu „Heute“</Button></div>
+  </section>;
+}
+
+export function NextMilestone({ item, prefix = true }: { item: Milestone; prefix?: boolean }) {
+  return <div className="thinking-next-milestone"><span>{prefix && "Nächstes Ziel: "}<strong>{item.title}</strong></span>
+    <Progress value={Math.round(item.current / item.target * 100)} aria-label={`${item.title}: ${item.current} von ${item.target}`} /><span className="thinking-next-count">{item.current}/{item.target}</span></div>;
+}
+
+function BranchCard({ workspace, branch }: { workspace: Workspace; branch: ThinkingBranch }) {
+  const info = BRANCHES.find(item => item.id === branch)!;
+  const { level, families } = branchLevel(workspace.thinking, branch);
+  return <details className="thinking-branch">
+    <summary><span className="thinking-branch-title"><strong>{info.title}</strong><small>{info.description}</small></span>
+      <span className="thinking-branch-level">Stufe {level.toLocaleString("de-DE")}</span><ChevronDown size={16} aria-hidden="true" />
+      <Progress value={level * 10} aria-label={`${info.title}: Stufe ${level} von 10`} /></summary>
+    <ul>{families.map(family => <li key={family.family}><span>{family.title}</span><span>Stufe {family.level}{family.attempts ? ` · ${family.solved}/${family.attempts} gelöst` : " · noch nicht geübt"}</span></li>)}</ul>
+  </details>;
+}
+
+function ToolLibrary({ workspace }: { workspace: Workspace }) {
+  const found = new Set(workspace.thinking?.tools ?? []);
+  return <section className="thinking-library" aria-labelledby="thinking-library-title">
+    <h2 id="thinking-library-title">Denkwerkzeuge <small>{found.size} von {THINKING_TOOLS.length} entdeckt</small></h2>
+    <p className="thinking-muted">Jede Aufgabe trainiert eine oder mehrere Strategien. Wenn du sie kennst, erkennst du Muster schneller, auch in echten Tests.</p>
+    {BRANCHES.map(branch => {
+      const tools = THINKING_TOOLS.filter(tool => tool.branch === branch.id);
+      return <details key={branch.id} className="thinking-library-group"><summary>{branch.title}<span>{tools.filter(tool => found.has(tool.id)).length}/{tools.length}</span><ChevronDown size={16} aria-hidden="true" /></summary>
+        <ul>{tools.map(tool => <li key={tool.id} className={found.has(tool.id) ? "is-found" : ""}><strong>{tool.title}</strong><p>{tool.summary}</p><p className="thinking-tool-example">Beispiel: {tool.example}</p></li>)}</ul></details>;
+    })}
+  </section>;
+}
+
+export function ThinkingTraining({ workspace, save, saving, now, playRequest, onPlayConsumed, onBack, onStudyChange }: {
+  workspace: Workspace; save: SaveWorkspace; saving: boolean; now: number; playRequest: number; onPlayConsumed: () => void; onBack: () => void; onStudyChange: (active: boolean) => void;
+}) {
+  const [focus, setFocus] = useState<ThinkingFocus>("mix");
+  const [timed, setTimed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [outcomes, setOutcomes] = useState<ThinkingOutcome[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const before = useRef<Set<string>>(new Set());
+  const today = thinkingToday(workspace, now);
+  const round = today.openRound;
+  const active = playing && !summary;
+  useEffect(() => { onStudyChange(active || !!summary); }, [active, summary, onStudyChange]);
+  useEffect(() => () => onStudyChange(false), [onStudyChange]);
+
+  async function start(nextFocus = focus) {
+    const id = crypto.randomUUID();
+    before.current = new Set(milestones(workspace, clock()).achieved.map(item => item.id));
+    setOutcomes([]); setSummary(null);
+    if (await save(current => startThinkingRound(current, id, nextFocus, timed), "")) setPlaying(true);
+  }
+  function resume() {
+    if (!outcomes.length) before.current = new Set(milestones(workspace, clock()).achieved.map(item => item.id));
+    setPlaying(true);
+  }
+  const resumeRef = useRef(resume);
+  useEffect(() => { resumeRef.current = resume; });
+  // „Heute“ starts or resumes a round and then opens this view.
+  useEffect(() => { if (playRequest) queueMicrotask(() => { resumeRef.current(); onPlayConsumed(); }); }, [playRequest, onPlayConsumed]);
+  const pause = useCallback(() => setPlaying(false), []);
+  function finished(outcome: ThinkingOutcome) {
+    const list = [...outcomes, outcome];
+    setOutcomes(list);
+    if (outcome.finished) { setSummary({ outcomes: list, before: before.current }); setPlaying(false); }
+  }
+
+  if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} saving={saving} onAgain={() => void start()} onBack={onBack} /></div>;
+  if (active) return <div className="thinking-view"><TaskView workspace={workspace} save={save} saving={saving} onPause={pause} onFinished={finished} /></div>;
+  const total = focus === "sozial" ? SOCIAL_ROUND_TASKS : ROUND_TASKS;
+  return <div className="thinking-view">
+    <section className="thinking-start" aria-label="Denkrunde starten">
+      <span className="thinking-start-mark"><Brain size={26} aria-hidden="true" /></span>
+      <div className="thinking-start-copy">
+        <h2>{round ? `Deine Runde wartet (${round.answered} von ${round.total})` : "Trainiere Muster, Logik und Zahlen"}</h2>
+        <p>Die Aufgaben passen sich an: Triffst du sicher, wird es schwerer, sonst leichter. Nach jeder Aufgabe erfährst du, nach welcher Regel sie gebaut ist.</p>
+        {today.rounds > 0 && <p className="thinking-today-status"><Check size={14} aria-hidden="true" />Heute {today.rounds} {today.rounds === 1 ? "Runde" : "Runden"}, {today.solved} von {today.tasks} richtig</p>}
+        {round ? <div className="thinking-start-actions">
+          <Button onClick={resume}><Play size={16} />Weitermachen</Button>
+          <Button variant="ghost" disabled={saving} onClick={() => void save(abandonThinkingRound, "Runde beendet")}>Runde abbrechen</Button>
+        </div> : <>
+          <div className="thinking-focus" role="radiogroup" aria-label="Schwerpunkt">{FOCUS.map(item =>
+            <button key={item.id} type="button" role="radio" aria-checked={focus === item.id} className={focus === item.id ? "is-active" : undefined} onClick={() => setFocus(item.id)}>{item.label}</button>)}</div>
+          <label className="thinking-timed"><Switch checked={timed} onCheckedChange={setTimed} />Mit Zeitlimit, wie im echten Test</label>
+          <div className="thinking-start-actions"><Button disabled={saving} onClick={() => void start()}><Play size={16} />Runde starten · {total} Aufgaben · ca. {total === ROUND_TASKS ? 5 : 4} Min.</Button></div>
+        </>}
+      </div>
+    </section>
+    <section className="thinking-branches" aria-label="Deine Stufen">{BRANCHES.map(branch => <BranchCard key={branch.id} workspace={workspace} branch={branch.id} />)}</section>
+    <ToolLibrary workspace={workspace} />
+  </div>;
+}
+
+/** Compact card for „Heute“. */
+export function ThinkingTodayCard({ workspace, saving, now, onOpen, onResume, onStart }: { workspace: Workspace; saving: boolean; now: number; onOpen: () => void; onResume: () => void; onStart: () => void }) {
+  const today = thinkingToday(workspace, now);
+  const done = today.rounds > 0 && !today.openRound;
+  const levels = BRANCHES.filter(branch => branch.id !== "sozial").map(branch => `${branch.title} ${branchLevel(workspace.thinking, branch.id).level.toLocaleString("de-DE")}`).join(" · ");
+  return <section className={"thinking-today" + (done ? " is-done" : "")} aria-label="Denktraining">
+    <span className="daily-card-mark">{done ? <Check size={22} aria-hidden="true" /> : <Brain size={22} aria-hidden="true" />}</span>
+    <div className="daily-card-copy"><span className="eyebrow">DENKTRAINING</span>
+      <h2>{today.openRound ? "Deine Denkrunde wartet" : done ? "Denkrunde geschafft" : "Deine Denkrunde"}</h2>
+      <p>{today.openRound ? `Noch ${today.openRound.total - today.openRound.answered} Aufgaben.` : done ? `Heute ${today.solved} von ${today.tasks} richtig · Stufen: ${levels}` : `6 Aufgaben aus Muster, Logik und Mathe · ca. 5 Min. · Stufen: ${levels}`}</p></div>
+    <div className="daily-card-actions">
+      {today.openRound ? <Button disabled={saving} onClick={onResume}><Play size={16} />Weitermachen</Button>
+        : done ? <Button variant="outline" disabled={saving} onClick={onStart}>Noch eine Runde<ArrowRight size={15} /></Button>
+        : <Button disabled={saving} onClick={onStart}><Play size={16} />Starten</Button>}
+      <button className="daily-short-link" onClick={onOpen}>Stufen und Denkwerkzeuge</button>
+    </div>
+  </section>;
+}

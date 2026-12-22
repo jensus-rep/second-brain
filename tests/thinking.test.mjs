@@ -1,0 +1,206 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { THINKING_FAMILIES, emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
+import { answerText, checkAnswer, parseNumber } from "../lib/brain/thinking-core.ts";
+import { TEMPLATES, conditionalVerdict, syllogismVerdict } from "../lib/brain/thinking-logic.ts";
+import { SCENARIOS } from "../lib/brain/thinking-social.ts";
+import { THINKING_TOOLS, toolById } from "../lib/brain/thinking-tools.ts";
+import { ROUND_TASKS, START_LEVEL, abandonThinkingRound, answerThinkingTask, currentTask, familyState, generateTask, roundPlan, startThinkingRound } from "../lib/brain/thinking.ts";
+import { activeDates, areaProgress, milestones, streakOf } from "../lib/brain/progress.ts";
+
+const now = new Date("2026-12-22T09:00:00.000Z");
+const correctResponse = task => task.answer.kind === "choice" ? task.answer.correct : String(task.answer.value);
+const wrongResponse = task => task.answer.kind === "choice" ? task.answer.options.find(option => option.id !== task.answer.correct).id : String(task.answer.value + 1);
+
+test("every discipline produces sound tasks on every level", () => {
+  for (const family of THINKING_FAMILIES) for (let level = 1; level <= 10; level++) for (let seed = 0; seed < 25; seed++) {
+    const task = generateTask(family, level, `${family}-${level}-${seed}`);
+    const label = `${family} L${level} #${seed}`;
+    assert.equal(task.family, family, label);
+    assert.ok(task.prompt.length > 3, label);
+    assert.ok(task.steps.length > 0 && task.steps.every(step => typeof step === "string" && step.length > 0 && !step.includes("undefined") && !step.includes("NaN")), label + " steps");
+    assert.ok(task.tools.length > 0 && task.tools.every(tool => toolById.has(tool)), label + " tools");
+    assert.ok(task.seconds >= 20, label);
+    if (task.answer.kind === "number") {
+      assert.ok(Number.isFinite(task.answer.value), label + " value");
+      assert.ok(Math.abs(task.answer.value) < 1e7, label + " size");
+    } else {
+      const { options, correct } = task.answer;
+      assert.ok(options.length >= 2 && options.length <= 6, label + " option count");
+      assert.equal(new Set(options.map(option => option.id)).size, options.length, label + " ids");
+      const keys = options.map(option => option.text ?? JSON.stringify(option.figure));
+      assert.equal(new Set(keys).size, keys.length, label + " distinct options " + keys.join(" / "));
+      assert.ok(options.some(option => option.id === correct), label + " correct option");
+    }
+    assert.ok(checkAnswer(task, correctResponse(task)), label + " accepts its answer");
+    assert.ok(!checkAnswer(task, wrongResponse(task)), label + " rejects a wrong answer");
+    assert.ok(!JSON.stringify(task).includes("undefined"), label + " no undefined text");
+    assert.deepEqual(generateTask(family, level, `${family}-${level}-${seed}`), task, label + " deterministic");
+  }
+});
+
+test("number series continue their own rule", () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const task = generateTask("zahlenreihen", 1, "plus" + seed);
+    const items = task.visual.items.slice(0, -1).map(item => parseNumber(item));
+    const d = items[1] - items[0];
+    if (items.every((value, index) => index === 0 || value - items[index - 1] === d)) assert.equal(task.answer.value, items.at(-1) + d);
+  }
+});
+
+test("syllogisms are judged by every possible world", () => {
+  const A = (x, y) => ({ form: "A", x, y }), I = (x, y) => ({ form: "I", x, y }), E = (x, y) => ({ form: "E", x, y }), O = (x, y) => ({ form: "O", x, y });
+  assert.equal(syllogismVerdict([A(0, 1), A(1, 2)], A(0, 2), 3).valid, true, "Alle A sind B, alle B sind C → alle A sind C");
+  assert.equal(syllogismVerdict([A(0, 1)], A(1, 0), 2).valid, false, "Umkehrfehler");
+  assert.equal(syllogismVerdict([I(0, 1), I(1, 2)], I(0, 2), 3).valid, false, "zwei Einige");
+  assert.equal(syllogismVerdict([A(0, 1), A(2, 1)], A(0, 2), 3).valid, false, "gemeinsame Obermenge");
+  assert.equal(syllogismVerdict([E(0, 1), A(2, 1)], E(2, 0), 3).valid, true, "Kein A ist B, alle C sind B → kein C ist A");
+  assert.equal(syllogismVerdict([I(0, 1)], I(1, 0), 2).valid, true, "Einige darf man umdrehen");
+  assert.equal(syllogismVerdict([A(0, 1)], I(0, 1), 2).valid, true, "nicht leere Begriffe");
+  assert.equal(syllogismVerdict([O(0, 1)], O(1, 0), 2).valid, false);
+  assert.equal(syllogismVerdict([A(0, 1), A(1, 2), A(2, 3)], A(0, 3), 4).valid, true);
+});
+
+test("syllogism tasks are balanced and explain invalid answers with a counterexample", () => {
+  let valid = 0;
+  for (let seed = 0; seed < 120; seed++) {
+    const task = generateTask("schluesse", 4 + seed % 6, "bal" + seed);
+    if (task.answer.correct === "ja") valid++;
+    else assert.ok(task.steps.some(step => step.startsWith("Gegenbeispiel")), "counterexample");
+  }
+  assert.ok(valid > 35 && valid < 85, `valid share ${valid}/120`);
+});
+
+test("conditional templates are valid exactly when they say so", () => {
+  const lits = [false, true];
+  for (const template of TEMPLATES) for (const a of lits) for (const b of lits) for (const c of lits) {
+    const built = template.build({ v: 0, neg: a }, { v: 1, neg: b }, { v: 2, neg: c });
+    assert.equal(conditionalVerdict(built.premises, built.conclusion, 3).valid, template.valid, template.name);
+  }
+});
+
+test("conditional sentences read naturally", () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const task = generateTask("wenn-dann", 1 + seed % 10, "satz" + seed);
+    for (const line of [...task.visual.items, task.visual.conclusion]) {
+      assert.match(line, /^[A-ZÄÖÜ].*\.$/, line);
+      assert.doesNotMatch(line, /  |nicht nicht|keine nicht/, line);
+    }
+  }
+});
+
+test("ordering tasks have exactly one consistent order", () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const task = generateTask("anordnung", 1 + seed % 10, "ord" + seed);
+    const name = task.answer.options.find(option => option.id === task.answer.correct).text;
+    assert.ok(task.steps[2].startsWith(name + " ist also"), task.steps[2]);
+    assert.ok(task.steps[1].includes(name));
+    assert.ok(task.visual.items.length >= 2, "enough clues");
+  }
+});
+
+test("social scenarios are complete and rotate", () => {
+  for (const scenario of SCENARIOS) {
+    assert.equal(scenario.options.length, 4, scenario.id);
+    assert.ok(scenario.best >= 0 && scenario.best < 4, scenario.id);
+    assert.ok(scenario.tools.every(tool => toolById.has(tool)), scenario.id);
+  }
+  const first = generateTask("situationen", 2, "rot-1");
+  const second = generateTask("situationen", 2, "rot-1", [first.item]);
+  assert.notEqual(second.item, first.item);
+  assert.match(answerText(first), /\w/);
+});
+
+test("typed numbers accept German and English notation", () => {
+  assert.equal(parseNumber("1.250"), 1250);
+  assert.equal(parseNumber("12,5"), 12.5);
+  assert.equal(parseNumber("12.5"), 12.5);
+  assert.equal(parseNumber(" −4,0 % "), -4);
+  assert.equal(parseNumber("10,50 €"), 10.5);
+  assert.equal(parseNumber("abc"), null);
+  assert.equal(parseNumber(""), null);
+});
+
+test("a round adapts levels, stores results and finishes the day", () => {
+  let workspace = startThinkingRound(structuredClone(emptyWorkspace), "round-1", "mix", false, now);
+  assert.equal(workspace.thinking.round.total, ROUND_TASKS);
+  assert.equal(startThinkingRound(workspace, "round-2", "mix", false, now), workspace, "an open round is resumed, not replaced");
+  const plan = roundPlan("round-1", "mix", ROUND_TASKS);
+  assert.ok(new Set(plan).size === ROUND_TASKS, "six different disciplines");
+  for (let i = 0; i < ROUND_TASKS; i++) {
+    const task = currentTask(workspace);
+    assert.equal(task.family, plan[i]);
+    const result = answerThinkingTask(workspace, { roundId: "round-1", taskId: task.id, response: correctResponse(task), hint: false, seconds: 20 }, now);
+    assert.equal(result.outcome.correct, true);
+    assert.equal(result.outcome.levelAfter, START_LEVEL + 1, "placement: one clean answer is one level");
+    assert.throws(() => answerThinkingTask(result.workspace, { roundId: "round-1", taskId: task.id, response: correctResponse(task), hint: false, seconds: 20 }, now), /schon beantwortet/);
+    workspace = result.workspace;
+  }
+  assert.equal(workspace.thinking.round, null);
+  assert.deepEqual(workspace.thinking.days, [{ date: "2026-12-22", rounds: 1, solved: 6, tasks: 6 }]);
+  assert.equal(workspace.thinking.results.length, 6);
+  assert.ok(workspace.thinking.tools.length > 0);
+  assert.doesNotThrow(() => workspaceSchema.parse(workspace));
+});
+
+test("wrong answers, hints and time-outs change levels as intended", () => {
+  let workspace = startThinkingRound(structuredClone(emptyWorkspace), "round-x", "muster", true, now);
+  const task = currentTask(workspace);
+  const wrong = answerThinkingTask(workspace, { roundId: "round-x", taskId: task.id, response: wrongResponse(task), hint: false, seconds: 5 }, now);
+  assert.equal(wrong.outcome.levelAfter, START_LEVEL - 1);
+  const next = currentTask(wrong.workspace);
+  const hinted = answerThinkingTask(wrong.workspace, { roundId: "round-x", taskId: next.id, response: correctResponse(next), hint: true, seconds: 5 }, now);
+  assert.equal(hinted.outcome.correct, true);
+  assert.equal(hinted.outcome.levelAfter, hinted.outcome.levelBefore, "a hint does not raise the level");
+  const third = currentTask(hinted.workspace);
+  const late = answerThinkingTask(hinted.workspace, { roundId: "round-x", taskId: third.id, response: correctResponse(third), hint: false, seconds: 999, timedOut: true }, now);
+  assert.equal(late.outcome.correct, false);
+  workspace = abandonThinkingRound(late.workspace);
+  assert.equal(workspace.thinking.round, null);
+  assert.equal(workspace.thinking.days.length, 0, "an abandoned round does not count as a learning day");
+  assert.equal(familyState(workspace.thinking, "situationen").level, START_LEVEL);
+});
+
+test("after placement two clean answers are needed for the next level", () => {
+  const thinking = { levels: [{ family: "kopfrechnen", level: 5, streak: 0, solved: 10, attempts: 10 }], days: [], results: [], tools: [], round: null };
+  let workspace = startThinkingRound({ ...structuredClone(emptyWorkspace), thinking }, "round-m", "mathe", false, now);
+  const levels = [];
+  for (let i = 0; i < 6; i++) {
+    const task = currentTask(workspace);
+    const result = answerThinkingTask(workspace, { roundId: "round-m", taskId: task.id, response: correctResponse(task), hint: false, seconds: 5 }, now);
+    if (task.family === "kopfrechnen") levels.push(result.outcome.levelAfter);
+    workspace = result.workspace;
+  }
+  assert.deepEqual(levels, [5, 6]);
+});
+
+test("the streak forgives up to two single missed days per week", () => {
+  const set = dates => new Set(dates);
+  assert.equal(streakOf(set(["2026-12-20", "2026-12-21", "2026-12-22"]), "2026-12-22").current, 3);
+  assert.equal(streakOf(set(["2026-12-20", "2026-12-21"]), "2026-12-22").current, 2, "today is still open");
+  assert.equal(streakOf(set(["2026-12-19", "2026-12-21"]), "2026-12-22").current, 2, "one rest day");
+  assert.equal(streakOf(set(["2026-12-18", "2026-12-21"]), "2026-12-22").current, 1, "two missed days in a row start a new series");
+  // Week of 14–20 Dec: three single gaps, only two are forgiven.
+  const s = streakOf(set(["2026-12-14", "2026-12-16", "2026-12-18", "2026-12-20", "2026-12-21"]), "2026-12-22");
+  assert.equal(s.current, 2);
+  assert.equal(s.best, 3);
+  const week = streakOf(set(["2026-12-19", "2026-12-21"]), "2026-12-22").week;
+  assert.deepEqual(week.map(day => day.state), ["active", "open", "future", "future", "future", "future", "future"]);
+  const rest = streakOf(set(["2026-12-21", "2026-12-23"]), "2026-12-24");
+  assert.deepEqual(rest.week.slice(0, 4).map(day => day.state), ["active", "rest", "active", "open"]);
+  assert.equal(rest.restLeft, 1);
+});
+
+test("progress and milestones come from stored learning data", () => {
+  const workspace = { ...structuredClone(emptyWorkspace),
+    dailyPackageDays: [{ date: "2026-12-21", completed: 1, newCards: 0 }],
+    thinking: { levels: [{ family: "matrizen", level: 5, streak: 0, solved: 4, attempts: 6 }], days: [{ date: "2026-12-22", rounds: 1, solved: 4, tasks: 6 }], results: [], tools: ["differenzen"], round: null } };
+  assert.deepEqual([...activeDates(workspace)].sort(), ["2026-12-21", "2026-12-22"]);
+  const areas = areaProgress(workspace);
+  assert.equal(areas.find(area => area.id === "denken-muster").value, 3, "average of 5, 2 and 2");
+  const result = milestones(workspace, now.getTime());
+  assert.ok(result.achieved.some(item => item.title === "Erste Denkrunde"));
+  assert.ok(result.achieved.some(item => item.title === "Erstes Tagespaket"));
+  assert.ok(result.next.some(item => item.group === "Serie" && item.target === 3 && item.current === 2));
+  assert.ok(THINKING_TOOLS.length >= 30);
+});

@@ -20,6 +20,7 @@ import "./atlas.css";
 import "./kette.css";
 import "./workspace-ui.css";
 import "./study.css";
+import "./thinking.css";
 
 const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
 

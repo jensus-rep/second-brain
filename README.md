@@ -33,6 +33,8 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 - Tutor mit geführten kurzen Kartenrunden, passendem Kurztest, persönlichem Lernplan und Rückmeldung aus gespeicherten Ergebnissen. Eigene Kartenantworten erhalten einen kurzen Vergleich zur Musterantwort.
 - Animierte Ergebnisauswertung sowie passende Abbildungen, Diagramme und Vergleiche direkt bei der Antworterklärung.
 - Gespeicherte Lernerinnerungen unter „Heute“ mit Kalenderexport und Alarm.
+- Denktraining mit erzeugten, sich anpassenden Aufgaben zu Muster, Logik, Mathe und sozialen Situationen, Erklärung nach jeder Aufgabe und einer Bibliothek der Denkwerkzeuge.
+- Fortschritt unter „Heute“: Serie mit Ruhetagen, Wochenleiste, Stufen pro Bereich und Meilensteine, alles aus dem gespeicherten Lernstand berechnet.
 - Vollständige ZIP-Sicherungen inklusive Bilder und Lernkarten; JSON bleibt zum Bearbeiten der Wissensdaten verfügbar.
 - Sechs editierbare Einstiegsnotizen und ein unbegonnener Beispiel-Lernpfad.
 - Private Bereitstellung auf Azure App Service mit eigenem Login; Speicherung in Azure SQL pro Konto.
@@ -102,6 +104,7 @@ npm run test:reentry
 npm run test:comparisons
 npm run test:mobile
 npm run test:vocabulary
+npm run test:thinking
 npm run test:zoom
 ~~~
 
@@ -259,6 +262,14 @@ Beginnt eine Notiz mit einem Bild, ist es ihr Titelbild: Ein Porträt steht im E
 Die Diagrammvorlage verläuft von oben nach unten, damit sie auch mobil lesbar bleibt. Drei Einstiegsnotizen neuer Sammlungen erklären Verstehen, Verbindungen und Lernplanung zusätzlich mit SVG-Diagrammen. `test:comparisons` prüft Tabellen auf Desktop und bei 320/390 Pixel Breite, lange Wörter, Links, Vorschau, Lernkarten und die Diagramme; lokale Ausgangsdaten werden anschließend wiederhergestellt.
 
 Abbildungen und Diagramme öffnen in Originalgröße. Auf dem Handy nutzt die Ansicht im Hoch- und Querformat den ganzen Bildschirm. Zwei Finger oder die Zoomtasten vergrößern die Grafik; durch Ziehen lassen sich alle Bildränder erreichen. „Einpassen“ zeigt die Übersicht, „Originalgröße anzeigen“ stellt die ursprüngliche Größe wieder her. Beim Drehen bleibt der gewählte Maßstab erhalten; eine eingepasste Grafik wird erneut eingepasst. `test:zoom` prüft echte Touch-Gesten, Bildränder, Originalgröße, Drehung und die Rückkehr zur Vorschau. `test:mobile` prüft zusätzlich Abbildungen, Editor und Navigation von 320 bis 1440 Pixeln; mit `BRAIN_TEST_ENGINE=webkit` läuft diese Prüfung in WebKit.
+
+## Denktraining und Fortschritt
+
+Unter „Lernen“ › „Denktraining“ startet eine Runde mit sechs Aufgaben (Schwerpunkt „Sozial“: vier). Die Aufgaben werden aus einem Startwert erzeugt (`lib/brain/thinking-*.ts`), eine neu geladene Runde zeigt also dieselbe Aufgabe. Ob ein Schluss zwingend folgt, prüft der Code über alle möglichen Welten beziehungsweise die Wahrheitstafel; bei Reihenfolgen ist die Lösung immer eindeutig. Nur die Situationsaufgaben sind von Hand geschrieben (`thinking-social.ts`).
+
+Jede Disziplin hat eine Stufe von 1 bis 10. In den ersten fünf Aufgaben einer Disziplin hebt jede saubere Antwort die Stufe um eins (Einstufung), danach braucht es zwei saubere Antworten in Folge; eine falsche Antwort senkt sie um eins. Antworten mit Hinweis zählen als gelöst, heben die Stufe aber nicht. Mit Zeitlimit zählt eine abgelaufene Aufgabe als falsch.
+
+Gespeichert wird nur `thinking` im Arbeitsraum: Stufen, Tageswerte, die letzten 300 Ergebnisse, entdeckte Werkzeuge und die offene Runde. Serie, Bereichsstufen und Meilensteine (`lib/brain/progress.ts`) werden daraus und aus Tagespaketen und Karten berechnet. Ein Lerntag ist ein abgeschlossenes Tagespaket oder eine abgeschlossene Denkrunde; bis zu zwei einzelne Ruhetage pro Woche unterbrechen die Serie nicht, zwei Tage in Folge schon.
 
 ## Lernen mit Karten
 

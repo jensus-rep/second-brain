@@ -8,6 +8,7 @@ import type { Workspace } from "@/lib/brain/model";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import type { LearningAction } from "@/lib/brain/learning-resume";
 import { dailyPackageStatus, markDailyReading, type DailyProposal, type DailyStatus } from "@/lib/brain/daily-package";
+import { learningStreak } from "@/lib/brain/progress";
 import { Markdown } from "./markdown";
 
 const cards = (count: number) => `${count} ${count === 1 ? "Karte" : "Karten"}`;
@@ -64,7 +65,8 @@ export function DailyPackageCard({ workspace, saving, now, onAction, onOpen }: {
   const open = stage !== "ready" && !done;
   const start = (short = false) => onAction({ kind: "daily-package", collectionId: null, short });
   const title = done ? "Für heute geschafft" : open ? "Dein Paket wartet" : "Dein Paket für heute";
-  const text = done ? seriesLabel(status.series) + (status.completedToday > 1 ? ` · heute ${status.completedToday} Pakete` : "") : open ? nextStepLabel(status) : proposalSummary(proposal!);
+  // The series shown here is the same as in the progress strip: packages and thinking rounds both count.
+  const text = done ? seriesLabel(learningStreak(workspace, now).current) + (status.completedToday > 1 ? ` · heute ${status.completedToday} Pakete` : "") : open ? nextStepLabel(status) : proposalSummary(proposal!);
   return <section className={"daily-card" + (done ? " is-done" : "")} aria-label="Dein Tagespaket">
     <span className="daily-card-mark">{done ? <Check size={22} aria-hidden="true" /> : <CalendarCheck size={22} aria-hidden="true" />}</span>
     <div className="daily-card-copy"><span className="eyebrow">HEUTE</span><h2>{title}</h2><p>{text}</p><FieldProgress status={status} /></div>

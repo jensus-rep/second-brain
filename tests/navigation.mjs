@@ -2,7 +2,7 @@
 export const VIEW_AREAS = {
   "Mein Überblick": "Start",
   "Wissensbibliothek": "Wissen", "Themen": "Wissen", "Skripte": "Wissen", "Verbindungen": "Wissen", "Favoriten": "Wissen", "Archiv": "Wissen",
-  "Heute": "Lernen", "Tutor": "Lernen", "Lernsammlungen": "Lernen", "Lernpfade": "Lernen", "Lernkarten": "Lernen", "Tests & Übungen": "Lernen",
+  "Heute": "Lernen", "Denktraining": "Lernen", "Tutor": "Lernen", "Lernsammlungen": "Lernen", "Lernpfade": "Lernen", "Lernkarten": "Lernen", "Tests & Übungen": "Lernen",
 };
 
 /** The visible area switcher: the header on wide screens, the bottom bar on phones. */

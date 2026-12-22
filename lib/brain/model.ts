@@ -217,6 +217,31 @@ export const learningCollectionSchema = z.object({
     ctx.addIssue({ code: "custom", path: ["scriptIds"], message: "Skriptverknüpfungen müssen eindeutig sein." });
   }
 });
+// Denktraining: tasks are generated, so only levels, day totals and a short
+// result log are stored. The workspace is close to its size limit.
+export const THINKING_FAMILIES = ["zahlenreihen", "buchstaben", "matrizen", "schluesse", "wenn-dann", "anordnung", "kopfrechnen", "prozent", "tabellen", "situationen"] as const;
+export const THINKING_FOCUS = ["mix", "muster", "logik", "mathe", "sozial"] as const;
+const thinkingFamily = z.enum(THINKING_FAMILIES);
+export const thinkingSchema = z.object({
+  levels: z.array(z.object({
+    family: thinkingFamily, level: z.number().int().min(1).max(10), streak: z.number().int().min(0).max(10),
+    solved: z.number().int().min(0), attempts: z.number().int().min(0),
+  })).max(THINKING_FAMILIES.length),
+  days: z.array(z.object({ date: calendarDate, rounds: z.number().int().min(0), solved: z.number().int().min(0), tasks: z.number().int().min(0) })).max(800),
+  results: z.array(z.object({
+    family: thinkingFamily, level: z.number().int().min(1).max(10), correct: z.boolean(), hint: z.boolean(),
+    seconds: z.number().int().min(0).max(3600), item: z.string().max(40).optional(), at: z.string().datetime(),
+  })).max(300),
+  tools: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(100),
+  round: z.object({
+    id, date: calendarDate, focus: z.enum(THINKING_FOCUS), timed: z.boolean(),
+    total: z.number().int().min(1).max(12), answered: z.number().int().min(0), correct: z.number().int().min(0), startedAt: z.string().datetime(),
+  }).nullable(),
+}).superRefine((value, ctx) => {
+  if (new Set(value.levels.map(level => level.family)).size !== value.levels.length) ctx.addIssue({ code: "custom", message: "Jede Denkdisziplin hat nur eine Stufe." });
+  if (new Set(value.days.map(day => day.date)).size !== value.days.length) ctx.addIssue({ code: "custom", message: "Pro Tag gibt es nur einen Eintrag im Denktraining." });
+  if (value.round && (value.round.answered > value.round.total || value.round.correct > value.round.answered)) ctx.addIssue({ code: "custom", message: "Die Denkrunde enthält ungültige Zähler." });
+});
 export const workspaceSchema = z.object({
   schemaVersion: z.literal(1), topics: z.array(topicSchema).max(100),
   notes: z.array(noteSchema).max(1000), paths: z.array(pathSchema).max(100),
@@ -239,6 +264,7 @@ export const workspaceSchema = z.object({
   cardReviewDays: z.array(cardReviewDaySchema).max(3000).optional(),
   cardReviewEvents: z.array(cardReviewEventSchema).max(1500).optional(),
   tutorCheckpointDecisions: z.array(tutorCheckpointDecisionSchema).max(300).optional(),
+  thinking: thinkingSchema.optional(),
 }).superRefine((data, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   for (const list of [data.notes, data.topics, data.paths, data.cards, data.quizQuestions, data.quizRuns, data.learningReminders, data.learningCollections, data.scripts ?? []]) {
@@ -338,6 +364,9 @@ export type CardReviewDay = z.infer<typeof cardReviewDaySchema>;
 export type CardReviewEvent = z.infer<typeof cardReviewEventSchema>;
 export type TutorCheckpointDecision = z.infer<typeof tutorCheckpointDecisionSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
+export type Thinking = z.infer<typeof thinkingSchema>;
+export type ThinkingFamily = (typeof THINKING_FAMILIES)[number];
+export type ThinkingFocus = (typeof THINKING_FOCUS)[number];
 export type QuizQuestion = z.infer<typeof quizQuestionSchema>;
 export type QuizRun = z.infer<typeof quizRunSchema>;
 export type LearningReminder = z.infer<typeof learningReminderSchema>;

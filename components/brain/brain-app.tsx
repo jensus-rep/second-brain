@@ -37,6 +37,9 @@ import { recommendLearning, type LearningAction } from "@/lib/brain/learning-res
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
 import { dailyPackageStatus, startDailyPackage } from "@/lib/brain/daily-package";
 import { DailyPackageView, dailySentence } from "./daily-package";
+import { ThinkingTodayCard, ThinkingTraining } from "./thinking";
+import { ProgressStrip } from "./progress-strip";
+import { startThinkingRound, thinkingToday } from "@/lib/brain/thinking";
 import { examSimulationInsights } from "@/lib/brain/exam-simulation";
 import { LearningCollectionsOverview } from "./learning-collections";
 import { firstImage, noteExcerpt } from "@/lib/brain/media";
@@ -47,7 +50,7 @@ import { TopicTree } from "./topic-tree";
 import { getTopicAncestors, getTopicDescendantIds, getTopicPathLabel } from "@/lib/brain/topics";
 
 type View = BrainView;
-const labels: Record<View, string> = { scripts: "Skripte", home: "Mein Überblick", area: "Gebiet", today: "Heute", tutor: "Tutor", library: "Wissensbibliothek", topics: "Themen", collections: "Lernsammlungen", paths: "Lernpfade", connections: "Verbindungen", favorites: "Favoriten", archive: "Archiv", flashcards: "Lernkarten", quizzes: "Tests & Übungen" };
+const labels: Record<View, string> = { scripts: "Skripte", home: "Mein Überblick", area: "Gebiet", today: "Heute", thinking: "Denktraining", tutor: "Tutor", library: "Wissensbibliothek", topics: "Themen", collections: "Lernsammlungen", paths: "Lernpfade", connections: "Verbindungen", favorites: "Favoriten", archive: "Archiv", flashcards: "Lernkarten", quizzes: "Tests & Übungen" };
 const UNASSIGNED = "::unassigned";
 const STUDY_ROUND = 20;
 // Event handlers read the clock; keeping the call outside the component tells the compiler it never runs during render.
@@ -91,13 +94,15 @@ export function BrainApp() {
   const [quizResultRequest, setQuizResultRequest] = useState<{ id: string; runId: string; collectionId?: string } | undefined>();
   const [learningReturnView, setLearningReturnView] = useState<"today" | "tutor">("today");
   const [tutorMode, setTutorMode] = useState<TutorMode>("guided");
+  const [thinkingPlay, setThinkingPlay] = useState(0);
   const consumeCardResume = useCallback(() => setCardResumeRequest(0), []);
   const consumeQuizLaunch = useCallback(() => setQuizLaunchRequest(undefined), []);
   const consumeQuizResult = useCallback(() => setQuizResultRequest(undefined), []);
+  const consumeThinkingPlay = useCallback(() => setThinkingPlay(0), []);
   const onCardStudyChange = useCallback((active: boolean) => { setStudying(active); if (active) setCardStartRequest(0); }, []);
   const [overviewClock, setOverviewClock] = useState(() => Date.now());
   useEffect(() => {
-    if (view !== "home" && view !== "today" && view !== "tutor") return;
+    if (view !== "home" && view !== "today" && view !== "tutor" && view !== "thinking") return;
     const timer = setInterval(() => setOverviewClock(Date.now()), 30000);
     return () => clearInterval(timer);
   }, [view]);
@@ -294,8 +299,9 @@ export function BrainApp() {
   // Navigation intent already describes the learning scene on its first render.
   // Child effects report later updates, such as pausing a card round.
   const focusedLearning = view === "flashcards" && (studying || !!cardStartRequest || !!cardResumeRequest)
-    || view === "quizzes" && (studying || !!quizLaunchRequest || !!quizResultRequest || w.quizRuns.some(run => !run.finishedAt));
-  const learningScene = view === "today" || view === "tutor" || view === "flashcards" || view === "quizzes";
+    || view === "quizzes" && (studying || !!quizLaunchRequest || !!quizResultRequest || w.quizRuns.some(run => !run.finishedAt))
+    || view === "thinking" && studying;
+  const learningScene = view === "today" || view === "thinking" || view === "tutor" || view === "flashcards" || view === "quizzes";
   const searchBar = <div className="search-bar">
     <Search size={20} />
     <Input ref={searchRef} aria-label="Wissen durchsuchen" placeholder={view === "scripts" ? "Skripte durchsuchen …" : "Gedanken, Themen oder Tags …"} value={query} onChange={event => setQuery(event.target.value)} />
@@ -310,6 +316,11 @@ export function BrainApp() {
     {childTopics.map(t => <button key={t.id} onClick={() => setTopic(t.id)}><span className={"topic-dot " + t.color} /><span>{t.title}</span><ChevronRight size={14} /></button>)}
   </div>;
   const daily = view === "home" || view === "today" ? dailyPackageStatus(w, overviewClock) : null;
+  function playThinking() { if (go("thinking")) setThinkingPlay(count => count + 1); }
+  async function startThinking() {
+    const id = crypto.randomUUID();
+    if (thinkingToday(w, currentTime()).openRound || await save(current => startThinkingRound(current, id, "mix", false), "")) playThinking();
+  }
   const startToday = () => { if (daily?.stage === "ready" && daily.proposal) void handleLearningAction({ kind: "daily-package", collectionId: null }); else if (daily?.action) void handleLearningAction(daily.action); else go("today"); };
   return <KnowledgeContext.Provider value={knowledge}><GlossaryProvider notes={w.notes} topics={w.topics} onOpenNote={openNote}><div className="atlas-shell">
     <AtlasHeader view={view} go={go} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : hasQuizPending ? "Antworten offen" : "Gespeichert"} transferDisabled={hasQuizPending} onSearch={openSearch} openTransfer={() => setShowTransfer(true)} openKeys={() => setShowKeys(true)} signOut={guardedSignOut} />
@@ -320,7 +331,7 @@ export function BrainApp() {
         <div><h1>{topic?.title ?? (topicId === UNASSIGNED ? "Ohne Thema" : labels[view])}</h1>{topic?.description && <p>{topic.description}</p>}</div>
         <div className="heading-actions">
           {topic && <Button variant="outline" onClick={() => setEditingTopic(topic)} aria-label="Thema bearbeiten"><Pencil size={16} /></Button>}
-          {view !== "quizzes" && view !== "tutor" && view !== "today" && <Button className="primary-action" aria-label={createLabel} title={createLabel} disabled={loading} onClick={() => view === "flashcards" ? setEditingCard(newFlashcard()) : view === "topics" ? createTopic() : view === "paths" ? createPath() : setEditingNote(freshNote())}><Plus size={18} /><span>{createLabel}</span></Button>}
+          {view !== "quizzes" && view !== "tutor" && view !== "today" && view !== "thinking" && <Button className="primary-action" aria-label={createLabel} title={createLabel} disabled={loading} onClick={() => view === "flashcards" ? setEditingCard(newFlashcard()) : view === "topics" ? createTopic() : view === "paths" ? createPath() : setEditingNote(freshNote())}><Plus size={18} /><span>{createLabel}</span></Button>}
         </div>
       </div>
       {topic && <div className="topic-context">
@@ -339,7 +350,10 @@ export function BrainApp() {
       {loading && brain.revision < 0 ? <div className="card-grid loading-grid" aria-label="Wissenssammlung wird geladen">{[1, 2, 3].map(i => <Skeleton key={i} className="h-56 rounded-xl" />)}</div> : <>
       {view === "tutor" && (tutorLaunching ? <LearningTransition title="Deine kurze Lernrunde wird vorbereitet …" description="Dein Tutor stellt die passenden Karten und Fragen zusammen." /> : <LearningTutor mode={tutorMode} onModeChange={setTutorMode} revision={brain.revision} onOpenCollections={() => go("collections")} workspace={w} save={save} saving={saving} now={overviewClock} onAction={handleLearningAction} onOpenNote={openNote} onOpenCollection={openCollection} onViewResult={viewLearningResult} />)}
       {view === "scripts" && <Scripts workspace={w} save={save} saving={saving} query={query} searchBar={searchBar} selectedId={selectedScriptId} onSelect={selectScript} onOpenNote={openNote} />}
+      {view === "today" && daily?.stage !== "read" && <ProgressStrip workspace={w} now={overviewClock} onOpenThinking={() => go("thinking")} />}
       {view === "today" && <DailyPackageView workspace={w} save={save} saving={saving} now={overviewClock} onAction={handleLearningAction} onContinue={continueDaily} onOpenNote={openNote} />}
+      {view === "today" && daily?.stage !== "read" && <ThinkingTodayCard workspace={w} saving={saving} now={overviewClock} onOpen={() => go("thinking")} onResume={playThinking} onStart={() => void startThinking()} />}
+      {view === "thinking" && <ThinkingTraining workspace={w} save={save} saving={saving} now={overviewClock} playRequest={thinkingPlay} onPlayConsumed={consumeThinkingPlay} onBack={() => go("today")} onStudyChange={setStudying} />}
       {view === "today" && daily?.stage !== "read" && <><LearningOverview workspace={w} save={save} saving={saving} now={overviewClock} onAction={handleLearningAction} onOpenNote={openNote} onOpenCollection={openCollection} onViewResult={viewLearningResult} /><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go("quizzes")} /></>}
       {view === "home" && <KnowledgeLandscape workspace={w} onOpenArea={openArea} actions={<div className="k-actions"><Button variant="outline" size="icon" aria-label="Neue Notiz" title="Neue Notiz" onClick={() => setEditingNote(freshNote())}><Plus size={18} /></Button>{daily && (daily.stage !== "ready" || daily.proposal) && <Button className="today-start" disabled={saving} onClick={startToday}><span>{dailySentence(daily)}</span><ChevronRight size={18} /></Button>}</div>} />}
       {view === "area" && (areaRoot ? <AreaView workspace={w} root={areaRoot} focusId={areaTopicId} onMap={() => go("home")} onList={() => setTopic(areaRoot.id)} onNewNote={() => setEditingNote({ ...freshNote(), topicId: areaTopicId })} /> : <Empty><EmptyTitle>Dieses Gebiet gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go("home")}>Zur Landkarte</Button></Empty>)}
