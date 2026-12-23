@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView, ownAnswer } from "./navigation.mjs";
 
 // Every mutation needs loopback and proof of the exact local SQLite store.
@@ -68,8 +68,8 @@ async function fixture(workspace = mainFixture) { await write(structuredClone(wo
 async function uiSave(action, predicate) {
   const before = await snapshot();
   await verifyLocal(before);
-  const requested = page.waitForRequest(request => request.url() === api && request.method() === "PUT");
-  const responded = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+  const requested = page.waitForRequest(request => request.url() === api && isBrainSave(request));
+  const responded = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
   await action();
   assert.equal(brainBody(await requested).revision, before.revision, "UI writes carry their saved revision.");
   const response = await responded;
@@ -105,7 +105,7 @@ async function smoothTransition(action, target) {
     window.__learningTransitionCheck = () => { observer.disconnect(); cancelAnimationFrame(frame); scan(); return [...unexpected]; };
   });
   const delayWrite = async route => {
-    if (route.request().method() === "PUT") await new Promise(resolve => setTimeout(resolve, 160));
+    if (isBrainSave(route.request())) await new Promise(resolve => setTimeout(resolve, 160));
     await route.continue();
   };
   await page.route(api, delayWrite);
@@ -144,11 +144,11 @@ async function completeQuiz(run, wrongFirst = false, failLastSave = false) {
     if (index === run.questions.length - 1) {
       if (failLastSave) {
         const before = await snapshot();
-        const failedWrite = async route => route.request().method() === "PUT"
+        const failedWrite = async route => isBrainSave(route.request())
           ? route.fulfill({ status: 503, json: { error: "Lokaler Test: Letzte Testantwort konnte nicht gespeichert werden." } }) : route.continue();
         await page.route(api, failedWrite);
         try {
-          const rejected = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+          const rejected = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
           await click("Antwort speichern");
           assert.equal((await rejected).status(), 503);
           await expect(page.locator(".quiz-result-summary")).toHaveCount(0);
@@ -303,7 +303,7 @@ try {
   for (let index = 1; index < 4; index++) await rateCurrent();
   const beforeFailure = await snapshot();
   await page.route(api, async route => {
-    if (route.request().method() !== "PUT") return route.continue();
+    if (!isBrainSave(route.request())) return route.continue();
     await route.fulfill({ status: 503, json: { error: "Lokaler Test: Letzte Kartenbewertung konnte nicht gespeichert werden." } });
   }, { times: 1 });
   await click("Antwort aufdecken");
@@ -350,7 +350,7 @@ try {
   await write({ ...beforeConflict.workspace, tutorPlan: { goal: "Zwischenzeitlich abgestimmter Lernplan", targetDate: null, weeklyDays: 3, updatedAt: new Date().toISOString() } });
   const afterRemote = await snapshot();
   await click("Antwort aufdecken");
-  const rejected = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+  const rejected = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
   await click(/^Gewusst/, page.getByRole("group", { name: "Bewertung der Lernkarte", exact: true }));
   assert.equal((await rejected).status(), 409);
   await expect(page.locator(".error-banner")).toBeVisible();
@@ -360,7 +360,7 @@ try {
   await fixture({ ...structuredClone(mainFixture), cards: [], learningCollections: [structuredClone(collection)] });
   await page.setViewportSize({ width: 390, height: 844 });
   const failQuizStart = async route => {
-    if (route.request().method() !== "PUT" || !brainBody(route.request()).workspace.quizRuns.length) return route.continue();
+    if (!isBrainSave(route.request()) || !brainBody(route.request()).workspace.quizRuns.length) return route.continue();
     await route.fulfill({ status: 503, json: { error: "Lokaler Test: Kurztest konnte nicht gestartet werden." } });
   };
   await page.route(api, failQuizStart);
@@ -404,13 +404,13 @@ try {
   let releaseStart;
   const startGate = new Promise(resolve => { releaseStart = resolve; });
   const heldStart = async route => {
-    if (route.request().method() === "PUT") await startGate;
+    if (isBrainSave(route.request())) await startGate;
     await route.continue();
   };
   await page.route(api, heldStart);
   try {
-    const requested = page.waitForRequest(request => request.url() === api && request.method() === "PUT");
-    const saved = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+    const requested = page.waitForRequest(request => request.url() === api && isBrainSave(request));
+    const saved = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
     await primary().click();
     await requested;
     await expect(page.locator(".learning-transition")).toBeVisible();

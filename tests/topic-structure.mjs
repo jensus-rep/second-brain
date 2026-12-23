@@ -1,4 +1,5 @@
 import { chromium, expect } from "@playwright/test";
+import { isBrainSave } from "./brain-request.mjs";
 import assert from "node:assert/strict";
 import { openView } from "./navigation.mjs";
 import { mkdir, realpath } from "node:fs/promises";
@@ -70,7 +71,7 @@ try {
   assert.deepEqual((await snapshot()).workspace, fixture, "Preview changes no stored data");
 
   console.log("Checking failed save and concurrent revision conflict");
-  await page.route("**/api/brain", route => route.request().method() === "PUT" ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Lokale Speicherprüfung" }) }) : route.continue());
+  await page.route("**/api/brain", route => isBrainSave(route.request()) ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Lokale Speicherprüfung" }) }) : route.continue());
   await dialog.getByRole("button", { name: "Struktur übernehmen", exact: true }).click();
   await expect(page.locator(".error-banner")).toContainText("Lokale Speicherprüfung");
   await expect(dialog).toBeVisible();

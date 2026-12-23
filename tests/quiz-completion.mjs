@@ -1,4 +1,5 @@
 import { chromium, expect } from "@playwright/test";
+import { isBrainSave } from "./brain-request.mjs";
 import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -58,7 +59,7 @@ async function openRun(mode, timed = false) {
 const confirm = () => page.getByRole("button", { name: /^(Bestätigen|Antwort speichern)$/, exact: true });
 async function answer() {
   await page.getByRole("checkbox", { name: questions[0].options[0].text, exact: true }).check();
-  const responded = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+  const responded = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
   await confirm().click();
   assert.equal((await responded).status(), 200);
   await expect(page.locator(".save-state")).toHaveText("Gespeichert");
@@ -85,11 +86,11 @@ try {
     const before = await snapshot();
     if (mode === "exam" && !timed) {
       await page.getByRole("checkbox", { name: questions[0].options[0].text, exact: true }).check();
-      const failed = async route => route.request().method() === "PUT"
+      const failed = async route => isBrainSave(route.request())
         ? route.fulfill({ status: 503, json: { error: "Lokaler Test: Antwort nicht gespeichert." } }) : route.continue();
       await page.route(api, failed);
       try {
-        const rejected = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+        const rejected = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
         await confirm().click();
         assert.equal((await rejected).status(), 503);
         await expect(page.locator(".quiz-result-summary")).toHaveCount(0);

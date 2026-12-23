@@ -6,32 +6,22 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { LearningPaths } from "./learning-paths";
-import { KnowledgeConnections } from "./knowledge-connections";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 import { Toaster } from "@/components/ui/sonner";
 import { useBrain } from "@/lib/brain/use-brain";
 import { DAILY_PACKAGE_DECK, searchNotes, tutorPlanSchema, type Note, type Topic, type LearningPath, type Workspace, type Flashcard } from "@/lib/brain/model";
-import { NoteEditor, TopicEditor, PathEditor } from "./editors";
-import { NoteReader } from "./note-reader";
-import { Scripts } from "./scripts";
 import { searchScripts } from "@/lib/brain/scripts";
 import { KnowledgeFilters } from "./knowledge-filters";
-import { TransferDialog } from "./transfer-dialog";
-import { AccessKeysDialog } from "./access-keys-dialog";
 import { Flashcards, FlashcardEditor, newFlashcard } from "./flashcards";
-import { Quizzes, LearningReminders, type QuizLaunchRequest } from "./quizzes";
 import { LearningOverview } from "./learning-overview";
 import { KnowledgeLandscape } from "./knowledge-landscape";
-import { AreaView } from "./area-view";
 import { chronological, noteDates } from "@/lib/brain/content-blocks";
 import { KnowledgeContext, type KnowledgeApi } from "./knowledge-context";
 import { rootTopicId } from "@/lib/brain/areas";
 import { collectionItems, learningCollections } from "@/lib/brain/learning-collections";
 import { NoteRows } from "./note-rows";
-import { LearningTutor, type TutorMode } from "./learning-tutor";
 import { LearningTransition } from "./learning-transition";
 import { recommendLearning, type LearningAction } from "@/lib/brain/learning-resume";
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
@@ -40,13 +30,40 @@ import { DailyPackageView, dailySentence } from "./daily-package";
 import { ThinkingTodayCard, ThinkingTraining, type ThinkingPlayRequest } from "./thinking";
 import { ProgressStrip } from "./progress-strip";
 import { examSimulationInsights } from "@/lib/brain/exam-simulation";
-import { LearningCollectionsOverview } from "./learning-collections";
 import { firstImage, noteExcerpt } from "@/lib/brain/media";
 import { MobileNavigation, type BrainView } from "./mobile-navigation";
 import { AtlasHeader, AtlasSubnav } from "./atlas-navigation";
 import { GlossaryProvider } from "./term-preview";
 import { TopicTree } from "./topic-tree";
 import { getTopicAncestors, getTopicDescendantIds, getTopicPathLabel } from "@/lib/brain/topics";
+import dynamic from "next/dynamic";
+import { clearCachedWorkspace } from "@/lib/brain/workspace-cache";
+import type { QuizLaunchRequest } from "./quizzes";
+import type { TutorMode } from "./learning-tutor";
+
+// Views that are not on the first screen load on demand and are fetched in the
+// background once the app is idle, so switching to them stays instant.
+const load = {
+  paths: () => import("./learning-paths"), connections: () => import("./knowledge-connections"), editors: () => import("./editors"),
+  reader: () => import("./note-reader"), scripts: () => import("./scripts"), transfer: () => import("./transfer-dialog"),
+  keys: () => import("./access-keys-dialog"), quizzes: () => import("./quizzes"), area: () => import("./area-view"),
+  tutor: () => import("./learning-tutor"), collections: () => import("./learning-collections"),
+};
+const LearningPaths = dynamic(() => load.paths().then(m => m.LearningPaths));
+const KnowledgeConnections = dynamic(() => load.connections().then(m => m.KnowledgeConnections));
+const NoteEditor = dynamic(() => load.editors().then(m => m.NoteEditor));
+const TopicEditor = dynamic(() => load.editors().then(m => m.TopicEditor));
+const PathEditor = dynamic(() => load.editors().then(m => m.PathEditor));
+const NoteReader = dynamic(() => load.reader().then(m => m.NoteReader));
+const Scripts = dynamic(() => load.scripts().then(m => m.Scripts));
+const TransferDialog = dynamic(() => load.transfer().then(m => m.TransferDialog));
+const AccessKeysDialog = dynamic(() => load.keys().then(m => m.AccessKeysDialog));
+const Quizzes = dynamic(() => load.quizzes().then(m => m.Quizzes));
+const LearningReminders = dynamic(() => load.quizzes().then(m => m.LearningReminders));
+const AreaView = dynamic(() => load.area().then(m => m.AreaView));
+const LearningTutor = dynamic(() => load.tutor().then(m => m.LearningTutor));
+const LearningCollectionsOverview = dynamic(() => load.collections().then(m => m.LearningCollectionsOverview));
+function preloadViews() { for (const loader of Object.values(load)) void loader().catch(() => undefined); }
 
 type View = BrainView;
 const labels: Record<View, string> = { scripts: "Skripte", home: "Mein Überblick", area: "Gebiet", today: "Heute", thinking: "Denktraining", tutor: "Tutor", library: "Wissensbibliothek", topics: "Themen", collections: "Lernsammlungen", paths: "Lernpfade", connections: "Verbindungen", favorites: "Favoriten", archive: "Archiv", flashcards: "Lernkarten", quizzes: "Tests & Übungen" };
@@ -58,6 +75,7 @@ const noteDepth = (): number => Number((window.history.state as { noteDepth?: nu
 const getDate = (date: string) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", timeZone: "Europe/Berlin" }).format(new Date(date));
 
 async function signOut() {
+  await clearCachedWorkspace();
   await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
   window.location.assign("/login");
 }
@@ -72,8 +90,8 @@ function NoteCard({ note, topics, open, toggleFavorite, saving }: { note: Note; 
   </article>;
 }
 
-export function BrainApp() {
-  const brain = useBrain();
+export function BrainApp({ cacheKey }: { cacheKey?: string }) {
+  const brain = useBrain(cacheKey);
   const { workspace: w, loading, saving, save } = brain;
   const [view, setView] = useState<View>("home");
   const [studying, setStudying] = useState(false);
@@ -101,6 +119,10 @@ export function BrainApp() {
   const onCardStudyChange = useCallback((active: boolean) => { setStudying(active); if (active) setCardStartRequest(0); }, []);
   const [overviewClock, setOverviewClock] = useState(() => Date.now());
   useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1500));
+    idle(preloadViews);
+  }, []);
+  useEffect(() => {
     if (view !== "home" && view !== "today" && view !== "tutor" && view !== "thinking") return;
     const timer = setInterval(() => setOverviewClock(Date.now()), 30000);
     return () => clearInterval(timer);
@@ -119,6 +141,11 @@ export function BrainApp() {
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [showTransfer, setShowTransfer] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
+  // Dialogs load on first use and then stay mounted, so follow-up dialogs and close animations keep working.
+  const [transferMounted, setTransferMounted] = useState(false);
+  const [keysMounted, setKeysMounted] = useState(false);
+  if (showTransfer && !transferMounted) setTransferMounted(true);
+  if (showKeys && !keysMounted) setKeysMounted(true);
   const searchRef = useRef<HTMLInputElement>(null);
   const note = w.notes.find(n => n.id === selectedId);
   const selectedPath = w.paths.find(p => p.id === selectedPathId);
@@ -386,8 +413,8 @@ export function BrainApp() {
   {editingNote && <NoteEditor note={editingNote} workspace={w} save={save} saving={saving} onClose={() => setEditingNote(null)} />}
   {editingTopic && <TopicEditor topic={editingTopic} workspace={w} save={save} saving={saving} onClose={() => setEditingTopic(null)} />}
   {editingPath && <PathEditor path={editingPath} workspace={w} save={save} saving={saving} onClose={() => setEditingPath(null)} onSaved={() => { setSelectedPathId(editingPath.id); setEditingPath(null); }} />}
-  <TransferDialog open={showTransfer} setOpen={setShowTransfer} workspace={w} save={save} saving={saving} onImported={() => go("home")} />
-  <AccessKeysDialog open={showKeys} setOpen={setShowKeys} />
+  {transferMounted && <TransferDialog open={showTransfer} setOpen={setShowTransfer} workspace={w} save={save} saving={saving} onImported={() => go("home")} />}
+  {keysMounted && <AccessKeysDialog open={showKeys} setOpen={setShowKeys} />}
   </div></GlossaryProvider></KnowledgeContext.Provider>;
 }
 

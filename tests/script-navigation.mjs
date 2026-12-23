@@ -1,4 +1,6 @@
 import { chromium, expect } from "@playwright/test";
+import { isBrainSave } from "./brain-request.mjs";
+import { applyWorkspaceChanges } from "../lib/brain/workspace-delta.ts";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { emptyWorkspace } from "../lib/brain/model.ts";
@@ -24,14 +26,17 @@ try {
   await page.route("**/api/brain", async route => {
     const request = route.request();
     if (request.method() === "GET") return route.fulfill({ json: snapshot });
-    assert.equal(request.method(), "PUT");
+    assert.ok(isBrainSave(request));
     writes++;
     if (mode === "delayed") await new Promise(resolve => { releaseSave = resolve; });
     if (mode === "failure") return route.fulfill({ status: 503, json: { error: "QA: Speicherung vorübergehend nicht erreichbar." } });
     const bytes = request.postDataBuffer();
     const body = JSON.parse((request.headers()["content-encoding"] === "gzip" ? gunzipSync(bytes) : bytes).toString());
     assert.equal(body.revision, snapshot.revision);
-    snapshot = { revision: snapshot.revision + 1, workspace: body.workspace };
+    // The app sends only its changes; the mock rebuilds the collection like the real server.
+    const workspace = request.method() === "PATCH" ? applyWorkspaceChanges(snapshot.workspace, body) : body.workspace;
+    assert.ok(workspace, "The changes fit the stored collection.");
+    snapshot = { revision: snapshot.revision + 1, workspace };
     await route.fulfill({ json: { revision: snapshot.revision } });
   });
   await page.goto(origin + "/#script=" + script.id, { waitUntil: "networkidle" });

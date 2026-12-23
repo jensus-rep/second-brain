@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -51,8 +51,8 @@ async function reload() {
 async function uiSave(action, predicate) {
   const before = await snapshot();
   await verifyLocal(before);
-  const requested = page.waitForRequest(request => request.url() === origin + "/api/brain" && request.method() === "PUT");
-  const responded = page.waitForResponse(response => response.url() === origin + "/api/brain" && response.request().method() === "PUT");
+  const requested = page.waitForRequest(request => request.url() === origin + "/api/brain" && isBrainSave(request));
+  const responded = page.waitForResponse(response => response.url() === origin + "/api/brain" && isBrainSave(response.request()));
   await action();
   assert.equal(brainBody(await requested).revision, before.revision);
   const response = await responded;
@@ -94,7 +94,7 @@ const fixture = { schemaVersion: 1, topics: [], notes, paths: [], completedStepI
 async function failNextWrite() {
   let writes = 0;
   await page.route(origin + "/api/brain", async route => {
-    if (route.request().method() !== "PUT") { await route.continue(); return; }
+    if (!isBrainSave(route.request())) { await route.continue(); return; }
     writes++;
     if (writes === 1) await route.fulfill({ status: 503, json: { error: "Lokaler Test: Speichern fehlgeschlagen." } });
     else await route.continue();
@@ -257,7 +257,7 @@ try {
   await reload();
   let conflictingWrites = 0;
   await page.route(origin + "/api/brain", async route => {
-    if (route.request().method() !== "PUT") { await route.continue(); return; }
+    if (!isBrainSave(route.request())) { await route.continue(); return; }
     conflictingWrites++;
     const changed = structuredClone(fixture);
     changed.notes[0].summary = "Parallel gespeicherte Änderung bleibt erhalten.";

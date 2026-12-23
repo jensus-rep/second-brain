@@ -37,8 +37,8 @@ try {
   const reader = page.getByRole("dialog", { name: note.title, exact: true });
   const saya = reader.locator("button.translation-term").filter({ hasText: /^saya$/i }).first();
   const tooltip = page.locator('[role="tooltip"]:not([data-state="closed"])');
-  await hoverWord(saya);
-  await expect(tooltip).toContainText("ich / mein");
+  // The reader loads on demand; repeat the hover until its tooltip handlers are ready.
+  await expect(async () => { await hoverWord(saya); await expect(tooltip).toContainText("ich / mein", { timeout: 1500 }); }).toPass({ timeout: 30000 });
   const focusBefore = await page.evaluate(() => document.activeElement?.className);
   await tooltip.hover();
   await expect(tooltip).toBeVisible();

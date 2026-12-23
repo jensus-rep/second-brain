@@ -4,22 +4,30 @@ import { toast } from "sonner";
 import { emptyWorkspace, workspaceSchema, MAX_WORKSPACE_BYTES, type Snapshot, type Workspace } from "./model";
 import { compactQuizRuns } from "./quiz";
 import { createSaveQueue, type SaveOptions } from "./save-queue";
+import { workspaceChanges } from "./workspace-delta";
+import { readCachedWorkspace, writeCachedWorkspace } from "./workspace-cache";
 
 // Each operation carries the save function, so the queue never reads refs during render.
 type SaveOperation = { update: (state: Workspace) => Workspace; message: string; perform: (operations: SaveOperation[]) => Promise<boolean[]> };
 
 // The collection is sent whole with every save; gzip shrinks a large upload about threefold.
 const GZIP_MIN_BYTES = 32_768;
-async function putWorkspace(body: string, compress: boolean) {
+async function putWorkspace(body: string, compress: boolean, method: "PUT" | "PATCH" = "PUT") {
   const headers: Record<string, string> = { "Content-Type": "application/json", Prefer: "return=minimal" };
   if (compress) headers["Content-Encoding"] = "gzip";
   return fetch("/api/brain", {
-    method: "PUT", headers,
+    method, headers,
     body: compress ? await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer() : body,
   });
 }
 
-export function useBrain() {
+async function sha256Hex(bytes: Uint8Array) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** `cacheKey` identifies the signed-in owner for the local copy that makes the app open at once. */
+export function useBrain(cacheKey?: string) {
   const [snapshot, setSnapshot] = useState<Snapshot>({ workspace: emptyWorkspace, revision: -1 });
   const current = useRef(snapshot);
   const [loading, setLoading] = useState(true);
@@ -29,6 +37,8 @@ export function useBrain() {
   const [conflict, setConflict] = useState(false);
   const unresolvedConflict = useRef(false);
   const gzipUploads = useRef(typeof CompressionStream === "function");
+  // Saves send only the changes; a server without PATCH turns this off for the session.
+  const deltaUploads = useRef(typeof crypto !== "undefined" && !!crypto.subtle);
   // Operations that queued up behind a running save share one revision-bound write.
   // Each reports its own result; an operation that throws keeps the earlier ones.
   const performSave = useCallback(async (operations: SaveOperation[]): Promise<boolean[]> => {
@@ -44,16 +54,32 @@ export function useBrain() {
       if (applied) {
         // Every save trims older quiz runs, so stored runs shrink on the next save as well.
         // The previous state lets trimmed runs keep their wording when the bank changes.
-        const workspace = workspaceSchema.parse({ ...compactQuizRuns(updated, previous.workspace), scripts: updated.scripts ?? [] });
+        const raw = { ...compactQuizRuns(updated, previous.workspace), scripts: updated.scripts ?? [] };
+        const workspace = workspaceSchema.parse(raw);
         const serialized = JSON.stringify(workspace);
-        if (new TextEncoder().encode(serialized).length > MAX_WORKSPACE_BYTES) throw new Error("Deine Sammlung überschreitet 4 MB. Bitte sichere und verkleinere sie vor dem Speichern.");
-        const body = `{"workspace":${serialized},"revision":${previous.revision}}`;
-        const compress = gzipUploads.current && body.length >= GZIP_MIN_BYTES;
-        let response = await putWorkspace(body, compress);
-        // A server or proxy without gzip support rejects the body before any write.
-        if (compress && (response.status === 400 || response.status === 415)) {
-          response = await putWorkspace(body, false);
-          if (response.ok) gzipUploads.current = false;
+        const bytes = new TextEncoder().encode(serialized);
+        if (bytes.length > MAX_WORKSPACE_BYTES) throw new Error("Deine Sammlung überschreitet 4 MB. Bitte sichere und verkleinere sie vor dem Speichern.");
+        let response: Response | null = null;
+        if (deltaUploads.current) {
+          // Only the changed parts travel; the checksum lets the server confirm an identical result.
+          const changes = workspaceChanges(previous.workspace, raw);
+          const body = JSON.stringify({ revision: previous.revision, sha256: await sha256Hex(bytes), ...changes });
+          response = await putWorkspace(body, gzipUploads.current && body.length >= GZIP_MIN_BYTES, "PATCH");
+          // A server without PATCH (during a deploy) gets complete uploads for the rest of the session.
+          if (response.status === 404 || response.status === 405) deltaUploads.current = false;
+          // Only a delta the server cannot confirm falls back to the complete workspace. Server
+          // errors and conflicts stay errors, so a failing server never receives a second large upload.
+          if ([400, 404, 405, 415, 422].includes(response.status)) response = null;
+        }
+        if (!response) {
+          const body = `{"workspace":${serialized},"revision":${previous.revision}}`;
+          const compress = gzipUploads.current && body.length >= GZIP_MIN_BYTES;
+          response = await putWorkspace(body, compress);
+          // A server or proxy without gzip support rejects the body before any write.
+          if (compress && (response.status === 400 || response.status === 415)) {
+            response = await putWorkspace(body, false);
+            if (response.ok) gzipUploads.current = false;
+          }
         }
         const data = await response.json() as Partial<Snapshot> & { error?: string };
         if (!response.ok) {
@@ -65,6 +91,7 @@ export function useBrain() {
         // acknowledgement avoids downloading and parsing the collection again.
         const next = { workspace: data.workspace ? workspaceSchema.parse(data.workspace) : workspace, revision: data.revision };
         current.current = next; setSnapshot(next); setError("");
+        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text: `{"workspace":${serialized},"revision":${data.revision}}` });
         results.fill(true, 0, applied);
         const message = operations.slice(0, applied).map(operation => operation.message).filter(Boolean).at(-1);
         if (message) toast.success(message);
@@ -75,21 +102,40 @@ export function useBrain() {
       setError(message); toast.error(message);
     }
     return results;
-  }, []);
+  }, [cacheKey]);
   const [saveQueue] = useState(() => createSaveQueue<SaveOperation>(async operation => (await operation.perform([operation]))[0], setSaving, operations => operations[0].perform(operations)));
-  const load = useCallback(async () => {
-    if (saveQueue.busy || loadingInProgress.current) return;
+  const loaded = useRef<Promise<void> | null>(null);
+  const load = useCallback((): Promise<void> => {
+    if (saveQueue.busy || loadingInProgress.current) return loaded.current ?? Promise.resolve();
     loadingInProgress.current = true;
     setLoading(true); setError("");
-    try {
-      const response = await fetch("/api/brain", { cache: "no-store" });
-      const data = await response.json() as Snapshot & { error?: string };
-      if (!response.ok) throw new Error(data.error);
-      const next = { workspace: workspaceSchema.parse(data.workspace), revision: data.revision };
-      current.current = next; setSnapshot(next); unresolvedConflict.current = false; setConflict(false);
-    } catch (e) { setError(e instanceof Error ? e.message : "Laden nicht möglich."); }
-    finally { loadingInProgress.current = false; setLoading(false); }
-  }, [saveQueue]);
+    const task = (async () => {
+      try {
+        // On the first start, show the copy from the last visit while the server confirms its revision.
+        let shown: number | null = null;
+        if (cacheKey && current.current.revision < 0) {
+          const cached = await readCachedWorkspace(cacheKey);
+          if (cached && current.current.revision < 0) {
+            try {
+              const next = { workspace: workspaceSchema.parse((JSON.parse(cached.text) as Snapshot).workspace), revision: cached.revision };
+              current.current = next; setSnapshot(next); shown = cached.revision;
+            } catch { /* a damaged copy is ignored */ }
+          }
+        }
+        const response = await fetch("/api/brain", { cache: "no-store", headers: shown !== null ? { "If-None-Match": `"r${shown}"` } : {} });
+        if (response.status === 304 && shown !== null) { unresolvedConflict.current = false; setConflict(false); return; }
+        const text = await response.text();
+        const data = JSON.parse(text) as Snapshot & { error?: string };
+        if (!response.ok) throw new Error(data.error);
+        const next = { workspace: workspaceSchema.parse(data.workspace), revision: data.revision };
+        current.current = next; setSnapshot(next); unresolvedConflict.current = false; setConflict(false);
+        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text });
+      } catch (e) { setError(e instanceof Error && e.message ? e.message : "Laden nicht möglich."); }
+      finally { loadingInProgress.current = false; setLoading(false); }
+    })();
+    loaded.current = task;
+    return task;
+  }, [saveQueue, cacheKey]);
   useEffect(() => {
     let active = true;
     queueMicrotask(() => { if (active) void load(); });
@@ -100,7 +146,9 @@ export function useBrain() {
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [saveQueue]);
-  const save = useCallback((update: (state: Workspace) => Workspace, message = "Gespeichert", options: SaveOptions = {}) => {
+  const save = useCallback(function save(update: (state: Workspace) => Workspace, message = "Gespeichert", options: SaveOptions = {}): Promise<boolean> {
+    // The copy from the last visit is still being confirmed; the save follows right after.
+    if (loadingInProgress.current && current.current.revision >= 0 && loaded.current) return loaded.current.then(() => save(update, message, options));
     if (current.current.revision < 0 || unresolvedConflict.current || loadingInProgress.current) return Promise.resolve(false);
     return saveQueue.enqueue({ update, message, perform: performSave }, options);
   }, [performSave, saveQueue]);

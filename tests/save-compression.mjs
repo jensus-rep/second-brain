@@ -4,7 +4,7 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -64,9 +64,9 @@ try {
   console.log("Checking compressed uploads and batched background ratings");
   const writes = [];
   page.on("request", request => {
-    if (request.url() !== api || request.method() !== "PUT") return;
+    if (request.url() !== api || !isBrainSave(request)) return;
     const raw = request.postDataBuffer();
-    writes.push({ encoding: request.headers()["content-encoding"], gzip: raw[0] === 0x1f && raw[1] === 0x8b, bytes: raw.length, body: brainBody(request) });
+    writes.push({ method: request.method(), encoding: request.headers()["content-encoding"], gzip: raw[0] === 0x1f && raw[1] === 0x8b, bytes: raw.length, body: brainBody(request) });
   });
   await page.goto(origin, { waitUntil: "networkidle" });
   await openView(page, "Lernkarten");
@@ -74,9 +74,9 @@ try {
   await expect(reveal()).toBeVisible();
   await expect(page.locator(".save-state")).toHaveText("Gespeichert");
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].encoding, "gzip");
-  assert.ok(writes[0].gzip, "The started round is uploaded gzip-compressed.");
-  assert.ok(writes[0].bytes * 3 < JSON.stringify(writes[0].body).length, "Compression shrinks the upload clearly.");
+  assert.equal(writes[0].method, "PATCH", "The app sends only what changed.");
+  assert.ok(writes[0].bytes < 4000, `A started round uploads a few bytes, not the collection (${writes[0].bytes} B).`);
+  assert.ok("flashcardSession" in writes[0].body.changes.set);
   const started = await snapshot();
   assert.equal(started.workspace.flashcardSession.index, 0);
 
@@ -107,19 +107,38 @@ try {
   const saved = await snapshot();
   assert.equal(saved.revision, started.revision + 2, "Ratings that queued up behind the first one share one write.");
   assert.equal(writes.length, 3);
-  assert.ok(writes.slice(1).every(item => item.encoding === "gzip" && item.gzip));
-  assert.deepEqual(writes[2].body.workspace.cardReviewEvents.map(event => event.cardId), cards.slice(0, 3).map(card => card.id));
+  assert.ok(writes.every(item => item.method === "PATCH" && item.bytes < 8000), "Ratings upload only the changed cards.");
+  assert.deepEqual(saved.workspace.cardReviewEvents.map(event => event.cardId), cards.slice(0, 3).map(card => card.id));
   assert.equal(saved.workspace.flashcardSession.index, 3);
   assert.deepEqual(saved.workspace.cards.slice(0, 4).map(card => card.reviews), [1, 1, 1, 0]);
   assert.deepEqual(saved.workspace.cards.slice(0, 3).map(card => card.intervalDays), [1, 0, 1]);
   await verifyLocal(saved);
 
+  console.log("Checking the fallback to a complete, compressed upload");
+  // A delta the server cannot confirm is never guessed: the app sends the whole collection instead.
+  await page.route(api, route => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "Die Änderung passt nicht zum gespeicherten Stand.", fallback: true }) })
+    : route.fallback(), { times: 1 });
+  await reveal().click();
+  await rating(true).click();
+  await expect(page.locator(".study-topline")).toContainText("5 von 40");
+  await expect(page.locator(".save-state")).toHaveText("Gespeichert");
+  const fallback = writes.slice(3);
+  assert.deepEqual(fallback.map(item => item.method), ["PATCH", "PUT"]);
+  assert.equal(fallback[1].encoding, "gzip");
+  assert.ok(fallback[1].gzip, "The complete collection is uploaded gzip-compressed.");
+  assert.ok(fallback[1].bytes * 3 < JSON.stringify(fallback[1].body).length, "Compression shrinks the upload clearly.");
+  const afterFallback = await snapshot();
+  assert.equal(afterFallback.revision, saved.revision + 1);
+  assert.equal(afterFallback.workspace.cards[3].reviews, 1);
+  await verifyLocal(afterFallback);
+
   console.log("Checking damaged and oversized compressed uploads");
   const damaged = await putRaw(Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02, 0x03]));
   assert.equal(damaged.status(), 415);
-  const expanding = await putRaw(gzipSync(JSON.stringify({ revision: saved.revision, workspace: fixture, padding: " ".repeat(5_000_000) })));
+  const expanding = await putRaw(gzipSync(JSON.stringify({ revision: afterFallback.revision, workspace: fixture, padding: " ".repeat(5_000_000) })));
   assert.equal(expanding.status(), 413, "Decompression stops at the collection limit.");
-  assert.equal((await snapshot()).revision, saved.revision, "Rejected uploads do not change the collection.");
+  assert.equal((await snapshot()).revision, afterFallback.revision, "Rejected uploads do not change the collection.");
   assert.deepEqual(errors, [], "No browser runtime errors.");
   console.log("PASS: gzip uploads above the threshold, plain JSON for access keys, batched background ratings in order, damaged and oversized gzip rejected.");
 } finally {

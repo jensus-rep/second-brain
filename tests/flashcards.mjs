@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView, ownAnswer } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -88,7 +88,7 @@ async function holdWrite(status = 200) {
   const request = new Promise(resolve => { arrived = resolve; });
   const done = new Promise(resolve => { finished = resolve; });
   await page.route(origin + "/api/brain", async route => {
-    assert.equal(route.request().method(), "PUT");
+    assert.ok(isBrainSave(route.request()));
     arrived(brainBody(route.request()));
     await gate;
     if (status === 503) await route.fulfill({ status, json: { error: "Speichern nicht möglich. Bitte versuche es erneut." } });

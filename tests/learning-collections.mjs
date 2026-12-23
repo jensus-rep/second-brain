@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { cardMenu, openView } from "./navigation.mjs";
 
 // Run against npm run dev. An isolated preview may override both variables:
@@ -86,8 +86,8 @@ async function reload() {
 async function saveUi(action, predicate) {
   const before = await snapshot();
   await verifyLocalSqlite(before);
-  const requested = page.waitForRequest(request => request.url() === origin + "/api/brain" && request.method() === "PUT");
-  const responded = page.waitForResponse(response => response.url() === origin + "/api/brain" && response.request().method() === "PUT");
+  const requested = page.waitForRequest(request => request.url() === origin + "/api/brain" && isBrainSave(request));
+  const responded = page.waitForResponse(response => response.url() === origin + "/api/brain" && isBrainSave(response.request()));
   await action();
   const request = await requested;
   assert.equal(brainBody(request).revision, before.revision, "UI writes the revision it actually loaded.");

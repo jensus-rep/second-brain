@@ -1,4 +1,5 @@
 import { chromium, expect } from "@playwright/test";
+import { isBrainSave } from "./brain-request.mjs";
 import assert from "node:assert/strict";
 import { openView } from "./navigation.mjs";
 import { workspaceSchema } from "../lib/brain/model.ts";
@@ -128,7 +129,7 @@ async function answerAny() {
 }
 let release;
 const gate = new Promise(resolve => { release = resolve; });
-const slow = async route => { if (route.request().method() === "PUT") await gate; await route.fallback(); };
+const slow = async route => { if (isBrainSave(route.request())) await gate; await route.fallback(); };
 await page.route("**/api/brain", slow);
 await page.getByRole("button", { name: /^Runde starten/ }).click();
 await expect(task).toBeVisible({ timeout: 1500 });
@@ -148,7 +149,7 @@ await page.unroute("**/api/brain", slow);
 // A failed save brings the unsaved task back instead of losing the answer silently.
 let failOnce = true;
 const failing = async route => {
-  if (failOnce && route.request().method() === "PUT") { failOnce = false; await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Speichern nicht möglich." }) }); }
+  if (failOnce && isBrainSave(route.request())) { failOnce = false; await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Speichern nicht möglich." }) }); }
   else await route.fallback();
 };
 await page.route("**/api/brain", failing);

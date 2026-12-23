@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
 
 // Every mutation must target loopback and match the selected local SQLite file.
@@ -65,8 +65,8 @@ async function reloadTutor() {
 async function uiSave(action, predicate) {
   const before = await snapshot();
   await verifyLocal(before);
-  const request = page.waitForRequest(request => request.url() === api && request.method() === "PUT");
-  const response = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+  const request = page.waitForRequest(request => request.url() === api && isBrainSave(request));
+  const response = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
   await action();
   assert.equal(brainBody(await request).revision, before.revision, "UI writes use the current revision.");
   const answered = await response;
@@ -113,7 +113,7 @@ async function holdFailedRating() {
   const done = new Promise(resolve => { finished = resolve; });
   let captured = false;
   await page.route(api, async route => {
-    if (route.request().method() !== "PUT") return route.continue();
+    if (!isBrainSave(route.request())) return route.continue();
     captured = true;
     arrived(brainBody(route.request()));
     await gate;

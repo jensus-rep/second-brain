@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { seedWorkspace } from "../lib/brain/seed.ts";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -32,7 +32,7 @@ await page.route("**/*", async route => {
   const url = new URL(route.request().url());
   if (["http:", "https:"].includes(url.protocol) && url.origin !== origin) return route.abort();
   if (url.pathname === "/api/brain") {
-    if (route.request().method() === "PUT") {
+    if (isBrainSave(route.request())) {
       const submitted = brainBody(route.request());
       if (submitted.revision !== revision) return route.fulfill({ status: 409, json: { error: "Revision geändert" } });
       workspace = workspaceSchema.parse(submitted.workspace);

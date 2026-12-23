@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { cardMenu, openView, ownAnswer } from "./navigation.mjs";
 
 // Use an isolated local dev server and explicitly choose the same SQLite file.
@@ -121,7 +121,7 @@ async function holdNextWrite(status = 200) {
   const done = new Promise(resolve => { finished = resolve; });
   const pending = { release, request, done, started: false };
   const handler = async route => {
-    if (route.request().method() !== "PUT") return route.continue();
+    if (!isBrainSave(route.request())) return route.continue();
     await page.unroute(origin + "/api/brain", handler);
     pending.started = true;
     arrived(brainBody(route.request()));

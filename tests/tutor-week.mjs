@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody } from "./brain-request.mjs";
+import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
 
 // Existing weekly plans remain valid data after the Tutor surface is simplified.
@@ -56,8 +56,8 @@ async function reloadTutor() {
 async function uiSave(action, predicate) {
   const before = await snapshot();
   await verifyLocal(before);
-  const request = page.waitForRequest(request => request.url() === api && request.method() === "PUT");
-  const response = page.waitForResponse(response => response.url() === api && response.request().method() === "PUT");
+  const request = page.waitForRequest(request => request.url() === api && isBrainSave(request));
+  const response = page.waitForResponse(response => response.url() === api && isBrainSave(response.request()));
   await action();
   assert.equal(brainBody(await request).revision, before.revision);
   const saved = await response;
