@@ -37,9 +37,8 @@ import { recommendLearning, type LearningAction } from "@/lib/brain/learning-res
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
 import { dailyPackageStatus, startDailyPackage } from "@/lib/brain/daily-package";
 import { DailyPackageView, dailySentence } from "./daily-package";
-import { ThinkingTodayCard, ThinkingTraining } from "./thinking";
+import { ThinkingTodayCard, ThinkingTraining, type ThinkingPlayRequest } from "./thinking";
 import { ProgressStrip } from "./progress-strip";
-import { startThinkingRound, thinkingToday } from "@/lib/brain/thinking";
 import { examSimulationInsights } from "@/lib/brain/exam-simulation";
 import { LearningCollectionsOverview } from "./learning-collections";
 import { firstImage, noteExcerpt } from "@/lib/brain/media";
@@ -94,11 +93,11 @@ export function BrainApp() {
   const [quizResultRequest, setQuizResultRequest] = useState<{ id: string; runId: string; collectionId?: string } | undefined>();
   const [learningReturnView, setLearningReturnView] = useState<"today" | "tutor">("today");
   const [tutorMode, setTutorMode] = useState<TutorMode>("guided");
-  const [thinkingPlay, setThinkingPlay] = useState(0);
+  const [thinkingPlay, setThinkingPlay] = useState<ThinkingPlayRequest>(null);
   const consumeCardResume = useCallback(() => setCardResumeRequest(0), []);
   const consumeQuizLaunch = useCallback(() => setQuizLaunchRequest(undefined), []);
   const consumeQuizResult = useCallback(() => setQuizResultRequest(undefined), []);
-  const consumeThinkingPlay = useCallback(() => setThinkingPlay(0), []);
+  const consumeThinkingPlay = useCallback(() => setThinkingPlay(null), []);
   const onCardStudyChange = useCallback((active: boolean) => { setStudying(active); if (active) setCardStartRequest(0); }, []);
   const [overviewClock, setOverviewClock] = useState(() => Date.now());
   useEffect(() => {
@@ -316,11 +315,8 @@ export function BrainApp() {
     {childTopics.map(t => <button key={t.id} onClick={() => setTopic(t.id)}><span className={"topic-dot " + t.color} /><span>{t.title}</span><ChevronRight size={14} /></button>)}
   </div>;
   const daily = view === "home" || view === "today" ? dailyPackageStatus(w, overviewClock) : null;
-  function playThinking() { if (go("thinking")) setThinkingPlay(count => count + 1); }
-  async function startThinking() {
-    const id = crypto.randomUUID();
-    if (thinkingToday(w, currentTime()).openRound || await save(current => startThinkingRound(current, id, "mix", false), "")) playThinking();
-  }
+  // The Denktraining view starts the round itself, so it can show the first task at once.
+  function playThinking(start = false) { if (go("thinking")) setThinkingPlay(request => ({ key: (request?.key ?? 0) + 1, start })); }
   const startToday = () => { if (daily?.stage === "ready" && daily.proposal) void handleLearningAction({ kind: "daily-package", collectionId: null }); else if (daily?.action) void handleLearningAction(daily.action); else go("today"); };
   return <KnowledgeContext.Provider value={knowledge}><GlossaryProvider notes={w.notes} topics={w.topics} onOpenNote={openNote}><div className="atlas-shell">
     <AtlasHeader view={view} go={go} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : hasQuizPending ? "Antworten offen" : "Gespeichert"} transferDisabled={hasQuizPending} onSearch={openSearch} openTransfer={() => setShowTransfer(true)} openKeys={() => setShowKeys(true)} signOut={guardedSignOut} />
@@ -352,7 +348,7 @@ export function BrainApp() {
       {view === "scripts" && <Scripts workspace={w} save={save} saving={saving} query={query} searchBar={searchBar} selectedId={selectedScriptId} onSelect={selectScript} onOpenNote={openNote} />}
       {view === "today" && daily?.stage !== "read" && <ProgressStrip workspace={w} now={overviewClock} onOpenThinking={() => go("thinking")} />}
       {view === "today" && <DailyPackageView workspace={w} save={save} saving={saving} now={overviewClock} onAction={handleLearningAction} onContinue={continueDaily} onOpenNote={openNote} />}
-      {view === "today" && daily?.stage !== "read" && <ThinkingTodayCard workspace={w} saving={saving} now={overviewClock} onOpen={() => go("thinking")} onResume={playThinking} onStart={() => void startThinking()} />}
+      {view === "today" && daily?.stage !== "read" && <ThinkingTodayCard workspace={w} saving={saving} now={overviewClock} onOpen={() => go("thinking")} onResume={() => playThinking()} onStart={() => playThinking(true)} />}
       {view === "thinking" && <ThinkingTraining workspace={w} save={save} saving={saving} now={overviewClock} playRequest={thinkingPlay} onPlayConsumed={consumeThinkingPlay} onBack={() => go("today")} onStudyChange={setStudying} />}
       {view === "today" && daily?.stage !== "read" && <><LearningOverview workspace={w} save={save} saving={saving} now={overviewClock} onAction={handleLearningAction} onOpenNote={openNote} onOpenCollection={openCollection} onViewResult={viewLearningResult} /><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go("quizzes")} /></>}
       {view === "home" && <KnowledgeLandscape workspace={w} onOpenArea={openArea} actions={<div className="k-actions"><Button variant="outline" size="icon" aria-label="Neue Notiz" title="Neue Notiz" onClick={() => setEditingNote(freshNote())}><Plus size={18} /></Button>{daily && (daily.stage !== "ready" || daily.proposal) && <Button className="today-start" disabled={saving} onClick={startToday}><span>{dailySentence(daily)}</span><ChevronRight size={18} /></Button>}</div>} />}

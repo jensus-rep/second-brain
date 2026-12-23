@@ -93,7 +93,9 @@ export type ThinkingOutcome = {
  * lowers it (2-up-1-down keeps the learner at roughly 70 % success); answers
  * with a hint count as solved but do not raise the level.
  */
-export function answerThinkingTask(workspace: Workspace, input: { roundId: string; taskId: string; response: string; hint: boolean; seconds: number; timedOut?: boolean }, now = new Date()): { workspace: Workspace; outcome: ThinkingOutcome } {
+export type ThinkingAnswer = { roundId: string; taskId: string; response: string; hint: boolean; seconds: number; timedOut?: boolean };
+
+export function answerThinkingTask(workspace: Workspace, input: ThinkingAnswer, now = new Date()): { workspace: Workspace; outcome: ThinkingOutcome } {
   const thinking = workspace.thinking;
   const round = thinking?.round;
   const task = currentTask(workspace);
@@ -124,6 +126,28 @@ export function answerThinkingTask(workspace: Workspace, input: { roundId: strin
     round: finished ? null : { ...round, answered, correct: roundCorrect },
   });
   return { workspace: { ...workspace, thinking: next }, outcome: { correct, family: task.family, levelBefore: state.level, levelAfter: level, finished, newTools, roundCorrect, roundTotal: round.total } };
+}
+
+/** A step of a round that is shown at once while it is still being saved. */
+export type PendingThinkingStep =
+  | { kind: "start"; id: string; focus: ThinkingFocus; timed: boolean; at: Date }
+  | { kind: "answer"; input: ThinkingAnswer; at: Date };
+
+/**
+ * Lays steps that are still being saved over the confirmed state, so the next
+ * task appears at once. A step the confirmed state already holds is skipped.
+ */
+export function withPendingThinking(workspace: Workspace, steps: PendingThinkingStep[]): Workspace {
+  let result = workspace;
+  for (const step of steps) {
+    if (step.kind === "start") {
+      if (result.thinking?.round?.id !== step.id) result = startThinkingRound(result, step.id, step.focus, step.timed, step.at);
+      continue;
+    }
+    if (result.thinking?.round?.id !== step.input.roundId || currentTask(result)?.id !== step.input.taskId) continue;
+    result = answerThinkingTask(result, step.input, step.at).workspace;
+  }
+  return result;
 }
 
 export function branchLevel(thinking: Thinking | undefined, branch: ThinkingBranch) {

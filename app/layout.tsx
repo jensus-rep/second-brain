@@ -24,14 +24,17 @@ import "./thinking.css";
 
 const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
 
 export const metadata: Metadata = {
-  title: "Second Brain · Dein Wissensatelier",
+  title: "Second Brain",
+  applicationName: "Second Brain",
+  appleWebApp: { capable: true, title: "Second Brain", statusBarStyle: "default" },
   description: "Dein persönlicher Ort für Wissen, neue Verbindungen und eigene Lernpfade.",
   icons: {
     icon: { url: "/brand/second-brain-mark.svg", type: "image/svg+xml" },
     shortcut: "/brand/second-brain-mark.svg",
+    apple: { url: "/brand/apple-touch-icon.png", sizes: "180x180" },
   },
 };
 

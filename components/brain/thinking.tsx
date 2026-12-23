@@ -11,7 +11,7 @@ import type { ThinkingFocus, Workspace } from "@/lib/brain/model";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { FAMILY_INFO, answerText, type ChoiceOption, type ThinkingTask } from "@/lib/brain/thinking-core";
 import { BRANCHES, THINKING_TOOLS, toolById, type ThinkingBranch } from "@/lib/brain/thinking-tools";
-import { ROUND_TASKS, SOCIAL_ROUND_TASKS, abandonThinkingRound, answerThinkingTask, branchLevel, currentTask, startThinkingRound, thinkingToday, type ThinkingOutcome } from "@/lib/brain/thinking";
+import { ROUND_TASKS, SOCIAL_ROUND_TASKS, abandonThinkingRound, answerThinkingTask, branchLevel, currentTask, startThinkingRound, thinkingToday, withPendingThinking, type PendingThinkingStep, type ThinkingAnswer, type ThinkingOutcome } from "@/lib/brain/thinking";
 import { learningStreak, milestones, type Milestone } from "@/lib/brain/progress";
 import { FigureSvg } from "./thinking-figure";
 
@@ -22,8 +22,9 @@ const FOCUS: { id: ThinkingFocus; label: string }[] = [
   { id: "mix", label: "Gemischt" }, { id: "muster", label: "Muster" }, { id: "logik", label: "Logik" }, { id: "mathe", label: "Mathe" }, { id: "sozial", label: "Sozial" },
 ];
 type RoundState = NonNullable<NonNullable<Workspace["thinking"]>["round"]>;
-// The round is kept with the feedback: after the last answer is saved, the stored round is already closed.
-type Feedback = { task: ThinkingTask; outcome: ThinkingOutcome; response: string; hint: boolean; timedOut: boolean; round: RoundState; retry: () => void };
+// The round is kept with the feedback: once the last answer is recorded, the round is already closed.
+type Feedback = { task: ThinkingTask; outcome: ThinkingOutcome; response: string; hint: boolean; timedOut: boolean; round: RoundState };
+type Answered = { taskId: string; outcome: ThinkingOutcome };
 type Summary = { outcomes: ThinkingOutcome[]; before: Set<string> };
 
 function Visual({ task, reveal }: { task: ThinkingTask; reveal: boolean }) {
@@ -59,8 +60,8 @@ function ToolChips({ ids }: { ids: string[] }) {
   </div>;
 }
 
-function TaskView({ workspace, save, saving, onPause, onFinished }: {
-  workspace: Workspace; save: SaveWorkspace; saving: boolean; onPause: () => void; onFinished: (outcome: ThinkingOutcome) => void;
+function TaskView({ workspace, onAnswer, onPause, onFinished }: {
+  workspace: Workspace; onAnswer: (input: ThinkingAnswer) => void; onPause: () => void; onFinished: (answered: Answered) => void;
 }) {
   const liveTask = useMemo(() => currentTask(workspace), [workspace]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -73,12 +74,14 @@ function TaskView({ workspace, save, saving, onPause, onFinished }: {
   const inputRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const task = feedback?.task ?? liveTask;
-  const taskId = liveTask?.id;
+  // The next task is ready while the feedback is still open; its clock starts when it is shown.
+  const shownTaskId = feedback ? null : liveTask?.id;
 
   useEffect(() => {
+    if (!shownTaskId) return;
     shownAt.current = clock();
     queueMicrotask(() => { setElapsed(0); inputRef.current?.focus({ preventScroll: true }); });
-  }, [taskId]);
+  }, [shownTaskId]);
 
   function submit(value: string, timedOut = false) {
     if (!liveTask || feedback || !round) return;
@@ -87,19 +90,16 @@ function TaskView({ workspace, save, saving, onPause, onFinished }: {
     let outcome: ThinkingOutcome;
     try { outcome = answerThinkingTask(workspace, input).outcome; }
     catch (error) { toast.error(error instanceof Error ? error.message : "Antwort konnte nicht geprüft werden."); return; }
-    const store = () => void save(current => answerThinkingTask(current, input).workspace, "");
-    setFeedback({ task: liveTask, outcome, response: value, hint, timedOut, round, retry: store });
-    store();
+    setFeedback({ task: liveTask, outcome, response: value, hint, timedOut, round });
+    onAnswer(input);
     queueMicrotask(() => nextRef.current?.focus({ preventScroll: true }));
   }
 
-  // The next task appears only once the answer is stored; otherwise the same task would come back.
-  const pending = !!feedback && liveTask?.id === feedback.task.id;
   function next() {
-    if (!feedback || pending) return;
-    const finished = feedback.outcome;
+    if (!feedback) return;
+    const answered = { taskId: feedback.task.id, outcome: feedback.outcome };
     setFeedback(null); setResponse(""); setHint(false);
-    onFinished(finished);
+    onFinished(answered);
   }
 
   const submitRef = useRef(submit);
@@ -116,7 +116,7 @@ function TaskView({ workspace, save, saving, onPause, onFinished }: {
       if (seconds >= limit) submitRef.current("", true);
     }, 250);
     return () => clearInterval(timer);
-  }, [timed, limit, taskId]);
+  }, [timed, limit, shownTaskId]);
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -147,7 +147,7 @@ function TaskView({ workspace, save, saving, onPause, onFinished }: {
           <li key={index} className={index < answered ? "is-done" : index === answered && !feedback ? "is-current" : ""} />)}</ol></div>
       <div className="thinking-task-tools">
         {round.timed && !feedback && <span className={"thinking-timer" + (remaining <= 10 ? " is-low" : "")} role="timer" aria-label={`Noch ${remaining} Sekunden`}><Timer size={15} aria-hidden="true" />{remaining} s</span>}
-        <Button variant="ghost" size="sm" onClick={onPause} disabled={saving && !feedback}>Pause</Button>
+        <Button variant="ghost" size="sm" onClick={onPause}>Pause</Button>
       </div>
     </header>
     <h2 className="thinking-prompt">{task.prompt}</h2>
@@ -177,13 +177,12 @@ function TaskView({ workspace, save, saving, onPause, onFinished }: {
       <ol className="thinking-steps">{task.steps.map(step => <li key={step}>{step}</li>)}</ol>
       <ToolChips ids={task.tools} />
       {outcome.newTools.length > 0 && <p className="thinking-new-tools"><Sparkles size={14} aria-hidden="true" />Neu entdeckt: {outcome.newTools.map(id => toolById.get(id)?.title).join(", ")}</p>}
-      {pending && !saving ? <Button className="thinking-next" variant="outline" onClick={feedback.retry}><RotateCcw size={16} />Antwort erneut speichern</Button>
-        : <Button ref={nextRef} className="thinking-next" disabled={pending} onClick={next}>{pending ? "Speichert …" : outcome.finished ? "Zur Auswertung" : "Weiter"}<ArrowRight size={16} /></Button>}
+      <Button ref={nextRef} className="thinking-next" onClick={next}>{outcome.finished ? "Zur Auswertung" : "Weiter"}<ArrowRight size={16} /></Button>
     </div>}
   </section>;
 }
 
-function RoundSummary({ workspace, summary, now, saving, onAgain, onBack }: { workspace: Workspace; summary: Summary; now: number; saving: boolean; onAgain: () => void; onBack: () => void }) {
+function RoundSummary({ workspace, summary, now, onAgain, onBack }: { workspace: Workspace; summary: Summary; now: number; onAgain: () => void; onBack: () => void }) {
   const streak = learningStreak(workspace, now);
   const { achieved, next } = milestones(workspace, now);
   const fresh = achieved.filter(item => !summary.before.has(item.id));
@@ -206,7 +205,7 @@ function RoundSummary({ workspace, summary, now, saving, onAgain, onBack }: { wo
       {tools.map(id => <span key={id} className="thinking-badge"><Sparkles size={14} aria-hidden="true" />{toolById.get(id)?.title}</span>)}
     </div>}
     {next[0] && <NextMilestone item={next[0]} />}
-    <div className="thinking-summary-actions"><Button disabled={saving} onClick={onAgain}><RotateCcw size={16} />Noch eine Runde</Button><Button variant="outline" onClick={onBack}>Zu „Heute“</Button></div>
+    <div className="thinking-summary-actions"><Button onClick={onAgain}><RotateCcw size={16} />Noch eine Runde</Button><Button variant="outline" onClick={onBack}>Zu „Heute“</Button></div>
   </section>;
 }
 
@@ -239,14 +238,21 @@ function ToolLibrary({ workspace }: { workspace: Workspace }) {
   </section>;
 }
 
-export function ThinkingTraining({ workspace, save, saving, now, playRequest, onPlayConsumed, onBack, onStudyChange }: {
-  workspace: Workspace; save: SaveWorkspace; saving: boolean; now: number; playRequest: number; onPlayConsumed: () => void; onBack: () => void; onStudyChange: (active: boolean) => void;
+export type ThinkingPlayRequest = { key: number; start: boolean } | null;
+
+export function ThinkingTraining({ workspace: confirmed, save, saving, now, playRequest, onPlayConsumed, onBack, onStudyChange }: {
+  workspace: Workspace; save: SaveWorkspace; saving: boolean; now: number; playRequest: ThinkingPlayRequest; onPlayConsumed: () => void; onBack: () => void; onStudyChange: (active: boolean) => void;
 }) {
   const [focus, setFocus] = useState<ThinkingFocus>("mix");
   const [timed, setTimed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [outcomes, setOutcomes] = useState<ThinkingOutcome[]>([]);
+  const [outcomes, setOutcomes] = useState<Answered[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
+  // Starts and answers show at once and save in the background, one after another.
+  const [pending, setPending] = useState<PendingThinkingStep[]>([]);
+  // A failed save brings the unsaved task back with a fresh task view.
+  const [attempt, setAttempt] = useState(0);
+  const workspace = useMemo(() => withPendingThinking(confirmed, pending), [confirmed, pending]);
   const before = useRef<Set<string>>(new Set());
   const today = thinkingToday(workspace, now);
   const round = today.openRound;
@@ -254,29 +260,51 @@ export function ThinkingTraining({ workspace, save, saving, now, playRequest, on
   useEffect(() => { onStudyChange(active || !!summary); }, [active, summary, onStudyChange]);
   useEffect(() => () => onStudyChange(false), [onStudyChange]);
 
-  async function start(nextFocus = focus) {
-    const id = crypto.randomUUID();
+  function store(step: PendingThinkingStep, update: (current: Workspace) => Workspace, failed: () => void) {
+    setPending(list => [...list, step]);
+    void save(update, "", { queue: true }).then(ok => {
+      setPending(list => list.filter(item => item !== step));
+      if (!ok) failed();
+    });
+  }
+  function start(nextFocus = focus) {
+    if (thinkingToday(workspace, clock()).openRound) { resume(); return; }
+    const step: PendingThinkingStep = { kind: "start", id: crypto.randomUUID(), focus: nextFocus, timed, at: new Date() };
     before.current = new Set(milestones(workspace, clock()).achieved.map(item => item.id));
-    setOutcomes([]); setSummary(null);
-    if (await save(current => startThinkingRound(current, id, nextFocus, timed), "")) setPlaying(true);
+    setOutcomes([]); setSummary(null); setPlaying(true);
+    store(step, current => startThinkingRound(current, step.id, step.focus, step.timed, step.at), () => {
+      setPlaying(false);
+      toast.error("Die Runde konnte nicht gestartet werden. Bitte versuche es noch einmal.", { id: "thinking-unsaved" });
+    });
+  }
+  function answer(input: ThinkingAnswer) {
+    const step: PendingThinkingStep = { kind: "answer", input, at: new Date() };
+    store(step, current => answerThinkingTask(current, input, step.at).workspace, () => {
+      setOutcomes(list => list.filter(item => item.taskId !== input.taskId));
+      setSummary(null); setPlaying(true); setAttempt(value => value + 1);
+      toast.error("Deine Antwort wurde nicht gespeichert. Bitte löse die Aufgabe noch einmal.", { id: "thinking-unsaved" });
+    });
   }
   function resume() {
     if (!outcomes.length) before.current = new Set(milestones(workspace, clock()).achieved.map(item => item.id));
     setPlaying(true);
   }
-  const resumeRef = useRef(resume);
-  useEffect(() => { resumeRef.current = resume; });
+  const playRef = useRef({ start, resume });
+  useEffect(() => { playRef.current = { start, resume }; });
   // „Heute“ starts or resumes a round and then opens this view.
-  useEffect(() => { if (playRequest) queueMicrotask(() => { resumeRef.current(); onPlayConsumed(); }); }, [playRequest, onPlayConsumed]);
+  useEffect(() => {
+    if (!playRequest) return;
+    queueMicrotask(() => { if (playRequest.start) playRef.current.start("mix"); else playRef.current.resume(); onPlayConsumed(); });
+  }, [playRequest, onPlayConsumed]);
   const pause = useCallback(() => setPlaying(false), []);
-  function finished(outcome: ThinkingOutcome) {
-    const list = [...outcomes, outcome];
+  function finished(answered: Answered) {
+    const list = [...outcomes, answered];
     setOutcomes(list);
-    if (outcome.finished) { setSummary({ outcomes: list, before: before.current }); setPlaying(false); }
+    if (answered.outcome.finished) { setSummary({ outcomes: list.map(item => item.outcome), before: before.current }); setPlaying(false); }
   }
 
-  if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} saving={saving} onAgain={() => void start()} onBack={onBack} /></div>;
-  if (active) return <div className="thinking-view"><TaskView workspace={workspace} save={save} saving={saving} onPause={pause} onFinished={finished} /></div>;
+  if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} onAgain={() => start()} onBack={onBack} /></div>;
+  if (active) return <div className="thinking-view"><TaskView key={attempt} workspace={workspace} onAnswer={answer} onPause={pause} onFinished={finished} /></div>;
   const total = focus === "sozial" ? SOCIAL_ROUND_TASKS : ROUND_TASKS;
   return <div className="thinking-view">
     <section className="thinking-start" aria-label="Denkrunde starten">
@@ -292,7 +320,7 @@ export function ThinkingTraining({ workspace, save, saving, now, playRequest, on
           <div className="thinking-focus" role="radiogroup" aria-label="Schwerpunkt">{FOCUS.map(item =>
             <button key={item.id} type="button" role="radio" aria-checked={focus === item.id} className={focus === item.id ? "is-active" : undefined} onClick={() => setFocus(item.id)}>{item.label}</button>)}</div>
           <label className="thinking-timed"><Switch checked={timed} onCheckedChange={setTimed} />Mit Zeitlimit, wie im echten Test</label>
-          <div className="thinking-start-actions"><Button disabled={saving} onClick={() => void start()}><Play size={16} />Runde starten · {total} Aufgaben · ca. {total === ROUND_TASKS ? 5 : 4} Min.</Button></div>
+          <div className="thinking-start-actions"><Button onClick={() => start()}><Play size={16} />Runde starten · {total} Aufgaben · ca. {total === ROUND_TASKS ? 5 : 4} Min.</Button></div>
         </>}
       </div>
     </section>

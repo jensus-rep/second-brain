@@ -43,7 +43,10 @@ await card.getByRole("button", { name: "Starten" }).click();
 const task = page.getByRole("region", { name: "Denkaufgabe" });
 await expect(task).toBeVisible();
 
+// Answers save in the background; read the expected answer once the previous one is stored.
+const storedAnswered = async () => (await snapshot()).workspace.thinking?.round?.answered ?? -1;
 async function answer(index) {
+  await expect.poll(storedAnswered).toBe(index);
   const { workspace } = await snapshot();
   const current = currentTask(workspaceSchema.parse(workspace));
   assert.ok(current, "a task is open");
@@ -74,6 +77,7 @@ await expect(summary.getByRole("heading", { name: "5 von 6 richtig" })).toBeVisi
 await expect(summary).toContainText("1 Tag");
 await expect(summary).toContainText("Erste Denkrunde");
 await shot("04-auswertung");
+await expect.poll(async () => (await snapshot()).workspace.thinking?.days.length ?? 0).toBe(1);
 const stored = (await snapshot()).workspace.thinking;
 assert.equal(stored.round, null);
 assert.equal(stored.days.at(-1).rounds, 1);
@@ -112,6 +116,53 @@ await expect(page.getByRole("heading", { name: "Trainiere Muster, Logik und Zahl
 await openView(page, "Heute");
 await shot("08-handy-heute");
 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no horizontal scrolling on „Heute“");
+
+// A slow connection must not hold up the next task: answers show at once and save in order.
+await page.setViewportSize({ width: 1280, height: 900 });
+await openView(page, "Denktraining");
+const done = task.locator(".thinking-dots li.is-done");
+async function answerAny() {
+  if (await task.getByRole("radio").count()) await task.getByRole("radio").first().click();
+  else await task.getByRole("textbox", { name: "Deine Antwort" }).fill("1");
+  await task.getByRole("button", { name: "Prüfen" }).click();
+}
+let release;
+const gate = new Promise(resolve => { release = resolve; });
+const slow = async route => { if (route.request().method() === "PUT") await gate; await route.fallback(); };
+await page.route("**/api/brain", slow);
+await page.getByRole("button", { name: /^Runde starten/ }).click();
+await expect(task).toBeVisible({ timeout: 1500 });
+for (let index = 0; index < 2; index++) {
+  await answerAny();
+  const next = task.getByRole("button", { name: "Weiter" });
+  await expect(next).toBeEnabled({ timeout: 1500 });
+  await next.click();
+  await expect(done).toHaveCount(index + 1, { timeout: 1500 });
+  await expect(task.getByRole("button", { name: "Prüfen" })).toBeVisible({ timeout: 1500 });
+}
+assert.equal(await storedAnswered(), -1, "nothing has reached the server yet");
+release();
+await expect.poll(storedAnswered).toBe(2);
+await page.unroute("**/api/brain", slow);
+
+// A failed save brings the unsaved task back instead of losing the answer silently.
+let failOnce = true;
+const failing = async route => {
+  if (failOnce && route.request().method() === "PUT") { failOnce = false; await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Speichern nicht möglich." }) }); }
+  else await route.fallback();
+};
+await page.route("**/api/brain", failing);
+await answerAny();
+await expect(page.getByText("Deine Antwort wurde nicht gespeichert. Bitte löse die Aufgabe noch einmal.")).toBeVisible();
+await expect(done).toHaveCount(2);
+await expect(task.getByRole("button", { name: "Prüfen" })).toBeVisible();
+await page.unroute("**/api/brain", failing);
+await answerAny();
+await expect.poll(storedAnswered).toBe(3);
+await task.getByRole("button", { name: "Weiter" }).click();
+await task.getByRole("button", { name: "Pause" }).click();
+await page.getByRole("button", { name: "Runde abbrechen" }).click();
+await expect(page.getByRole("heading", { name: "Trainiere Muster, Logik und Zahlen" })).toBeVisible();
 
 assert.deepEqual(errors, []);
 await browser.close();

@@ -5,7 +5,7 @@ import { answerText, checkAnswer, parseNumber } from "../lib/brain/thinking-core
 import { TEMPLATES, conditionalVerdict, syllogismVerdict } from "../lib/brain/thinking-logic.ts";
 import { SCENARIOS } from "../lib/brain/thinking-social.ts";
 import { THINKING_TOOLS, toolById } from "../lib/brain/thinking-tools.ts";
-import { ROUND_TASKS, START_LEVEL, abandonThinkingRound, answerThinkingTask, currentTask, familyState, generateTask, roundPlan, startThinkingRound } from "../lib/brain/thinking.ts";
+import { ROUND_TASKS, START_LEVEL, abandonThinkingRound, answerThinkingTask, currentTask, familyState, generateTask, roundPlan, startThinkingRound, withPendingThinking } from "../lib/brain/thinking.ts";
 import { activeDates, areaProgress, milestones, streakOf } from "../lib/brain/progress.ts";
 
 const now = new Date("2026-12-22T09:00:00.000Z");
@@ -141,6 +141,26 @@ test("a round adapts levels, stores results and finishes the day", () => {
   assert.equal(workspace.thinking.results.length, 6);
   assert.ok(workspace.thinking.tools.length > 0);
   assert.doesNotThrow(() => workspaceSchema.parse(workspace));
+});
+
+test("answers still being saved show the next task without counting twice", () => {
+  const confirmed = structuredClone(emptyWorkspace);
+  const start = { kind: "start", id: "round-p", focus: "mix", timed: false, at: now };
+  const steps = [start];
+  let view = withPendingThinking(confirmed, steps);
+  assert.equal(view.thinking.round.id, "round-p", "a pending start shows the round at once");
+  for (let index = 0; index < 2; index++) {
+    const task = currentTask(view);
+    steps.push({ kind: "answer", input: { roundId: "round-p", taskId: task.id, response: correctResponse(task), hint: false, seconds: 5 }, at: now });
+    view = withPendingThinking(confirmed, steps);
+  }
+  assert.equal(view.thinking.round.answered, 2);
+  // The server confirmed the start and the first answer; the view must not replay them.
+  const saved = answerThinkingTask(startThinkingRound(confirmed, "round-p", "mix", false, now), steps[1].input, now).workspace;
+  const merged = withPendingThinking(saved, steps);
+  assert.equal(merged.thinking.round.answered, 2);
+  assert.equal(merged.thinking.results.length, 2);
+  assert.deepEqual(withPendingThinking(abandonThinkingRound(saved), steps.slice(2)).thinking.round, null, "answers for a closed round are dropped");
 });
 
 test("wrong answers, hints and time-outs change levels as intended", () => {

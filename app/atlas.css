@@ -79,3 +79,12 @@ body, .brain-main { background: var(--atlas-ground); color: var(--atlas-ink); fo
   .atlas-account-menu [role="menuitem"] { min-height: 44px; }
   .mobile-navigation { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* Installed desktop app without a title bar: the header takes its place. It moves
+   the window, and its contents keep clear of the window buttons on the right. */
+@media (display-mode: window-controls-overlay) {
+  body::before { content: ""; position: fixed; z-index: 29; top: 0; left: env(titlebar-area-x, 0px); width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 0px); app-region: drag; -webkit-app-region: drag; }
+  .atlas-header { app-region: drag; -webkit-app-region: drag; padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
+  .atlas-header :is(button, a, input, [role="button"], [role="menuitem"]), [role="dialog"], [role="menu"], [data-slot="sheet-content"] { app-region: no-drag; -webkit-app-region: no-drag; }
+  [data-slot="sheet-content"] { top: env(titlebar-area-height, 0px); height: calc(100% - env(titlebar-area-height, 0px)); }
+}
