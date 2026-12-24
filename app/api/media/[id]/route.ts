@@ -9,6 +9,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   try {
     const media = await (await store()).getMedia(user.userId, id.toLowerCase());
     if (!media) return new Response("Nicht gefunden", { status: 404 });
-    return new Response(Buffer.from(media.bytes), { headers: { "Content-Type": media.mime, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Cross-Origin-Resource-Policy": "same-origin" } });
+    return new Response(Buffer.from(media.bytes), { headers: { "Content-Type": media.mime, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Cross-Origin-Resource-Policy": "same-origin" } });
   } catch (error) { console.error("Image read failed", error); return new Response("Bildspeicher nicht verfügbar", { status: 503 }); }
 }

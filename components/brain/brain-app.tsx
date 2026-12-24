@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, FileText, FolderPlus, LayoutGrid, List, Pencil, Plus, Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -72,7 +72,8 @@ const STUDY_ROUND = 20;
 // Event handlers read the clock; keeping the call outside the component tells the compiler it never runs during render.
 const currentTime = () => Date.now();
 const noteDepth = (): number => Number((window.history.state as { noteDepth?: number } | null)?.noteDepth ?? 0);
-const getDate = (date: string) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", timeZone: "Europe/Berlin" }).format(new Date(date));
+const dayFormat = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", timeZone: "Europe/Berlin" });
+const getDate = (date: string) => dayFormat.format(new Date(date));
 
 async function signOut() {
   await clearCachedWorkspace();
@@ -80,15 +81,16 @@ async function signOut() {
   window.location.assign("/login");
 }
 
-function NoteCard({ note, topics, open, toggleFavorite, saving }: { note: Note; topics: Topic[]; open: () => void; toggleFavorite: () => void; saving: boolean }) {
+const NoteCard = memo(function NoteCard({ note, topics, onOpen, onFavorite }: { note: Note; topics: Topic[]; onOpen: (id: string) => void; onFavorite: (note: Note) => void }) {
+  const open = () => onOpen(note.id), toggleFavorite = () => onFavorite(note);
   const topic = topics.find(t => t.id === note.topicId);
   const cover = firstImage(note.content);
   return <article className={"note-card " + (topic?.color ?? "blue")}>
     {cover && <button className="note-cover" onClick={open} aria-label={note.title + " öffnen"}><img src={cover.src} alt={cover.alt} loading="lazy" /></button>}
-    <div className="note-card-body"><div className="note-card-top"><span className="topic-caption"><span className={"topic-dot " + (topic?.color ?? "gray")} />{topic ? getTopicPathLabel(topics, topic.id) : "Ohne Thema"}</span><button className={"favorite-button " + (note.favorite ? "is-favorite" : "")} aria-label={note.favorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"} disabled={saving} onClick={toggleFavorite}><Star size={16} fill={note.favorite ? "currentColor" : "none"} /></button></div>
+    <div className="note-card-body"><div className="note-card-top"><span className="topic-caption"><span className={"topic-dot " + (topic?.color ?? "gray")} />{topic ? getTopicPathLabel(topics, topic.id) : "Ohne Thema"}</span><button className={"favorite-button " + (note.favorite ? "is-favorite" : "")} aria-label={note.favorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"} onClick={toggleFavorite}><Star size={16} fill={note.favorite ? "currentColor" : "none"} /></button></div>
     <button className="note-open" onClick={open}><h3>{note.title}</h3><p>{note.summary || noteExcerpt(note.content)}</p></button><footer><span>{getDate(note.updatedAt)}</span>{cover && <span>Mit Abbildung</span>}</footer></div>
   </article>;
-}
+});
 
 export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const brain = useBrain(cacheKey);
@@ -157,7 +159,11 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const childTopics = w.topics.filter(t => t.parentId === topicId);
   const activeNotes = w.notes.filter(n => !n.archived);
   const scopeNotes = w.notes.filter(n => n.archived === (view === "archive") && (view !== "favorites" || n.favorite));
-  const matched = searchNotes(scopeNotes.filter(n => matchesTopic(n) && (!tag || n.tags.includes(tag))), query, w.topics);
+  // Typing stays immediate; the list follows as soon as the browser has time.
+  const listQuery = useDeferredValue(query);
+  const showsNotes = ["home", "library", "favorites", "archive"].includes(view);
+  const matched = showsNotes ? searchNotes(scopeNotes.filter(n => matchesTopic(n) && (!tag || n.tags.includes(tag))), listQuery, w.topics) : [];
+  const foundScripts = view === "library" && !tag ? searchScripts(w.scripts ?? [], listQuery, w.topics).filter(script => !topicId || !!script.topicId && topicScope.has(script.topicId)) : [];
   // A topic opens with its entry notes (tag „einstieg“) first; search results keep their ranking.
   const entryFirst = !!topicId && !query && matched.some(n => n.tags.includes("einstieg"));
   const filtered = entryFirst ? [...matched].sort((a, b) => Number(b.tags.includes("einstieg")) - Number(a.tags.includes("einstieg"))) : matched;
@@ -341,7 +347,12 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const childLinks = childTopics.length > 0 && <div className="topic-child-links" aria-label="Direkte Unterthemen">
     {childTopics.map(t => <button key={t.id} onClick={() => setTopic(t.id)}><span className={"topic-dot " + t.color} /><span>{t.title}</span><ChevronRight size={14} /></button>)}
   </div>;
-  const daily = view === "home" || view === "today" ? dailyPackageStatus(w, overviewClock) : null;
+  const needsDaily = view === "home" || view === "today";
+  const daily = useMemo(() => needsDaily ? dailyPackageStatus(w, overviewClock) : null, [needsDaily, w, overviewClock]);
+  const actions = useRef({ openNote, toggleFavorite });
+  useLayoutEffect(() => { actions.current = { openNote, toggleFavorite }; });
+  const onOpenNote = useCallback((id: string) => actions.current.openNote(id), []);
+  const onFavorite = useCallback((target: Note) => actions.current.toggleFavorite(target), []);
   // The Denktraining view starts the round itself, so it can show the first task at once.
   function playThinking(start = false) { if (go("thinking")) setThinkingPlay(request => ({ key: (request?.key ?? 0) + 1, start })); }
   const startToday = () => { if (daily?.stage === "ready" && daily.proposal) void handleLearningAction({ kind: "daily-package", collectionId: null }); else if (daily?.action) void handleLearningAction(daily.action); else go("today"); };
@@ -398,11 +409,11 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
             </TabsList>
           </div>
         {(tag || (topicId && !topic)) && <div className="applied-filters" aria-label="Aktive Filter">{topicId && !topic && <button onClick={clearTopic} aria-label="Themenfilter entfernen">Ohne Thema<X size={14} /></button>}{tag && <button onClick={() => setTag("")} aria-label="Tagfilter entfernen">#{tag}<X size={14} /></button>}{topicId && tag && <button className="clear-filter" onClick={clearTopic}>Zurücksetzen</button>}</div>}
-        <TabsContent value="cards"><div className="card-grid">{filtered.map(n => <NoteCard key={n.id} note={n} topics={w.topics} open={() => openNote(n.id)} toggleFavorite={() => toggleFavorite(n)} saving={saving} />)}</div></TabsContent>
+        <TabsContent value="cards"><div className="card-grid">{filtered.map(n => <NoteCard key={n.id} note={n} topics={w.topics} onOpen={onOpenNote} onFavorite={onFavorite} />)}</div></TabsContent>
         <TabsContent value="list"><NoteRows notes={filtered} topics={w.topics} saving={saving} onOpen={openNote} onFavorite={toggleFavorite} /></TabsContent></Tabs>
         {!filtered.length && <Empty><Search size={30} /><EmptyTitle>{query || tag || topicId ? "Keine passenden Einträge" : view === "favorites" ? "Deine wichtigsten Gedanken an einem Ort" : view === "archive" ? "Dein Archiv ist leer" : "Platz für deinen ersten Gedanken"}</EmptyTitle><EmptyDescription>{query || tag || topicId ? "Versuche einen anderen Suchbegriff oder setze die Filter zurück." : view === "favorites" ? "Markiere eine Notiz mit dem Stern, um sie hier wiederzufinden." : view === "archive" ? "Archivierte Notizen lassen sich hier jederzeit wiederherstellen." : "Beginne mit einer Frage, einer Idee oder einer interessanten Fundstelle."}</EmptyDescription>{(query || tag || topicId) ? <Button variant="outline" onClick={() => { setQuery(""); setTag(""); setTopicId(""); }}>Filter zurücksetzen</Button> : view === "library" ? <Button onClick={() => setEditingNote(freshNote())}>Erste Notiz anlegen</Button> : null}</Empty>}
       </section>}
-      {view === "library" && !tag && searchScripts(w.scripts ?? [], query, w.topics).some(script => !topicId || !!script.topicId && topicScope.has(script.topicId)) && <section className="collection-scripts" aria-label="Skripte in der Wissenssuche"><h2>Passende Skripte</h2>{searchScripts(w.scripts ?? [], query, w.topics).filter(script => !topicId || !!script.topicId && topicScope.has(script.topicId)).map(script => <Button variant="outline" key={script.id} onClick={() => openScript(script.id)}><FileText size={16} />{script.title} · {script.chapters.length} Kapitel</Button>)}</section>}
+      {view === "library" && !tag && foundScripts.length > 0 && <section className="collection-scripts" aria-label="Skripte in der Wissenssuche"><h2>Passende Skripte</h2>{foundScripts.map(script => <Button variant="outline" key={script.id} onClick={() => openScript(script.id)}><FileText size={16} />{script.title} · {script.chapters.length} Kapitel</Button>)}</section>}
       {view === "connections" && <KnowledgeConnections workspace={w} open={openNote} />}
       {view === "paths" && <LearningPaths workspace={w} selected={selectedPath} onSelect={setSelectedPathId} onCreate={createPath} onEdit={setEditingPath} onOpenNote={openNote} save={save} saving={saving} />}
       </>}

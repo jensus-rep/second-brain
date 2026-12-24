@@ -386,13 +386,32 @@ export function normalizeTags(value: string): string[] {
   return [...new Set(value.split(",").map(s => s.trim().toLocaleLowerCase("de")).filter(Boolean))];
 }
 export const MAX_WORKSPACE_BYTES = 4_000_000;
+type SearchText = { title: string; tags: string; summary: string; content: string };
+const searchTexts = new WeakMap<Note, SearchText>();
+function searchText(note: Note): SearchText {
+  let text = searchTexts.get(note);
+  if (!text) searchTexts.set(note, text = { title: note.title.toLocaleLowerCase("de"), tags: note.tags.join(" ").toLocaleLowerCase("de"), summary: note.summary.toLocaleLowerCase("de"), content: note.content.toLocaleLowerCase("de") });
+  return text;
+}
+/** Without a query newest first; with a query the best match first: title, then tags, topic, summary and text. */
 export function searchNotes(notes: Note[], query: string, topics: Topic[] = []): Note[] {
+  const newest = (a: Note, b: Note) => b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0;
   const terms = query.toLocaleLowerCase("de").trim().split(/\s+/).filter(Boolean);
-  return notes.filter(n => {
-    const topicNames = n.topicId ? [...getTopicAncestors(topics, n.topicId).map(topic => topic.title), topics.find(t => t.id === n.topicId)?.title ?? ""] : [];
-    const text = [n.title, n.summary, n.content, ...n.tags, ...topicNames].join(" ").toLocaleLowerCase("de");
-    return terms.every(term => text.includes(term));
-  }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (!terms.length) return [...notes].sort(newest);
+  const topicNames = new Map(topics.map(topic => [topic.id, [...getTopicAncestors(topics, topic.id), topic].map(item => item.title).join(" ").toLocaleLowerCase("de")]));
+  const scored: { note: Note; score: number }[] = [];
+  for (const note of notes) {
+    const text = searchText(note), topic = note.topicId ? topicNames.get(note.topicId) ?? "" : "";
+    let score = 0;
+    for (const term of terms) {
+      const at = text.title.indexOf(term);
+      const points = at === 0 ? 60 : at > 0 ? (/[\s(„"/-]/.test(text.title[at - 1]) ? 45 : 30) : text.tags.includes(term) ? 20 : topic.includes(term) ? 12 : text.summary.includes(term) ? 8 : text.content.includes(term) ? 3 : 0;
+      if (!points) { score = 0; break; }
+      score += points;
+    }
+    if (score) scored.push({ note, score });
+  }
+  return scored.sort((a, b) => b.score - a.score || newest(a.note, b.note)).map(item => item.note);
 }
 export function pathProgress(path: LearningPath, completed: string[]) {
   const done = path.steps.filter(step => completed.includes(step.id)).length;

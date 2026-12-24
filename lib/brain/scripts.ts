@@ -41,13 +41,16 @@ export function removeScript(workspace: Workspace, scriptId: string): Workspace 
       ? { ...collection, scriptIds: collection.scriptIds.filter(id => id !== scriptId) } : collection) };
 }
 
+const scriptTexts = new WeakMap<Script, string>();
 export function searchScripts(scripts: Script[], query: string, topics: Topic[] = []): Script[] {
   const terms = query.toLocaleLowerCase("de").trim().split(/\s+/).filter(Boolean);
   return scripts.filter(script => {
     const names = script.topicId ? [...getTopicAncestors(topics, script.topicId).map(topic => topic.title), topics.find(topic => topic.id === script.topicId)?.title ?? ""] : [];
-    const text = [script.title, script.summary, script.introduction, ...script.tags, ...names,
-      ...script.chapters.flatMap(chapter => [chapter.title, chapter.content])].join(" ").toLocaleLowerCase("de");
-    return terms.every(term => text.includes(term));
+    if (!terms.length) return true;
+    let own = scriptTexts.get(script);
+    if (own === undefined) scriptTexts.set(script, own = [script.title, script.summary, script.introduction, ...script.tags, ...script.chapters.flatMap(chapter => [chapter.title, chapter.content])].join(" ").toLocaleLowerCase("de"));
+    const place = names.join(" ").toLocaleLowerCase("de"), text = own;
+    return terms.every(term => text.includes(term) || place.includes(term));
   }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 

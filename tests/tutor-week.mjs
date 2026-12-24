@@ -97,7 +97,7 @@ try {
   await expect(tutor().getByRole("heading", { name: collection.title, exact: true })).toBeVisible();
   await expect(primary()).toHaveText("Mit 5 Karten starten");
   await expect(tutor().locator(".tutor-guided-route li")).toHaveCount(3);
-  await expect(tutor().getByRole("tab")).toHaveCount(0);
+  await expect(tutor().getByRole("tab", { name: "Kurze Einheiten", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(tutor().locator(".tutor-intensive-week")).toHaveCount(0);
   await expect(tutor().locator("select:visible, textarea:visible")).toHaveCount(0);
   await expect(tutor().locator(".tutor-guided-intro h3")).toHaveText(concepts[1]);

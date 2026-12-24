@@ -218,3 +218,11 @@
   .progress-goal { flex-wrap: wrap; }
   .progress-open { width: 100%; }
 }
+
+.note-card, .note-row, .flashcard-list > article { content-visibility: auto; min-width: 0; }
+.note-card { contain-intrinsic-height: auto 330px; }
+.note-row { contain-intrinsic-height: auto 96px; }
+.flashcard-list > article { contain-intrinsic-height: auto 150px; }
+/* A skipped entry keeps its last width; the lists must not grow to it when the phone is turned. */
+.note-rows, .flashcard-list { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 480px) { .card-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -57,7 +57,14 @@ function splitLongBlock(title: string, text: string): { title: string; text: str
 
 // A section is roughly three minutes of reading. Headings stay the stable key,
 // so editing a paragraph does not make an already read section look new.
+const sectionCache = new WeakMap<object, NoteSection[]>();
 export function noteSections(note: Pick<Note, "content">): NoteSection[] {
+  let sections = sectionCache.get(note);
+  if (!sections) sectionCache.set(note, sections = readSections(note));
+  return sections;
+}
+
+function readSections(note: Pick<Note, "content">): NoteSection[] {
   const blocks: { title: string; lines: string[] }[] = [{ title: "Einführung", lines: [] }];
   let fenced = false;
   for (const line of note.content.split(/\r?\n/)) {

@@ -65,7 +65,7 @@ async function answer(index) {
   await task.getByRole("button", { name: "Prüfen" }).click();
   const feedback = task.getByRole("status").filter({ has: page.locator(".thinking-feedback-head") });
   await expect(feedback).toContainText(wrong ? "Nicht ganz." : hinted ? "Richtig, mit Hinweis" : "Richtig!");
-  if (wrong) { await expect(feedback).toContainText("Richtig ist:"); await shot("03-falsch"); }
+  if (wrong) { await expect(feedback).toContainText("Richtig ist"); /* "… ist: 14" or "… ist die grün markierte Antwort." */ await shot("03-falsch"); }
   await expect(task.locator(".thinking-steps li").first()).toBeVisible();
   const next = task.getByRole("button", { name: /^(Weiter|Zur Auswertung)$/ });
   await expect(next).toBeEnabled();

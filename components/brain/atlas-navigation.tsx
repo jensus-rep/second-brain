@@ -95,7 +95,6 @@ export function AtlasSubnav({ view, go }: { view: BrainView; go: (view: BrainVie
         strip.scrollLeft += left + (current.offsetWidth - strip.clientWidth) / 2;
       }
     };
-    reveal();
     const observer = new ResizeObserver(reveal);
     observer.observe(strip);
     return () => observer.disconnect();

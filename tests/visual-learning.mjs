@@ -98,7 +98,7 @@ try {
   assert.equal(updated.workspace.cards[0].intervalDays, 1);
   await page.reload({ waitUntil: "networkidle" });
   await openView(page, "Lernkarten");
-  await expect(page.getByRole("heading", { name: "In dieser Auswahl ist gerade nichts fällig." })).toBeVisible();
+  await expect(page.locator(".flashcard-round-hint")).toContainText("Aktuell keine Karten fällig");
 
   // Rejected file payloads cannot become HTML/SVG assets.
   const invalid = await page.request.post(origin + "/api/media", { headers: { "Content-Type": "image/png" }, data: "<svg onload='alert(1)'></svg>" });

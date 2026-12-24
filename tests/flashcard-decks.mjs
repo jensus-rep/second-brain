@@ -108,10 +108,12 @@ async function waitSaved(predicate) {
   await verifyLocal(current);
   return current.workspace;
 }
+// A dialog may close between looking and reading, so a missing one counts as closed right away.
+const isOpen = async dialog => await dialog.getAttribute("data-state", { timeout: 500 }).catch(() => null) === "open";
 async function closeChoiceDialogs() {
-  if (await discardDialog().count() && await discardDialog().getAttribute("data-state") === "open") await button("Weiterlernen", discardDialog()).click();
+  if (await isOpen(discardDialog())) await button("Weiterlernen", discardDialog()).click();
   await expect(discardDialog()).toHaveCount(0);
-  if (await deckDialog().count() && await deckDialog().getAttribute("data-state") === "open") await page.keyboard.press("Escape");
+  if (await isOpen(deckDialog())) await page.keyboard.press("Escape");
   await expect(deckDialog()).toHaveCount(0);
 }
 async function holdNextWrite(status = 200) {

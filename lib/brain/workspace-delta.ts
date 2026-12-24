@@ -53,6 +53,20 @@ export function workspaceChanges(previous: object, next: object): Changes {
   return changes;
 }
 
+/** After validation, entries a save did not touch keep their object, so memoised views and caches stay valid. */
+export function keepUnchanged<T extends object>(previous: T, raw: object, parsed: T): T {
+  const before = previous as Plain, given = raw as Plain, result = { ...parsed } as Plain;
+  for (const [key, value] of Object.entries(result)) {
+    const old = before[key], source = given[key];
+    if (old === undefined) continue;
+    if (source === old) { result[key] = old; continue; }
+    if (!Array.isArray(value) || !Array.isArray(old) || !Array.isArray(source) || source.length !== value.length) continue;
+    const known = new Set<unknown>(old);
+    result[key] = value.map((item, index) => known.has(source[index]) ? source[index] : item);
+  }
+  return result as T;
+}
+
 /** Rebuilds the workspace on the server; null means the delta does not fit and the client sends everything. */
 export function applyWorkspaceChanges(current: object, changes: Changes): Plain | null {
   const base = current as Plain;

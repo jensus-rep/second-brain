@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { emptyWorkspace, workspaceSchema, MAX_WORKSPACE_BYTES, type Snapshot, type Workspace } from "./model";
 import { compactQuizRuns } from "./quiz";
 import { createSaveQueue, type SaveOptions } from "./save-queue";
-import { workspaceChanges } from "./workspace-delta";
+import { keepUnchanged, workspaceChanges } from "./workspace-delta";
 import { readCachedWorkspace, writeCachedWorkspace } from "./workspace-cache";
 
 // Each operation carries the save function, so the queue never reads refs during render.
@@ -55,7 +55,7 @@ export function useBrain(cacheKey?: string) {
         // Every save trims older quiz runs, so stored runs shrink on the next save as well.
         // The previous state lets trimmed runs keep their wording when the bank changes.
         const raw = { ...compactQuizRuns(updated, previous.workspace), scripts: updated.scripts ?? [] };
-        const workspace = workspaceSchema.parse(raw);
+        const workspace = keepUnchanged(previous.workspace, raw, workspaceSchema.parse(raw));
         const serialized = JSON.stringify(workspace);
         const bytes = new TextEncoder().encode(serialized);
         if (bytes.length > MAX_WORKSPACE_BYTES) throw new Error("Deine Sammlung überschreitet 4 MB. Bitte sichere und verkleinere sie vor dem Speichern.");
