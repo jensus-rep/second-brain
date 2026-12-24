@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
-import { openView, ownAnswer } from "./navigation.mjs";
+import { openView, ownAnswer, search } from "./navigation.mjs";
 
 // Every mutation needs loopback and proof of the exact local SQLite store.
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -92,10 +92,10 @@ async function smoothTransition(action, target) {
       for (const selector of [".flashcards-home", ".quiz-config", ".quiz-history", ".quiz-collection-scope"]) {
         if (document.querySelector(selector)) unexpected.add(selector);
       }
-      for (const heading of document.querySelectorAll(".page-heading h1")) {
-        if (/^(Lernkarten|Tests|Tests & Übungen)$/.test(heading.textContent.trim())) unexpected.add("management heading: " + heading.textContent);
+      for (const heading of document.querySelectorAll(".sb-head h1")) {
+        if (/^(Karten verwalten|Tests und Verlauf)$/.test(heading.textContent.trim())) unexpected.add("management heading: " + heading.textContent);
       }
-      if (document.querySelector(".brain-main.is-studying") && document.querySelector(".mobile-navigation")) unexpected.add("mobile navigation in learning scene");
+      if (document.querySelector(".brain-main.is-studying") && document.querySelector(".sb-bar")) unexpected.add("mobile navigation in learning scene");
     };
     const observer = new MutationObserver(scan);
     observer.observe(document.querySelector(".brain-main"), { childList: true, subtree: true, attributes: true });
@@ -366,7 +366,7 @@ try {
   await page.route(api, failQuizStart);
   await primary().click();
   await expect(page.locator(".learning-transition.is-error")).toBeVisible();
-  await expect(page.locator(".quiz-config, .quiz-history, .flashcards-home, .mobile-navigation")).toHaveCount(0);
+  await expect(page.locator(".quiz-config, .quiz-history, .flashcards-home, .sb-bar")).toHaveCount(0);
   data = (await snapshot()).workspace;
   assert.ok(data.tutorSession);
   assert.equal(data.quizRuns.length, 0, "Failed launch does not create a test or discard the saved unit.");
@@ -399,7 +399,7 @@ try {
   await click("Rückmeldung im Tutor ansehen");
   await expect(tutor()).toContainText("selbst als sicher eingeschätzt");
   await expect(tutor()).toContainText("noch kein Testergebnis");
-  console.log("Checking explicit navigation stays selected when a tutor start finishes later");
+  console.log("Checking a search stays open when a tutor start finishes later");
   await fixture();
   let releaseStart;
   const startGate = new Promise(resolve => { releaseStart = resolve; });
@@ -414,14 +414,13 @@ try {
     await primary().click();
     await requested;
     await expect(page.locator(".learning-transition")).toBeVisible();
-    await page.keyboard.press("Control+k");
-    await expect(page.locator(".library-section")).toBeVisible();
+    await search(page, "Lernen");
     releaseStart();
     assert.equal((await saved).status(), 200);
     await expect(page.locator(".save-state")).toHaveText("Gespeichert");
-    await expect(page.locator(".library-section")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Suche", exact: true })).toBeVisible();
     await expect(page.locator(".study-session, .quiz-session")).toHaveCount(0);
-    assert.ok((await snapshot()).workspace.tutorSession, "Saving succeeds while an explicit navigation is preserved.");
+    assert.ok((await snapshot()).workspace.tutorSession, "Saving succeeds while the search keeps the screen.");
   } finally { releaseStart(); await page.unroute(api, heldStart); }
   await fixture({ schemaVersion: 1, topics: [], notes: [], paths: [], completedStepIds: [], cards: [], quizQuestions: [], quizRuns: [], learningReminders: [], learningCollections: [] });
   await expect(tutor()).toContainText(/keine passende|Ergänze passende|Lernsammlung/);

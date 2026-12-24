@@ -58,7 +58,7 @@ const fits = async label => {
 async function aboveDock(locator) {
   await expect.poll(() => locator.evaluate(el => {
     const { top, bottom } = el.getBoundingClientRect();
-    const dock = document.querySelector(".mobile-navigation")?.getBoundingClientRect();
+    const dock = document.querySelector(".sb-bar")?.getBoundingClientRect();
     return top >= 0 && bottom <= (dock?.height ? dock.top : innerHeight) + 1;
   })).toBe(true);
 }
@@ -133,10 +133,11 @@ async function checkRegionSelection(timeline, panel) {
 try {
   await page.goto(origin, { waitUntil: "networkidle" });
   const map = page.locator(".landscape-map");
-  await map.getByRole("button", { name: /^Geschichte,/ }).click();
-  await fits("Zoomed map");
-  await aboveDock(page.getByRole("button", { name: "Öffnen", exact: true }));
-  await page.getByRole("button", { name: "Öffnen", exact: true }).click();
+  await fits("Map");
+  await aboveDock(map);
+  // The ring of a Gebiet lies below its folders, so it is opened with the keyboard here.
+  await map.getByRole("link", { name: /^Geschichte,/ }).focus();
+  await page.keyboard.press("Enter");
   const timeline = page.locator(".area-view .timeline");
   await expect(timeline).toBeVisible();
   for (const [width, height] of [[320, 568], [667, 375], [844, 390], [768, 900], [1366, 768]]) {
@@ -224,21 +225,26 @@ try {
   await page.keyboard.press("Escape");
   await expect(reader).toHaveCount(0);
 
-  await timeline.locator("..").getByRole("button", { name: "Landkarte", exact: true }).click();
-  await page.getByRole("button", { name: "Gebiete als Liste anzeigen" }).click();
-  await page.locator(".landscape-list").getByRole("button", { name: /Natur/ }).click();
-  await page.getByRole("button", { name: "Pflanzen", exact: true }).click();
-  const leaves = page.locator(".tree-column:visible .tree-node");
+  await page.getByRole("button", { name: "Zurück", exact: true }).click();
+  await map.getByRole("link", { name: /^Natur,/ }).focus();
+  await page.keyboard.press("Enter");
+  const folder = page.locator(".sb-folder"), leaves = page.locator(".sb-entry");
   await expect(leaves).toHaveCount(28);
+  await folder.click();
+  await expect(leaves).toHaveCount(0);
+  await folder.click();
   await leaves.last().click();
-  await aboveDock(page.locator(".tree-detail").getByRole("button", { name: "Öffnen" }));
-  await fits("Tree with selected entry");
-  await page.locator(".tree-return").click();
-  await expect(leaves).toHaveCount(1);
-  await openView(page, "Archiv");
-  await expect(page.locator('.atlas-subnav [aria-current="page"]')).toBeInViewport({ ratio: 1 });
+  const sheet = page.getByRole("dialog", { name: "Pflanze 27", exact: true });
+  await expect(sheet.getByRole("button", { name: /^Lesen/ })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(leaves.last()).toBeFocused();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "The entries fit the width");
+  await openView(page, "Bibliothek");
+  await page.getByRole("combobox", { name: "Zustand", exact: true }).selectOption("archive");
+  await expect(page.getByText("Hier ist nichts", { exact: true })).toBeVisible();
   assert.deepEqual(errors, []);
-  console.log(`PASS (${engine.name()}): map, tree, single regions, comparison, scrollable lanes, event list, details, embedded timeline, mobile navigation and rotation.`);
+  console.log(`PASS (${engine.name()}): map, folder with entries, single regions, comparison, scrollable lanes, event list, details, embedded timeline, mobile navigation and rotation.`);
 } finally {
   await browser.close();
 }

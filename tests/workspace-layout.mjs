@@ -63,7 +63,7 @@ async function closeDialog() {
 }
 async function editor(view, action) {
   await openView(page, view);
-  if (view === "Tests & Übungen") await tab("Aufgaben").click();
+  if (view === "Tests und Verlauf") await tab("Aufgaben").click();
   await button(action).first().click();
   const dialog = page.getByRole("dialog");
   const form = dialog.locator(".editor-form");
@@ -86,7 +86,7 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin, { waitUntil: "networkidle" });
-  await openView(page, "Themen");
+  await openView(page, "Themen ordnen");
   const tree = page.locator(".topic-tree");
   await tree.locator(".topic-tree-toggle").first().click();
   await page.getByLabel("Themen durchsuchen").fill("unterthema 4");
@@ -95,10 +95,8 @@ try {
   await button("Themensuche leeren").click();
   await expect(tree.locator(".topic-tree-toggle").first()).toHaveAttribute("aria-expanded", "false");
   await tree.locator(".topic-tree-open").first().click();
-  await expect(page.locator(".topic-child-links")).toBeHidden();
-  await reachable(page.locator(".note-open").first());
-  await page.locator(".topic-disclosure summary").click();
-  await expect(page.locator(".topic-child-links button")).toHaveCount(6);
+  await expect(page.getByRole("region", { name: root.title, exact: true })).toBeVisible();
+  await reachable(page.locator(".sb-entry").first());
 
   await openView(page, "Verbindungen");
   await expect(tab("Verbindungen als Liste")).toHaveAttribute("aria-selected", "true");
@@ -112,7 +110,7 @@ try {
 
   for (const [width, height] of [[320, 568], [390, 844], [568, 320], [667, 375], [768, 1024], [1366, 768]]) {
     await page.setViewportSize({ width, height });
-    await openView(page, "Tests & Übungen");
+    await openView(page, "Tests und Verlauf");
     await fits("Tests " + width);
     await reachable(button("Übungsrunde starten"));
     for (const label of ["Verlauf", "Vorbereitung", "Aufgaben", "Üben"]) {
@@ -132,16 +130,16 @@ try {
     await openView(page, "Verbindungen");
     await fits("Verbindungen " + width);
     if (width === 320 || width === 667) {
-      await (await accountItem(page, "Import & Datensicherung")).click();
+      await (await accountItem(page, "Import und Sicherung")).click();
       const transfer = page.getByRole("dialog");
       await expect(transfer).toBeInViewport({ ratio: .99 });
       await transfer.evaluate(el => { el.scrollTop = el.scrollHeight; });
       await reachable(transfer.locator(".transfer-option button").last());
       await closeDialog();
       for (const args of [
-        ["Wissensbibliothek", "Neue Notiz"], ["Themen", "Neues Thema"], ["Skripte", "Neues Skript"],
-        ["Lernsammlungen", "Neue Lernsammlung"], ["Lernpfade", "Neuer Lernpfad"],
-        ["Lernkarten", "Neue Lernkarte"], ["Tests & Übungen", "Neue Testaufgabe"],
+        ["Bibliothek", "Neue Notiz"], ["Themen ordnen", "Neues Thema"], ["Skripte verwalten", "Neues Skript"],
+        ["Eigene Sammlungen", "Neue Lernsammlung"], ["Lernpfade", "Neuer Lernpfad"],
+        ["Karten verwalten", "Neue Lernkarte"], ["Tests und Verlauf", "Neue Testaufgabe"],
       ]) await editor(...args);
       await expect(tab("Aufgaben")).toHaveAttribute("aria-selected", "true");
       await tab("Üben").click();

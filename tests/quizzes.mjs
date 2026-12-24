@@ -12,7 +12,7 @@ page.on("pageerror", error => errors.push(error.message));
 page.on("dialog", dialog => dialog.accept());
 const snapshot = async () => { const response = await page.request.get(origin + "/api/brain"); assert.equal(response.status(), 200); return response.json(); };
 const write = async workspace => { const current = await snapshot(); const response = await page.request.put(origin + "/api/brain", { data: { revision: current.revision, workspace } }); assert.equal(response.status(), 200); };
-const openTests = async () => { await openView(page, "Tests & Übungen"); await page.locator(".quizzes, .quiz-session").first().waitFor(); };
+const openTests = async () => { await openView(page, "Tests und Verlauf"); await page.locator(".quizzes, .quiz-session").first().waitFor(); };
 const reload = async () => { await page.reload({ waitUntil: "networkidle" }); await openTests(); };
 let initial;
 try {

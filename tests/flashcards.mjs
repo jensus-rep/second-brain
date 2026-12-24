@@ -72,7 +72,7 @@ const fixture = { schemaVersion: 1, topics: [], notes: [], paths: [], completedS
 async function start(workspace = fixture) {
   await write(workspace);
   await page.goto(origin, { waitUntil: "networkidle" });
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await page.getByRole("button", { name: "Lernrunde starten", exact: true }).click();
 }
 

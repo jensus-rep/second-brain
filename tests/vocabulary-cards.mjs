@@ -40,7 +40,7 @@ const spoken = () => page.evaluate(() => window.spoken.splice(0));
 async function start() {
   await write(fixture);
   await page.goto(origin, { waitUntil: "networkidle" });
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await button("Lernrunde starten").click();
   await expect(page.locator(".vocab-mode")).toBeVisible();
 }

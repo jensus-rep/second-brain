@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { seedWorkspace } from "../lib/brain/seed.ts";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { brainBody, isBrainSave } from "./brain-request.mjs";
-import { openView } from "./navigation.mjs";
+import { openView, search } from "./navigation.mjs";
 import { applyWorkspaceChanges } from "../lib/brain/workspace-delta.ts";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -16,7 +16,7 @@ fixture.topics.push({ id: "composition-child", title: "Gedanken strukturieren", 
 fixture.notes[0].topicId = "composition-child";
 fixture.notes[0].relatedIds = [fixture.notes[1].id];
 fixture.notes.push({ ...fixture.notes[0], id: "composition-archive", title: "Archivierter Gedanke", archived: true });
-// A chain in one note turns its Gebiet into a chain; the other Gebiete stay logic trees.
+// A chain in one note turns its Gebiet into a chain; the other Gebiete show their folders.
 fixture.notes[0].content = "## Ablauf\n\n```kette\n" + JSON.stringify({ begriffe: [{ name: "Frage", typ: "konstrukt", text: "Der rote Faden" }], stationen: [
   { id: "1", titel: "Gedanken ordnen", thema: "composition-child", ergebnis: ["Frage"] },
   { id: "2", titel: "Weiterdenken", eingabe: ["Frage"] },
@@ -59,16 +59,13 @@ try {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("6 Einträge, drei Gebiete");
   await page.screenshot({ path: ".sites-runtime/qa/workspace-composition-desktop.png", fullPage: true });
 
-  console.log("Checking the map: zoom in, Escape, folder, chain, entry and the way back");
-  const area = map().getByRole("button", { name: "Wissensarbeit, 2 Einträge", exact: true });
+  console.log("Checking the map: keyboard, folder, chain, entry and the way back");
+  const area = map().getByRole("link", { name: "Wissensarbeit, 2 Einträge", exact: true });
   await area.focus();
   await page.keyboard.press("Enter");
-  const folder = map().getByRole("button", { name: "Gedanken strukturieren, 1 Eintrag", exact: true });
-  await expect(folder).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(area).toBeVisible();
-  await area.click();
-  await folder.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wissensarbeit");
+  await page.getByRole("button", { name: "Zurück", exact: true }).click();
+  await map().getByRole("link", { name: "Gedanken strukturieren, 1 Eintrag", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wissensarbeit");
   await expect(page.locator(".chain-station")).toHaveCount(2);
   await page.locator(".chain-legend").waitFor();
@@ -77,29 +74,54 @@ try {
   await page.keyboard.press("Escape");
   await page.reload({ waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { level: 1 }), "A Gebiet has its own address").toHaveText("Wissensarbeit");
-  await page.getByRole("button", { name: "Alle Einträge", exact: true }).click();
-  await expect(page.locator(".note-card")).toHaveCount(2);
-  await page.locator(".note-card").filter({ hasText: fixture.notes[0].title }).getByRole("button", { name: "Zu Favoriten hinzufügen", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Aus Favoriten entfernen", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "2 Einträge", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bibliothek");
+  await expect(page.locator(".sb-row")).toHaveCount(2);
+  const sheet = page.getByRole("dialog", { name: fixture.notes[0].title, exact: true });
+  await page.locator(".sb-row").filter({ hasText: fixture.notes[0].title }).click();
+  await sheet.getByRole("button", { name: /^Lesen/ }).click();
+  await page.getByRole("button", { name: "Weitere Notizaktionen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Als Favorit merken", exact: true }).click();
+  await expect(page.getByText("Als Favorit gespeichert", { exact: true })).toBeVisible();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Zustand", exact: true }).selectOption("favorites");
+  await expect(page.locator(".sb-row")).toHaveCount(1);
   assert.equal(writes, 1);
   assert.equal(workspace.notes.find(note => note.id === fixture.notes[0].id).favorite, true);
 
-  console.log("Checking the logic tree");
+  console.log("Checking a Gebiet with entries and preview");
   await home();
-  await map().getByRole("button", { name: "Lernen & Anwenden, 2 Einträge", exact: true }).click();
-  await page.getByRole("button", { name: "Öffnen", exact: true }).click();
-  await expect(page.locator(".tree-node")).toHaveCount(2);
-  await page.locator(".tree-node").filter({ hasText: "Vom Sammeln ins Verstehen" }).click();
-  await expect(page.locator(".tree-detail h2")).toHaveText("Vom Sammeln ins Verstehen");
-  await page.getByRole("button", { name: "Landkarte", exact: true }).click();
+  await map().getByRole("link", { name: "Lernen & Anwenden, 2 Einträge", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sb-entry")).toHaveCount(2);
+  await page.locator(".sb-entry").filter({ hasText: "Vom Sammeln ins Verstehen" }).click();
+  await expect(page.getByRole("complementary", { name: "Vorschau", exact: true }).getByRole("heading", { level: 2 })).toHaveText("Vom Sammeln ins Verstehen");
+  await page.getByRole("button", { name: "Zurück", exact: true }).click();
   await expect(map()).toBeVisible();
 
-  await page.keyboard.press("Control+k");
-  await expect(page.getByRole("textbox", { name: "Wissen durchsuchen", exact: true })).toBeFocused();
+  console.log("Checking the search: keyboard, archive left out, focus back");
+  const opener = page.getByRole("button", { name: "Suche öffnen", exact: true });
+  await opener.click();
+  const input = page.getByRole("combobox", { name: "Alles durchsuchen", exact: true }), entries = page.getByRole("dialog", { name: "Suche", exact: true }).getByRole("group", { name: "Einträge", exact: true });
+  await expect(input).toBeFocused();
   await page.keyboard.type("Fundstelle", { delay: 60 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wissensbibliothek");
-  await expect(page.locator(".note-card")).toHaveCount(1);
-  await openView(page, "Lernsammlungen");
+  await expect(entries.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("button", { name: /^Lesen/ })).toBeVisible();
+  await expect(page.locator(".sb-search")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await search(page, "Archivierter Gedanke");
+  await expect(entries).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await opener.click();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await openView(page, "Eigene Sammlungen");
   await page.locator(".collection-card").first().click();
   await expect(page.locator(".collection-detail")).toBeVisible();
 
@@ -123,7 +145,7 @@ try {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("0 Einträge");
   await fits(320);
   assert.deepEqual(errors, []);
-  console.log("Workspace composition: map, chain, logic tree, favorites, search, collections, empty states and five viewport sizes passed. No database writes.");
+  console.log("Workspace composition: map, chain, folders with preview, favorites, search, collections, empty states and five viewport sizes passed. No database writes.");
 } finally {
   await browser.close();
 }

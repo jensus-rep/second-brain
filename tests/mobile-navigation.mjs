@@ -1,7 +1,7 @@
 import { chromium, webkit, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { openView, VIEW_AREAS } from "./navigation.mjs";
+import { openView } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Mobile navigation tests may only change localhost.");
@@ -23,21 +23,24 @@ const write = async workspace => {
 };
 
 const navigation = page.getByRole("navigation", { name: "Hauptnavigation", exact: true });
-const menu = page.getByRole("dialog", { name: "Alle Bereiche", exact: true });
-const areaNames = ["Start", "Wissen", "Lernen"];
-const directNames = ["Mein Überblick", "Wissensbibliothek", "Lernkarten", "Tests & Übungen"];
-const more = navigation.getByRole("button", { name: "Weitere Bereiche öffnen", exact: true });
-const destinations = ["Skripte", "Themen", "Lernsammlungen", "Lernpfade", "Verbindungen", "Favoriten", "Archiv"];
-const current = name => navigation.getByRole("button", { name, exact: true });
+const header = page.getByRole("navigation", { name: "Hauptbereiche", exact: true });
 const account = page.getByRole("button", { name: "Konto und Einstellungen", exact: true });
+const accountMenu = page.getByRole("menu");
+const searchButton = navigation.getByRole("button", { name: "Suche", exact: true });
+const sectionNames = ["Start", "Heute", "Bibliothek"];
+const tools = ["Tutor", "Denktraining", "Karten verwalten", "Tests und Verlauf", "Skripte verwalten", "Eigene Sammlungen", "Lernpfade", "Themen ordnen", "Verbindungen"];
 
-/** The bottom bar marks the area; the area's sub-navigation (or the start heading) marks the view. */
+/** The bar marks the section; a tool belongs to none of them and carries its name and the way back on top. */
 async function expectCurrentView(name) {
-  const area = VIEW_AREAS[name];
-  await expect(current(area)).toHaveAttribute("aria-current", "page");
-  await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
-  if (area === "Start") await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
-  else await expect(page.getByRole("navigation", { name: "Bereich " + area, exact: true }).getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "page");
+  if (sectionNames.includes(name)) {
+    await expect(navigation.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(name === "Start" ? page.getByRole("region", { name: "Wissenslandkarte", exact: true }) : page.getByRole("heading", { name, level: 1, exact: true })).toBeVisible();
+  } else {
+    await expect(navigation.locator('[aria-current="page"]')).toHaveCount(0);
+    await expect(page.getByRole("heading", { name, level: 1, exact: true })).toBeVisible();
+    await touchTarget(page.getByRole("button", { name: "Zurück", exact: true }), "Back from " + name);
+  }
 }
 
 async function noOverflow(label) {
@@ -69,14 +72,14 @@ async function contentEndIsReachable(label) {
 async function mobileLayout(width, height) {
   await page.setViewportSize({ width, height });
   await expect(navigation).toBeVisible();
-  await navigate("Mein Überblick");
-  await expect(page.getByRole("navigation", { name: "Hauptbereiche", exact: true })).not.toBeVisible();
+  await navigate("Start");
+  await expect(header).not.toBeVisible();
   await touchTarget(account, "Account menu");
-  await touchTarget(page.getByRole("button", { name: "Suche öffnen", exact: true }), "Search");
   const navBounds = await navigation.boundingBox();
   assert.ok(navBounds.x >= -1 && navBounds.x + navBounds.width <= width + 1, `${width} × ${height}: navigation fits width`);
   assert.ok(Math.abs(navBounds.y + navBounds.height - height) <= 1, `${width} × ${height}: navigation stays at viewport bottom`);
-  for (const name of [...areaNames, "Weitere Bereiche öffnen"]) await touchTarget(current(name), name);
+  for (const name of sectionNames) await touchTarget(navigation.getByRole("link", { name, exact: true }), name);
+  await touchTarget(searchButton, "Search");
   assert.equal(await navigation.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, "Bottom navigation has no horizontal overflow");
   await noOverflow(`${width} × ${height}`);
   await contentEndIsReachable(`${width} × ${height}`);
@@ -140,7 +143,8 @@ async function readerLayout(note, width, height) {
   await expect(reader).toBeVisible();
   await dock.getByRole("button", { name: "Schließen", exact: true }).click();
   await expect(reader).not.toBeVisible();
-  await expect.poll(() => new URL(page.url()).hash).toBe("");
+  // The view below the entry gets its address back.
+  await expect.poll(() => new URL(page.url()).hash).toBe("#bibliothek");
 }
 
 async function fixedControls(controls, height, label) {
@@ -164,7 +168,7 @@ async function learningLayouts(workspace, note) {
     await write({ ...workspace, cards: [card], quizRuns: [] });
     await page.setViewportSize({ width, height });
     await page.goto(origin, { waitUntil: "networkidle" });
-    await navigate("Lernkarten");
+    await navigate("Karten verwalten");
     await page.getByRole("button", { name: "Lernrunde starten", exact: true }).click();
     const reveal = page.getByRole("group", { name: "Aktionen für die Lernkarte", exact: true });
     const revealBounds = await fixedControls(reveal, height, "Flashcard reveal");
@@ -205,7 +209,7 @@ async function learningLayouts(workspace, note) {
       await write({ ...workspace, cards: [], quizQuestions: questions, quizRuns: [] });
       await page.setViewportSize({ width, height });
       await page.goto(origin, { waitUntil: "networkidle" });
-      await navigate("Tests & Übungen");
+      await navigate("Tests und Verlauf");
       await page.getByLabel("Fachthema für den Test", { exact: true }).selectOption("Mobile Navigation");
       await page.getByLabel("Modus", { exact: true }).selectOption(mode);
       await page.getByLabel("Aufgabenanzahl", { exact: true }).selectOption("2");
@@ -261,59 +265,56 @@ try {
   for (const [width, height] of [[320, 700], [390, 844], [767, 844], [390, 320], [767, 390]]) {
     console.log(`Checking mobile navigation ${width} × ${height}`);
     await mobileLayout(width, height);
-    await more.click();
-    await expect(menu).toBeVisible();
-    await expect.poll(async () => { const box = await menu.boundingBox(); return Math.abs(box.y + box.height - height); }).toBeLessThan(.1);
-    const bounds = await menu.boundingBox();
-    assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1, "Menu fits viewport width");
-    assert.ok(bounds.y >= -1 && Math.abs(bounds.y + bounds.height - height) <= 1, "Menu opens from viewport bottom");
-    for (const name of [...destinations, "Import & Datensicherung", "Zugangsschlüssel"]) {
-      const button = menu.getByRole("button", { name, exact: true });
-      await button.scrollIntoViewIfNeeded();
-      await expect(button).toBeVisible();
-      await expect(button).toBeInViewport();
-      await touchTarget(button, name);
+    await account.click();
+    await expect(accountMenu).toBeVisible();
+    const bounds = await accountMenu.boundingBox();
+    assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1 && bounds.y >= -1 && bounds.y + bounds.height <= height + 1, "The account menu fits the viewport");
+    for (const name of [...tools, "Import und Sicherung", "Zugangsschlüssel", "Abmelden"]) {
+      const item = accountMenu.getByRole("menuitem", { name, exact: true });
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport();
+      await touchTarget(item, name);
     }
-    await touchTarget(menu.getByRole("button", { name: "Menü schließen", exact: true }), "Close menu");
-    await noOverflow("Open menu");
+    await noOverflow("Open account menu");
     if (width === 390 && height === 844) await page.screenshot({ path: `.sites-runtime/qa/mobile-navigation-${engine.name()}-menu.png`, animations: "disabled" });
     await page.keyboard.press("Escape");
-    await expect(menu).not.toBeVisible();
-    await expect(more).toBeFocused();
+    await expect(accountMenu).not.toBeVisible();
+    await expect(account).toBeFocused();
+    // The search takes the whole screen, so results stay above the keyboard.
+    await searchButton.click();
+    const search = page.getByRole("dialog", { name: "Suche", exact: true });
+    await expect(search.getByRole("combobox", { name: "Alles durchsuchen", exact: true })).toBeFocused();
+    await expect.poll(async () => { const box = await search.boundingBox(); return [box.x, box.y, box.width, box.height].map(Math.round); }).toEqual([0, 0, width, height]);
+    await touchTarget(search.getByRole("button", { name: "Suche schließen", exact: true }), "Close search");
+    await noOverflow("Open search");
+    await page.keyboard.press("Escape");
+    await expect(search).not.toBeVisible();
+    await expect(searchButton).toBeFocused();
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const name of directNames) {
+  for (const name of sectionNames) {
     await navigate(name);
     await noOverflow(name);
     await contentEndIsReachable(name);
   }
-  // A long library page verifies that fixed navigation is reachable while scrolled,
-  // and that moving to a different area brings its heading back into view.
-  await navigate("Wissensbibliothek");
+  // A long library page verifies that the bar is reachable while scrolled and that
+  // moving to a different section brings its heading back into view.
+  await navigate("Bibliothek");
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   assert.ok(await page.evaluate(() => window.scrollY) > 0, "Library gives a real scroll position to reset");
-  await navigate("Mein Überblick");
+  await navigate("Start");
 
-  for (const name of destinations) {
-    await more.click();
-    await expect(menu).toBeVisible();
-    await menu.getByRole("button", { name, exact: true }).click();
-    await expect(menu).not.toBeVisible();
-    await expectCurrentView(name);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(2);
+  for (const name of tools) {
+    await navigate(name);
     await noOverflow(name);
     await contentEndIsReachable(name);
+    // A tool leads back to where the account menu was opened.
+    await page.getByRole("button", { name: "Zurück", exact: true }).click();
+    await expectCurrentView("Start");
   }
-
-  await more.click();
-  await menu.getByRole("button", { name: "Menü schließen", exact: true }).click();
-  await expect(menu).not.toBeVisible();
-  await expect(more).toBeFocused();
-  for (const [name, title] of [["Import & Datensicherung", "Dein Wissen bleibt deins."], ["Zugangsschlüssel", "Zugangsschlüssel"]]) {
-    await more.click();
-    await menu.getByRole("button", { name, exact: true }).click();
-    await expect(menu).not.toBeVisible();
+  for (const [name, title] of [["Import und Sicherung", "Dein Wissen bleibt deins."], ["Zugangsschlüssel", "Zugangsschlüssel"]]) {
+    await openView(page, name);
     const dialog = page.getByRole("dialog", { name: title, exact: true });
     await expect(dialog).toBeVisible();
     await noOverflow(name);
@@ -321,36 +322,34 @@ try {
     await expect(dialog).not.toBeVisible();
   }
 
-  // The account menu in the header stays usable on a phone.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await account.click();
-  const accountMenu = page.getByRole("menu");
-  await expect(accountMenu).toBeVisible();
-  for (const name of ["Import & Datensicherung", "Zugangsschlüssel", "Abmelden"]) await touchTarget(accountMenu.getByRole("menuitem", { name, exact: true }), name);
+  // Sheets come from below, stay inside the screen and give the focus back.
+  await navigate("Heute");
+  const topic = page.getByRole("button", { name: /^Thema für heute/ }), sheet = page.getByRole("dialog", { name: "Thema für heute", exact: true });
+  await topic.click();
+  await expect.poll(async () => { const box = await sheet.boundingBox(); return box ? Math.round(box.y + box.height) : 0; }).toBe(844);
+  for (const button of await sheet.getByRole("button").all()) await touchTarget(button, "Topic of the day");
+  await noOverflow("Open sheet");
   await page.keyboard.press("Escape");
-  await expect(accountMenu).not.toBeVisible();
-  await expect(account).toBeFocused();
-  await navigate("Mein Überblick");
+  await expect(sheet).not.toBeVisible();
+  await expect(topic).toBeFocused();
 
-  // Crossing the breakpoint while a sheet is open must release the overlay; wide screens switch areas in the header.
-  await more.click();
-  await expect(menu).toBeVisible();
-  for (const [width, height] of [[768, 844], [1440, 900], [844, 390]]) {
+  // Wide screens switch sections in the header; crossing the breakpoint keeps the view.
+  await navigate("Bibliothek");
+  for (const [width, height] of [[840, 844], [1440, 900], [844, 390]]) {
     await page.setViewportSize({ width, height });
     await expect(navigation).not.toBeVisible();
-    await expect(menu).not.toBeVisible();
-    const areas = page.getByRole("navigation", { name: "Hauptbereiche", exact: true });
-    await expect(areas).toBeVisible();
-    await openView(page, "Wissensbibliothek");
-    await expect(page.getByRole("heading", { name: "Wissensbibliothek", exact: true })).toBeVisible();
-    await expect(areas.getByRole("button", { name: "Wissen", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(header).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bibliothek", level: 1, exact: true })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Bibliothek", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(account).toHaveCount(1);
     await noOverflow(`Desktop ${width} × ${height}`);
     await page.screenshot({ path: `.sites-runtime/qa/mobile-navigation-${engine.name()}-${width}x${height}.png`, animations: "disabled" });
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 839, height: 844 });
   await expect(navigation).toBeVisible();
-  await expect(menu).not.toBeVisible();
-  await expectCurrentView("Wissensbibliothek");
+  await expect(header).not.toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectCurrentView("Bibliothek");
 
   for (const [width, height] of [[320, 700], [390, 844], [767, 844], [390, 320], [767, 390]]) await readerLayout(readerNote, width, height);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -371,7 +370,7 @@ try {
   await expect(reader).not.toBeVisible();
   await learningLayouts(fixtureWorkspace, readerNote);
   assert.deepEqual(errors, [], "No browser runtime errors");
-  console.log(`PASS (${engine.name()}): bottom area navigation, all destinations, active state, touch targets, content clearance, sheet closure/focus/Escape, scroll reset, account menu, reader dock/outline/editing, learning card/review persistence, practice/exam actions and results, portrait/landscape and 767/768px breakpoint.`);
+  console.log(`PASS (${engine.name()}): bottom bar, all tools and their way back, active state, touch targets, content clearance, search, sheet focus/Escape, scroll reset, account menu, reader dock/outline/editing, learning card/review persistence, practice/exam actions and results, portrait/landscape and both breakpoints.`);
 } catch (error) {
   await page.screenshot({ path: `.sites-runtime/qa/mobile-navigation-${engine.name()}-failure.png`, animations: "disabled" });
   throw error;

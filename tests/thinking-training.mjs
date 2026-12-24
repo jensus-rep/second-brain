@@ -35,12 +35,11 @@ for (let attempt = 0; ; attempt++) {
 }
 
 await openView(page, "Heute");
-const strip = page.getByRole("region", { name: "Dein Fortschritt" });
-await expect(strip).toBeVisible();
-const card = page.getByRole("region", { name: "Denktraining" });
-await expect(card.getByRole("heading", { name: "Deine Denkrunde" })).toBeVisible();
+const series = page.getByRole("button", { name: /in Serie, Fortschritt ansehen$/ });
+await expect(series).toBeVisible();
 await shot("01-heute");
-await card.getByRole("button", { name: "Starten" }).click();
+await openView(page, "Denktraining");
+await page.getByRole("button", { name: /^Runde starten/ }).click();
 const task = page.getByRole("region", { name: "Denkaufgabe" });
 await expect(task).toBeVisible();
 
@@ -87,15 +86,17 @@ assert.equal(stored.results.length, 6);
 assert.ok(stored.results[1].hint && stored.results[1].correct);
 assert.equal(stored.results[0].correct, false);
 
-await summary.getByRole("button", { name: "Zu „Heute“" }).click();
-await expect(strip).toContainText("1 Tag in Serie");
-await expect(strip).toContainText("Heute gesichert");
-await expect(card.getByRole("heading", { name: "Denkrunde geschafft" })).toBeVisible();
-await strip.getByRole("button", { name: /^Erfolge/ }).click();
+// "Fertig" leads back to where the tool was opened; the day counts there.
+await summary.getByRole("button", { name: "Fertig", exact: true }).click();
+await expect(page.getByRole("heading", { name: "Heute", level: 1, exact: true })).toBeVisible();
+await expect(series).toHaveAccessibleName("1 Tag in Serie, Fortschritt ansehen");
+await expect(series.getByRole("img", { name: /gelernt/ })).toBeVisible();
+await series.click();
 const sheet = page.getByRole("dialog", { name: "Dein Fortschritt" });
 await expect(sheet.getByText("Erste Denkrunde")).toBeVisible();
 await shot("05-erfolge");
 await page.keyboard.press("Escape");
+await expect(series).toBeFocused();
 
 // Pausing keeps the round; the start page offers to continue it.
 await openView(page, "Denktraining");

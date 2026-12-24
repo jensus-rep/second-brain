@@ -36,7 +36,7 @@ async function click(name, scope = page) {
 }
 
 async function openTests() {
-  await openView(page, "Tests & Übungen");
+  await openView(page, "Tests und Verlauf");
   await expect(page.locator(".quizzes, .quiz-session")).toBeVisible();
 }
 

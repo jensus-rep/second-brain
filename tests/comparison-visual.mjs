@@ -82,7 +82,7 @@ try {
   await expect(editor.locator("table")).toHaveCount(3);
   await page.goto(origin, { waitUntil: "networkidle" });
   await page.reload({ waitUntil: "networkidle" });
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await page.getByRole("button", { name: "Lernrunde starten", exact: true }).click();
   await expect(page.locator("table")).toHaveCount(3);
   await page.getByRole("button", { name: "Antwort aufdecken", exact: true }).click();

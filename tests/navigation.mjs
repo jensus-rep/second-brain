@@ -1,43 +1,45 @@
-// Shared navigation for browser tests: three main areas (Start, Wissen, Lernen) with a sub-navigation per area.
-export const VIEW_AREAS = {
-  "Mein Überblick": "Start",
-  "Wissensbibliothek": "Wissen", "Themen": "Wissen", "Skripte": "Wissen", "Verbindungen": "Wissen", "Favoriten": "Wissen", "Archiv": "Wissen",
-  "Heute": "Lernen", "Denktraining": "Lernen", "Tutor": "Lernen", "Lernsammlungen": "Lernen", "Lernpfade": "Lernen", "Lernkarten": "Lernen", "Tests & Übungen": "Lernen",
-};
+// Shared navigation for browser tests: three sections (Start, Heute, Bibliothek) and the tools behind the account button.
+const SECTIONS = ["Start", "Heute", "Bibliothek"];
 
-/** The visible area switcher: the header on wide screens, the bottom bar on phones. */
-async function areaNavigation(page) {
+/** The visible section switcher: the header on wide screens, the bar on phones. */
+export async function sections(page) {
   const header = page.getByRole("navigation", { name: "Hauptbereiche", exact: true });
-  const bottom = page.getByRole("navigation", { name: "Hauptnavigation", exact: true });
+  const bar = page.getByRole("navigation", { name: "Hauptnavigation", exact: true });
   // A closing dialog keeps the page inert for a moment; wait until one switcher is reachable again.
   for (let attempt = 0; attempt < 100; attempt++) {
     if (await header.isVisible()) return header;
-    if (await bottom.isVisible()) return bottom;
+    if (await bar.isVisible()) return bar;
     await page.waitForTimeout(100);
   }
-  throw new Error("No area navigation is visible.");
+  throw new Error("No navigation is visible.");
 }
 
-/** Opens a former sidebar view by its label, e.g. openView(page, "Lernkarten"). */
+/** Opens a section or a tool by its label, e.g. openView(page, "Karten verwalten"). */
 export async function openView(page, label) {
-  const area = VIEW_AREAS[label];
-  if (!area) throw new Error("Unknown view: " + label);
-  const areas = await areaNavigation(page);
-  if (area === "Start") { await areas.getByRole("button", { name: "Start", exact: true }).click(); return; }
-  const sub = page.getByRole("navigation", { name: "Bereich " + area, exact: true });
-  if (!await sub.isVisible()) {
-    await areas.getByRole("button", { name: area, exact: true }).click();
-    await sub.waitFor();
-  }
-  await sub.getByRole("button", { name: label, exact: true }).click();
+  if (SECTIONS.includes(label)) await (await sections(page)).getByRole("link", { name: label, exact: true }).click();
+  else await (await accountItem(page, label)).click();
 }
 
-/** Opens the account menu and returns the menu item, e.g. accountItem(page, "Import & Datensicherung"). */
+/** Opens the account menu and returns the menu item, e.g. accountItem(page, "Import und Sicherung"). */
 export async function accountItem(page, name) {
-  const item = page.getByRole("menuitem", { name, exact: true });
-  if (!await item.isVisible()) await page.getByRole("button", { name: "Konto und Einstellungen", exact: true }).click();
+  // A menu that is just closing still shows its items for a moment.
+  const item = page.locator('[role="menu"][data-state="open"]').getByRole("menuitem", { name, exact: true });
+  if (!await item.isVisible()) {
+    const navigation = await sections(page), account = page.getByRole("button", { name: "Konto und Einstellungen", exact: true });
+    // On phones the button belongs to the three sections; a tool or a Gebiet only leads back.
+    if (!await account.isVisible()) await navigation.getByRole("link", { name: "Start", exact: true }).click();
+    await account.click();
+  }
   await item.waitFor();
   return item;
+}
+
+/** Opens the search and types into it; returns the dialog. */
+export async function search(page, text) {
+  const dialog = page.getByRole("dialog", { name: "Suche", exact: true });
+  if (!await dialog.isVisible()) await page.keyboard.press("Control+k");
+  await dialog.getByRole("combobox", { name: "Alles durchsuchen", exact: true }).fill(text);
+  return dialog;
 }
 
 export async function closeAccountMenu(page) {

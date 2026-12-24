@@ -72,7 +72,7 @@ try {
   await mkdir(".sites-runtime/qa", { recursive: true });
 
   console.log("Checking collection click, direct learning and collection return");
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await page.locator(".collection-card").filter({ hasText: aiCollection.title }).click();
   const detail = page.getByRole("article", { name: `Lernsammlung ${aiCollection.title}`, exact: true });
   await expect(detail).toBeVisible();
@@ -85,7 +85,6 @@ try {
   await page.keyboard.press("Escape");
   assert.deepEqual((await snapshot()).workspace.cards, cards, "Opening a round alone preserves progress.");
   await visibleButton("Beenden").click();
-  await visibleButton("Zur Lernsammlung").click();
   await expect(detail).toBeVisible();
   await visibleButton("Alle Lernsammlungen").click();
   await page.locator(".collection-card").filter({ hasText: futureCollection.title }).click();
@@ -95,10 +94,9 @@ try {
   assert.equal(switched.flashcardSession.collectionId, futureCollection.id);
   assert.equal(switched.pausedFlashcardSessions.find(session => session.collectionId === aiCollection.id)?.index, 0);
   await visibleButton("Beenden").click();
-  await visibleButton("Zur Lernsammlung").click();
 
   console.log("Checking a consumed direct-start request after a revision conflict and reload");
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await page.locator(".collection-card").filter({ hasText: aiCollection.title }).click();
   await visibleButton("Jetzt lernen").click();
   await expect(page.getByRole("alertdialog", { name: "Pausierte Lernrunde ersetzen?", exact: true })).toBeVisible();
@@ -110,13 +108,13 @@ try {
   await expect(page.locator(".error-banner")).toBeVisible();
   await visibleButton("Aktuellen Stand laden").click();
   await expect(page.getByRole("heading", { name: "Deine Lernrunde hat sich geändert." })).toBeVisible();
-  await visibleButton("Zur Kartenübersicht").click();
-  await expect(page.locator(".flashcard-start-panel")).toBeVisible();
+  await visibleButton("Zurück").click();
+  await expect(detail).toBeVisible();
   await expect(page.locator(".study-session")).toHaveCount(0);
   assert.deepEqual((await snapshot()).workspace.cards, cards, "Conflict reload preserves the newer revision without restarting the consumed round.");
 
   console.log("Checking hierarchy, knowledge scope, breadcrumbs and card filtering");
-  await navigate("Themen");
+  await navigate("Themen ordnen");
   const tree = page.locator(".topic-browser .topic-tree");
   const treeOpen = title => tree.locator(".topic-tree-open").filter({ has: page.getByText(title, { exact: true }) });
   await expect(tree.locator(".topic-tree-roots > li")).toHaveCount(2);
@@ -124,20 +122,21 @@ try {
   await tree.getByRole("button", { name: "Machine Learning: Unterthemen ausblenden", exact: true }).click();
   await expect(treeOpen("Supervised Learning")).not.toBeVisible();
   await tree.getByRole("button", { name: "Machine Learning: Unterthemen anzeigen", exact: true }).click();
-  await treeOpen("Künstliche Intelligenz").click();
-  await expect(page.locator(".note-card")).toHaveCount(3);
-  await page.locator(".topic-child-links").getByRole("button", { name: "Machine Learning", exact: true }).click();
-  await expect(page.locator(".note-card")).toHaveCount(3);
-  await page.locator(".topic-child-links").getByRole("button", { name: "Supervised Learning", exact: true }).click();
-  await expect(page.locator(".note-card")).toHaveCount(1);
-  await expect(page.getByRole("navigation", { name: "Themenpfad", exact: true })).toContainText("Künstliche IntelligenzMachine LearningSupervised Learning");
-  await page.locator(".note-open").click();
+  // Every topic opens its Gebiet at the folder it lies in; deeper levels are headings there.
+  const area = page.getByRole("region", { name: "Künstliche Intelligenz", exact: true });
+  await treeOpen("Supervised Learning").click();
+  await expect(area.locator(".sb-folder")).toHaveCount(1);
+  await expect(area.locator(".sb-folder[aria-expanded=true]")).toContainText("Machine Learning");
+  await expect(area.locator(".sb-group h3")).toHaveText(["Supervised Learning", "Unsupervised Learning"]);
+  await expect(area.locator(".sb-entry")).toHaveCount(3);
+  await area.locator(".sb-entry").filter({ hasText: notes[1].title }).click();
+  await page.getByRole("complementary", { name: "Vorschau", exact: true }).getByRole("button", { name: /^Lesen/ }).click();
   const reader = page.getByRole("dialog", { name: notes[1].title, exact: true });
   await expect(reader.getByRole("navigation", { name: "Themenpfad des Eintrags", exact: true })).toContainText("Machine Learning");
   await reader.getByRole("navigation", { name: "Themenpfad des Eintrags", exact: true }).getByRole("button", { name: "Künstliche Intelligenz", exact: true }).click();
   await expect(reader).not.toBeVisible();
-  await expect(page.locator(".note-card")).toHaveCount(3);
-  await navigate("Lernkarten");
+  await expect(area.locator(".sb-entry")).toHaveCount(3);
+  await navigate("Karten verwalten");
   await page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).selectOption(aiCollection.id);
   await page.locator(".flashcard-filters-disclosure summary").click();
   await page.getByLabel("Thema der Lernkarten", { exact: true }).selectOption("ui-ai");
@@ -147,7 +146,7 @@ try {
   await screenshot("ui-flashcards-desktop");
 
   console.log("Checking persisted topic move, ID/progress preservation and cycle prevention");
-  await navigate("Themen");
+  await navigate("Themen ordnen");
   await tree.getByRole("button", { name: "Supervised Learning bearbeiten", exact: true }).click();
   const editor = page.locator(".topic-editor-dialog");
   await editor.getByLabel("Übergeordnetes Thema", { exact: true }).click();
@@ -161,7 +160,7 @@ try {
   assert.deepEqual(moved.completedStepIds, fixture.completedStepIds);
   await page.reload({ waitUntil: "networkidle" });
   assert.equal((await snapshot()).workspace.topics.find(topic => topic.id === "ui-supervised").parentId, "ui-design");
-  await navigate("Themen");
+  await navigate("Themen ordnen");
   await tree.getByRole("button", { name: "Künstliche Intelligenz bearbeiten", exact: true }).click();
   await editor.getByLabel("Übergeordnetes Thema", { exact: true }).click();
   await expect(page.getByRole("option").filter({ hasText: "Machine Learning" })).toHaveCount(0);
@@ -173,9 +172,9 @@ try {
   console.log("Checking complete mobile journeys at 320/390 px and tablet layout");
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
-    await navigate("Mein Überblick");
+    await navigate("Start");
     await fits(`Home ${width}`, ".workspace-content, .landscape");
-    await navigate("Lernsammlungen");
+    await navigate("Eigene Sammlungen");
     await page.locator(".collection-card").filter({ hasText: aiCollection.title }).click();
     await fits(`Collection ${width}`, ".collection-detail, .collection-inventory, .collection-note-list");
     await screenshot(`ui-collection-${width}`);
@@ -191,7 +190,7 @@ try {
     await expect(page.locator(".study-topline")).toContainText("1 von 2");
     await fits(`Study ${width}`, ".study-session, .study-card");
     await visibleButton("Beenden").click();
-    await navigate("Themen");
+    await navigate("Themen ordnen");
     await fits(`Topics ${width}`, ".topic-browser, .topic-tree-row");
     if (width < 768) {
       for (const control of await tree.locator(".topic-tree-toggle, .topic-tree-actions button").all()) {
@@ -212,7 +211,7 @@ try {
   await write({ ...fixture, topics: [...topics, ...deepTopics] });
   await page.setViewportSize({ width: 320, height: 700 });
   await page.reload({ waitUntil: "networkidle" });
-  await navigate("Themen");
+  await navigate("Themen ordnen");
   await fits("Deep hierarchy", ".topic-tree-row");
   await tree.getByRole("button", { name: `${deepTopics[6].title} bearbeiten`, exact: true }).click();
   await fits("Long topic path", ".topic-editor-dialog, .topic-location-preview");
@@ -229,7 +228,8 @@ try {
   const createdTopic = (await snapshot()).workspace.topics.find(topic => topic.title === "Reinforcement Learning");
   assert.equal(createdTopic.parentId, "ui-ml");
   await tree.locator(".topic-tree-open").filter({ has: page.getByText("Supervised Learning", { exact: true }) }).click();
-  await page.locator(".note-open").click();
+  await page.locator(".sb-entry").filter({ hasText: notes[1].title }).click();
+  await page.getByRole("dialog", { name: notes[1].title, exact: true }).getByRole("button", { name: /^Lesen/ }).click();
   await page.getByRole("dialog", { name: notes[1].title, exact: true }).getByRole("button", { name: "Bearbeiten", exact: true }).filter({ visible: true }).first().click();
   const noteEditor = page.getByRole("dialog", { name: "Notiz bearbeiten", exact: true });
   await noteEditor.getByLabel("Thema der Notiz", { exact: true }).click();

@@ -52,7 +52,7 @@ async function openRun(mode, timed = false) {
   await write({ schemaVersion: 1, topics: [], notes: [], paths: [], completedStepIds: [], cards: [], quizQuestions: questions,
     quizRuns: [run], learningReminders: [], learningCollections: [] });
   await page.goto(origin, { waitUntil: "networkidle" });
-  await openView(page, "Tests & Übungen");
+  await openView(page, "Tests und Verlauf");
   await expect(page.locator(".quiz-question")).toContainText(questions[0].prompt);
   return run;
 }
@@ -99,7 +99,7 @@ try {
     }
     await answer();
     await expect(page.locator(".quiz-result-summary")).toBeVisible();
-    await expect(page.locator(".quiz-session, .quiz-config, .mobile-navigation")).toHaveCount(0);
+    await expect(page.locator(".quiz-session, .quiz-config, .sb-bar")).toHaveCount(0);
     const after = await snapshot();
     assert.equal(after.revision, before.revision + 1);
     assert.equal(after.workspace.quizRuns[0].id, run.id);

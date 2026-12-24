@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
 
-// Walks one daily package end to end. All writes go to a verified loopback SQLite store.
+// Walks the round of the day end to end: cards, reading, questions and thinking. All writes go to a verified loopback SQLite store.
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Daily package tests may only mutate localhost.");
 const api = origin + "/api/brain";
@@ -40,102 +41,222 @@ async function write(workspace) {
 async function saved(predicate, label) {
   await expect.poll(async () => predicate((await snapshot()).workspace), { message: label, timeout: 20000 }).toBe(true);
 }
-const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
 const shot = async name => { if (shots) { await page.waitForTimeout(900); await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); } };
+const fits = async label => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${label} fits the width`);
 
 const stamp = new Date(Date.now() - 2 * 86_400_000).toISOString();
 const paragraph = Array.from({ length: 110 }, (_, index) => `Gedanke${index}`).join(" ");
 const content = `## Warum das zählt\n\n${paragraph}\n\n## Wie es angewendet wird\n\n${paragraph}\n\n## Quellen\n\nEine Quelle.`;
 const note = (id, topicId) => ({ id, title: `Einstieg ${id}`, summary: "", content, topicId, tags: [], relatedIds: [], favorite: false, archived: false, createdAt: stamp, updatedAt: stamp });
 const card = (id, noteId) => ({ id, noteId, question: `Frage zu ${id}`, answer: `Antwort zu ${id}`, reviews: 2, intervalDays: 3, dueAt: stamp });
-const question = (id, noteId) => ({ id, subject: "Grundlagen", concept: `Bereich ${id}`, noteIds: [noteId], difficulty: 1, prompt: `Aufgabe ${id}`, options: [{ id: "yes", text: `Richtig ${id}`, feedback: "" }, { id: "no", text: `Falsch ${id}`, feedback: "" }], correctOptionIds: ["yes"], explanation: "Begründung.", source: "" });
+const question = (id, noteId, right = ["yes"]) => ({ id, subject: "Grundlagen", concept: `Bereich ${id}`, noteIds: [noteId], difficulty: 1, prompt: `Aufgabe ${id}`,
+  options: [["yes", "Richtig"], ["also", "Ebenfalls"], ["no", "Falsch"]].map(([option, text]) => ({ id: option, text: `${text} ${id}`, feedback: `Hinweis zu ${option}` })), correctOptionIds: right, explanation: `Begründung ${id}.`, source: "" });
 const topics = [{ id: "feld-a", title: "Feld A", description: "", color: "blue", parentId: null }, { id: "feld-b", title: "Feld B", description: "", color: "green", parentId: null }];
 const focus = { collectionId: null, subject: "Grundlagen", updatedAt: stamp };
+const quizQuestions = [question("q1", "n-a"), question("q2", "n-a", ["yes", "also"]), question("q3", "n-b"), question("q4", "n-b")];
+const fixture = { schemaVersion: 1, topics, notes: [note("n-a", "feld-a"), note("n-b", "feld-b")], paths: [], completedStepIds: [],
+  cards: ["a1", "a2", "b1", "b2"].map(id => card(id, id.startsWith("a") ? "n-a" : "n-b")), quizQuestions, quizRuns: [], learningReminders: [], learningCollections: [], learningFocus: focus };
 
-const initial = (await (async () => {
+const today = page.getByRole("region", { name: "Runde für heute", exact: true });
+const station = title => today.getByRole("listitem").filter({ has: page.getByText(title, { exact: true }) });
+const stations = page.getByRole("group", { name: "Stationen", exact: true });
+const position = page.locator(".sb-round-count");
+const reading = page.getByRole("region", { name: "Lesen", exact: true });
+const questions = page.getByRole("region", { name: "Fragen", exact: true });
+const task = page.getByRole("region", { name: "Denkaufgabe", exact: true });
+const done = page.getByRole("region", { name: "Runde geschafft", exact: true });
+const next = view => view.getByRole("button", { name: "Weiter", exact: true });
+const here = name => expect(stations.locator('[aria-current="step"]')).toHaveAccessibleName(name);
+
+async function rateCards(count) {
+  for (let index = 1; index <= count; index++) {
+    await expect(position).toHaveText(`${index}/${count}`);
+    await page.getByRole("button", { name: "Antwort aufdecken", exact: true }).click();
+    await page.getByRole("button", { name: /^Gewusst/ }).click();
+  }
+}
+
+const initial = await (async () => {
   for (let attempt = 0; attempt < 40; attempt++) {
     try { await page.goto(origin, { waitUntil: "domcontentloaded" }); return await snapshot(); }
-    catch (error) { if (attempt === 39) throw error; await new Promise(done => setTimeout(done, 1500)); }
+    catch (error) { if (attempt === 39) throw error; await new Promise(resume => setTimeout(resume, 1500)); }
   }
-})());
+})();
 await verifyLocal(initial);
 
 try {
-  await write({ schemaVersion: 1, topics, notes: [note("n-a", "feld-a"), note("n-b", "feld-b")], paths: [], completedStepIds: [],
-    cards: ["a1", "a2", "b1", "b2"].map(id => card(id, id.startsWith("a") ? "n-a" : "n-b")),
-    quizQuestions: [question("q1", "n-a"), question("q2", "n-a"), question("q3", "n-b"), question("q4", "n-b")],
-    quizRuns: [], learningReminders: [], learningCollections: [], learningFocus: focus });
-
+  await write(fixture);
   await page.goto(origin, { waitUntil: "networkidle" });
-  await expect(page.locator(".today-start")).toHaveText(/^4 Karten, ein Abschnitt, [23] Fragen$/);
-  await shot("home-ready");
-  await openView(page, "Heute");
-  const daily = page.locator(".daily-card");
-  await expect(daily.getByRole("heading", { name: "Dein Paket für heute" })).toBeVisible();
-  await expect(daily).toContainText("4 Karten");
-  await expect(daily).toContainText("ein Inhalt");
+  await page.getByRole("link", { name: "Heute: Gemischt", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Heute", level: 1, exact: true })).toBeVisible();
+  await expect(today.getByRole("listitem")).toHaveCount(4);
+  await expect(station("Karten")).toContainText("4 fällig");
+  await expect(station("Lesen")).toContainText("Einstieg n-a");
+  await expect(station("Fragen")).toContainText("2 zum Gelesenen");
+  await expect(station("Denken")).toContainText("6 Aufgaben");
   await shot("today-ready");
-  await daily.getByRole("button", { name: "Paket starten" }).click();
 
-  for (let index = 1; index <= 4; index++) {
-    await expect(page.locator(".study-position")).toHaveText(`${index} von 4`);
-    await expect(page.locator(".flashcard-study-deck-bar")).toHaveCount(0);
-    await button("Antwort aufdecken").click();
-    await page.getByRole("button", { name: /Gewusst/ }).click();
-  }
+  // The topic of the day decides what is read and asked; the choice is saved.
+  await page.getByRole("button", { name: "Thema für heute: Gemischt", exact: true }).click();
+  await page.getByRole("dialog", { name: "Thema für heute", exact: true }).getByRole("button", { name: /^Feld B/ }).click();
+  await expect(station("Lesen")).toContainText("Einstieg n-b");
+  await saved(data => data.dailyTopic?.topicId === "feld-b", "the topic of the day is stored");
+  await page.getByRole("button", { name: "Thema für heute: Feld B", exact: true }).click();
+  await page.getByRole("dialog", { name: "Thema für heute", exact: true }).getByRole("button", { name: /^Gemischt/ }).click();
+  await expect(station("Lesen")).toContainText("Einstieg n-a");
+  await saved(data => data.dailyTopic?.topicId === null, "the day mixes all topics again");
 
-  const reading = page.locator(".daily-reading");
-  await expect(reading.getByRole("heading", { name: "Warum das zählt" })).toBeVisible();
+  // One button starts the round; it has the whole screen.
+  await today.getByRole("button", { name: /^Starten/ }).click();
+  await expect(page.getByRole("navigation", { name: "Hauptbereiche", exact: true })).toBeHidden();
+  assert.equal(new URL(page.url()).hash, "#runde");
+  await expect(stations.getByRole("button")).toHaveCount(4);
+  await here("Karten, 0 von 4");
+  await rateCards(4);
+
+  await expect(reading.getByRole("heading", { name: "Warum das zählt", exact: true })).toBeVisible();
   await expect(reading).not.toContainText("Wie es angewendet wird");
-  await expect(page.locator(".daily-steps .is-current")).toHaveText("Lesen");
+  await here("Lesen, 0 von 1");
   await shot("reading");
   await saved(data => data.dailyPackage?.readAt === null && data.cards.every(item => item.reviews === 3), "all four ratings are stored");
-  await button("Gelesen, weiter").click();
 
-  const run = () => snapshot().then(({ workspace }) => workspace.quizRuns.find(item => item.dailyPackageId === workspace.dailyPackage.id));
-  await expect(page.locator(".quiz-session-top")).toContainText("Abschlussfragen", { timeout: 30000 });
-  const started = await run();
-  assert.ok(started.questions.length >= 2 && started.questions.length <= 3);
-  for (const [index, item] of started.questions.entries()) {
-    await page.getByRole("checkbox", { name: item.options[0].text, exact: true }).check();
-    await button("Antwort speichern").click();
-    await saved(data => data.quizRuns.find(entry => entry.id === started.id).answers.length === index + 1, "answer is stored");
-    if (index + 1 < started.questions.length) await expect(page.getByRole("checkbox", { name: started.questions[index + 1].options[0].text, exact: true })).toBeVisible();
+  // The round survives a reload and a break; the browser's back button leads out of it.
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(reading.getByRole("heading", { name: "Warum das zählt", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Runde verlassen", exact: true }).click();
+  await expect(station("Karten").getByRole("img", { name: "erledigt", exact: true })).toBeVisible();
+  await today.getByRole("button", { name: /^Weiter/ }).click();
+  await expect(reading).toBeVisible();
+  await page.goBack();
+  await expect(today).toBeVisible();
+  await page.goForward();
+  await expect(reading).toBeVisible();
+
+  // The whole entry opens above the round and leads back to it.
+  await reading.getByRole("button", { name: "Ganzer Eintrag", exact: true }).click();
+  const reader = page.getByRole("dialog", { name: "Einstieg n-a", exact: true });
+  await expect(reader).toContainText("Wie es angewendet wird");
+  await page.keyboard.press("Escape");
+  await expect(reader).toBeHidden();
+  await next(reading).click();
+
+  // Questions: one tap answers and explains; several right answers are confirmed.
+  await here("Fragen, 0 von 2");
+  const { dailyPackage } = (await snapshot()).workspace;
+  assert.deepEqual([...dailyPackage.questionIds].sort(), ["q1", "q2"], "the questions belong to the entry that was read");
+  let failOnce = true;
+  const failing = async route => {
+    if (failOnce && isBrainSave(route.request())) { failOnce = false; await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Speichern nicht möglich." }) }); }
+    else await route.fallback();
+  };
+  for (const [index, id] of dailyPackage.questionIds.entries()) {
+    const item = quizQuestions.find(entry => entry.id === id), option = name => questions.getByRole("button", { name: `${name} ${id}`, exact: true });
+    await expect(questions.getByRole("heading", { name: item.prompt, exact: true })).toBeVisible();
+    await expect(questions).not.toContainText(item.explanation);
+    const answer = async () => {
+      await option("Richtig").click();
+      if (item.correctOptionIds.length > 1) { await option("Ebenfalls").click(); await questions.getByRole("button", { name: "Prüfen", exact: true }).click(); }
+    };
+    if (!index) {
+      // An answer that could not be saved does not look done.
+      await page.route("**/api/brain", failing);
+      await answer();
+      await expect(page.getByRole("alert").filter({ hasText: "Speichern nicht möglich." })).toBeVisible();
+      await expect(questions).not.toContainText(item.explanation);
+      await expect(option("Richtig")).toBeEnabled();
+      await page.unroute("**/api/brain", failing);
+    }
+    await answer();
+    await expect(questions).toContainText(item.explanation);
+    await expect(questions).toContainText("Hinweis zu yes");
+    await expect(questions).not.toContainText("Hinweis zu no");
+    await saved(data => data.quizRuns.find(run => run.dailyPackageId === dailyPackage.id)?.answers.length === index + 1, "the answer is stored");
+    if (!index) await shot("question");
+    await next(questions).click();
   }
 
-  await button("Paket abschließen").click();
-  await expect(page.getByRole("heading", { name: "Für heute geschafft" })).toBeVisible();
-  await expect(page.locator(".daily-card")).toContainText("Dein erster Lerntag");
-  await expect(page.locator(".daily-progress li.is-today")).toContainText("Feld A");
-  await expect(page.locator(".daily-progress li.is-today")).toContainText("1/2");
+  for (let index = 1; index <= 6; index++) {
+    await expect(position).toHaveText(`${index}/6`);
+    if (await task.getByRole("radio").count()) await task.getByRole("radio").first().click();
+    else await task.getByRole("textbox", { name: "Deine Antwort", exact: true }).fill("1");
+    await task.getByRole("button", { name: "Prüfen", exact: true }).click();
+    if (index === 1) await shot("thinking");
+    await next(task).click();
+  }
+
+  await expect(done.getByRole("heading", { name: "Für heute geschafft", exact: true })).toBeVisible();
+  await expect(done).toContainText("1 Tag in Serie");
+  await expect(done.locator("dl")).toContainText("4/4");
+  await expect(done.locator("dl")).toContainText("2/2");
+  await expect(done.locator("dl")).toContainText("/6");
   await shot("done");
+  await saved(data => data.dailyPackageDays?.at(-1)?.completed === 1 && data.thinking?.days.at(-1)?.rounds === 1, "the day counts");
   const finished = (await snapshot()).workspace;
-  assert.equal(finished.dailyPackageDays.at(-1).completed, 1);
+  assert.ok(finished.quizRuns.find(run => run.dailyPackageId === dailyPackage.id).finishedAt, "the questions are finished");
   assert.deepEqual(finished.learningFocus, focus, "the learning focus stays where it was");
+  await done.getByRole("button", { name: "Fertig", exact: true }).click();
+  await expect(today.getByRole("img", { name: "erledigt", exact: true })).toHaveCount(4);
+  await expect(page.getByRole("button", { name: /^1 Tag in Serie/ })).toBeVisible();
 
-  await button("Noch ein Paket").click();
-  await expect(page.locator(".daily-reading").getByRole("heading")).toBeVisible();
+  // A finished test can be looked at again.
+  await station("Fragen").getByRole("button").click();
+  await expect(page.getByRole("heading", { name: "2 von 2 richtig · 100 %", exact: true })).toBeVisible();
+  await page.goBack();
+
+  await today.getByRole("button", { name: "Noch eine Runde", exact: true }).click();
+  await expect(reading.getByRole("heading", { name: "Wie es angewendet wird", exact: true })).toBeVisible();
+  await saved(data => data.dailyPackage?.number === 2, "the second package is stored");
   const second = (await snapshot()).workspace.dailyPackage;
-  assert.equal(second.number, 2);
   assert.equal(second.cardIds.length, 0, "no card is rated before it is due");
-  assert.equal(second.reading.noteId, finished.dailyPackage.reading.noteId, "the day stays in its field and finishes the note");
-  assert.notEqual(second.reading.section, finished.dailyPackage.reading.section);
+  assert.equal(second.reading.noteId, dailyPackage.reading.noteId, "the day stays in its field and finishes the note");
 
+  // Phones: the main button is within reach, above the bar and in the round at the bottom edge.
   await page.setViewportSize({ width: 390, height: 844 });
-  await openView(page, "Mein Überblick").catch(() => {});
   await page.goto(origin, { waitUntil: "networkidle" });
-  await expect(page.locator(".today-start")).toHaveText("Paket fortsetzen");
+  await fits("Start");
   await shot("home-mobile");
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.ok(overflow <= 0, `no horizontal scrolling at 390 px, got ${overflow}`);
-  await page.locator(".today-start").click();
-  await expect(page.locator(".daily-reading")).toBeVisible();
+  await page.getByRole("link", { name: "Heute: Gemischt", exact: true }).click();
+  const resume = today.getByRole("button", { name: /^Weiter/ });
+  await expect(resume).toBeInViewport();
+  const bar = await page.getByRole("navigation", { name: "Hauptnavigation", exact: true }).boundingBox(), start = await resume.boundingBox();
+  assert.ok(start.y + start.height <= bar.y, "the bar does not cover the main button");
+  await fits("Heute");
+  await shot("today-mobile");
+  await resume.click();
+  await expect(reading).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Hauptnavigation", exact: true })).toBeHidden();
+  const foot = await next(reading).boundingBox();
+  assert.ok(foot.y + foot.height <= 844 && foot.y > 700, "the way on stays at the bottom edge");
+  await fits("The round");
   await shot("reading-mobile");
-  const readingOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.ok(readingOverflow <= 0, `reading view fits at 390 px, got ${readingOverflow}`);
+
+  // Without time three cards are enough.
+  await write(fixture);
+  await page.goto(origin + "/#heute", { waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "networkidle" });
+  await today.getByRole("button", { name: "Nur 3 Karten", exact: true }).click();
+  await rateCards(3);
+  await expect(done.locator("dl")).toContainText("3/3");
+  await done.getByRole("button", { name: "Fertig", exact: true }).click();
+  await expect(station("Karten").getByRole("img", { name: "erledigt", exact: true })).toBeVisible();
+
+  // A test that is still open comes first; its answers are not lost.
+  const openRun = { id: "open-run", subject: "Grundlagen", mode: "practice", startedAt: stamp, deadlineAt: null, finishedAt: null, questions: [quizQuestions[2], quizQuestions[3]],
+    answers: [{ questionId: "q3", selectedOptionIds: ["yes"], answeredAt: stamp, reflection: "" }] };
+  await write({ ...fixture, quizRuns: [openRun] });
+  await page.reload({ waitUntil: "networkidle" });
+  await openView(page, "Heute");
+  await station("Fragen").getByRole("button").click();
+  await expect(page.getByRole("heading", { name: "Ein anderer Test ist noch offen", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Zum offenen Test", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Richtig beantwortet", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Nächste Aufgabe", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Richtig q4", exact: true })).toBeVisible();
+  assert.equal(new URL(page.url()).hash, "#tests");
+  assert.deepEqual((await snapshot()).workspace.quizRuns.map(run => [run.id, run.answers.length]), [["open-run", 1]]);
 
   assert.deepEqual(errors, []);
-  console.log("daily package browser test passed");
+  console.log("PASS: topic of the day, one round of cards, reading, questions and thinking, reload, break, back button, failed save, second round, phone layout, short round and an open test.");
 } finally {
   await write(initial.workspace).catch(error => console.error("restore failed", error));
   await browser.close();

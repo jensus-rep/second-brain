@@ -27,12 +27,14 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await mkdir(".sites-runtime/qa", { recursive: true });
 
-  await openView(page, "Themen");
+  await openView(page, "Themen ordnen");
   await page.screenshot({ path: ".sites-runtime/qa/redesign-topics.png", fullPage: true });
   await page.locator(".topic-browser .topic-tree-open").filter({ hasText: topic.title }).click();
-  await expect(page.locator(".note-card")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Themenfilter entfernen" })).toBeVisible();
-  await page.getByRole("heading", { name: note.title, exact: true }).click();
+  // A topic opens as a Gebiet: its entries on the left, the chosen one beside them.
+  const area = page.getByRole("region", { name: topic.title, exact: true }), preview = page.getByRole("complementary", { name: "Vorschau", exact: true });
+  await expect(area.locator(".sb-entry")).toHaveCount(2);
+  const openEntry = async title => { await area.locator(".sb-entry").filter({ hasText: title }).click(); await expect(preview.getByRole("heading", { name: title, exact: true })).toBeVisible(); await preview.getByRole("button", { name: /^Lesen/ }).click(); };
+  await openEntry(note.title);
   let reader = page.getByRole("dialog", { name: note.title, exact: true });
   await expect(reader.locator(".entry-outline button")).toHaveCount(4);
   await expect(reader.getByRole("button", { name: "#lesepruefung", exact: true })).not.toBeVisible();
@@ -56,7 +58,7 @@ try {
   await expect(nextReader.getByRole("button", { name: /^Nächsten Eintrag öffnen:/ })).toHaveCount(0);
   await nextReader.getByRole("button", { name: "Zur Übersicht", exact: true }).click();
   await expect(nextReader).toHaveCount(0);
-  await page.getByRole("heading", { name: note.title, exact: true }).click();
+  await openEntry(note.title);
   await expect(reader).toBeVisible();
   await reader.getByRole("button", { name: second.title, exact: true }).click();
   await expect(page.getByRole("dialog", { name: second.title, exact: true })).toBeVisible();
@@ -69,23 +71,23 @@ try {
   await expect(reader).toBeVisible();
   await reader.getByRole("button", { name: "Details zum Eintrag" }).click();
   await reader.getByRole("button", { name: "#lesepruefung", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Tagfilter entfernen" })).toBeVisible();
-  await expect(page.locator(".note-card")).toHaveCount(2);
-  await openView(page, "Wissensbibliothek");
-  await expect(page.locator(".filter-chips")).toHaveCount(0);
-  await page.getByRole("button", { name: "Filtern", exact: true }).click();
-  await page.getByRole("combobox", { name: "Nach Thema filtern" }).click();
-  await page.getByRole("option", { name: "Ohne Thema", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { name: second.title, exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: note.title, exact: true })).not.toBeVisible();
-  await openView(page, "Archiv");
-  await page.getByRole("button", { name: "Filtern", exact: true }).click();
-  await page.getByRole("button", { name: "#nurimarchiv", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".note-card")).toHaveCount(1);
+  const library = page.getByRole("region", { name: "Bibliothek", exact: true }), rows = library.locator(".sb-row"), tagChip = library.getByRole("button", { name: "Tag lesepruefung entfernen", exact: true });
+  await expect(tagChip).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  // Choosing the open section again shows everything; the tag is gone.
+  await openView(page, "Bibliothek");
+  await expect(tagChip).toHaveCount(0);
+  const areas = library.getByRole("group", { name: "Gebiet", exact: true });
+  await areas.getByRole("button", { name: /^Ohne Thema/ }).click();
+  await expect(rows.filter({ hasText: second.title })).toHaveCount(1);
+  await expect(rows.filter({ hasText: note.title })).toHaveCount(0);
+  await expect(rows.filter({ hasText: archived.title })).toHaveCount(0);
+  await areas.getByRole("button", { name: /^Alle/ }).click();
+  await library.getByRole("combobox", { name: "Zustand", exact: true }).selectOption("archive");
+  await expect(rows.filter({ hasText: archived.title })).toHaveCount(1);
+  await expect(rows.filter({ hasText: note.title })).toHaveCount(0);
 
-  await openView(page, "Lernsammlungen");
+  await openView(page, "Eigene Sammlungen");
   await page.locator(".collection-card").filter({ has: page.getByRole("heading", { name: collection.title, exact: true }) }).click();
   await page.getByRole("combobox", { name: "Inhalte der Lernsammlung nach Thema", exact: true }).selectOption(topic.id);
   await page.locator(".collection-note-list").getByRole("button", { name: nextNote.title + " " + topic.title, exact: true }).click();
@@ -96,6 +98,8 @@ try {
   await reader.getByRole("button", { name: "Zur Übersicht", exact: true }).click();
   await expect(reader).toHaveCount(0);
 
+  // A saved link opens the entry in the order of its folder.
+  await page.goto("about:blank");
   await page.goto(origin + "/#note=" + note.id, { waitUntil: "networkidle" });
   await page.screenshot({ path: ".sites-runtime/qa/redesign-reader-desktop.png", animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -126,7 +130,7 @@ try {
   await page.addStyleTag({ content: "html { font-size: 32px; }" });
   assert.equal(await reader.locator(".entry-scroll").evaluate(element => element.scrollWidth > element.clientWidth), false, "Reading view must reflow with enlarged text");
   assert.deepEqual(errors, []);
-  console.log("PASS: topic discovery, filters, reader continuation in the current selection and collection order, final-entry return, scroll and focus reset, mobile next button, progressive details, heading outline, editor return, related-entry history, deep links and enlarged text.");
+  console.log("PASS: topic discovery, preview, library filters, reader continuation in the current selection and collection order, final-entry return, scroll and focus reset, mobile next button, progressive details, heading outline, editor return, related-entry history, deep links and enlarged text.");
 } finally {
   if (initial) {
     const latest = await (await page.request.get(origin + "/api/brain")).json();

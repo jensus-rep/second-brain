@@ -84,7 +84,7 @@ async function reload() {
   await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toBeVisible();
 }
 async function openCards() {
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
 }
 async function openFilters() {
   const disclosure = page.locator(".flashcard-filters-disclosure");

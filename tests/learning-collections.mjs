@@ -76,7 +76,7 @@ async function openCardFilters() {
 }
 async function navigate(name) {
   await openView(page, name);
-  if (name === "Lernkarten") await openCardFilters();
+  if (name === "Karten verwalten") await openCardFilters();
 }
 async function reload() {
   const response = await page.goto(origin, { waitUntil: "networkidle" });
@@ -159,9 +159,9 @@ try {
 
   if (!["collections", "creation"].includes(process.env.BRAIN_TEST_PHASE)) {
   console.log("Checking collection inventory, implicit membership and source links");
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   const hub = page.getByRole("region", { name: "Lernsammlungen", exact: true });
-  await expect(hub.getByRole("heading", { name: "Deine Lernsammlungen", exact: true })).toBeVisible();
+  await expect(hub.getByRole("heading", { name: "Eigene Sammlungen", level: 1, exact: true })).toBeVisible();
   const primaryTile = hub.locator(".collection-card").filter({ has: page.getByRole("heading", { name: primary.title, exact: true }) });
   await expect(primaryTile.locator(".collection-card-counts")).toHaveText("2 Notizen7 Lernkarten2 Testaufgaben");
   await primaryTile.click();
@@ -190,7 +190,7 @@ try {
   await expect(shared.locator(".flashcard-context")).toContainText(primary.title);
   await expect(shared.locator(".flashcard-context")).toContainText(subset.title);
   await openSource(shared, notes[0]);
-  await navigate("Tests & Übungen");
+  await navigate("Tests und Verlauf");
   await expect(page.getByLabel("Lernsammlung für Tests", { exact: true })).toHaveValue(primary.id);
   await expect(page.locator(".quiz-collection-scope")).toContainText("insgesamt 2 Testaufgaben, 2 Notizen und 7 Lernkarten");
   await page.getByLabel("Modus", { exact: true }).selectOption("exam");
@@ -201,7 +201,7 @@ try {
   assert.deepEqual(started.workspace.quizRuns[0].questions.map(item => item.id).sort(), primary.questionIds.slice().sort(), "New tests use exactly the selected collection's question pool.");
   await saveUi(() => click("Test abgeben"), workspace => !!workspace.quizRuns[0].finishedAt);
   await click("Zur Testübersicht");
-  await navigate("Lernkarten");
+  await navigate("Karten verwalten");
   await expect(page.getByLabel("Lernsammlung für Lernkarten", { exact: true })).toHaveValue(primary.id);
 
   console.log("Checking exact filtered due queue and source reading during a round");
@@ -209,7 +209,7 @@ try {
   await page.getByLabel("Prioritätsstufe", { exact: true }).selectOption("1");
   await page.getByLabel("Lernkarten durchsuchen", { exact: true }).fill("Zielprüfung");
   await expect(page.locator(".flashcard-list > article")).toHaveCount(3);
-  await expect(page.locator(".flashcard-visible-count")).toHaveText("3 sichtbar · 2 fällig");
+  await expect(page.locator(".flashcard-visible-count")).toHaveText("3 sichtbar · 2 fällig oder neu");
   await expect(page.locator(".flashcard-priority-overview")).toContainText("alle 5 Karten");
   await mobileFits("cards", ".flashcards-home, .flashcard-filter-panel, .flashcard-list > article");
   const beforeRound = (await snapshot()).workspace.cards;
@@ -230,7 +230,7 @@ try {
   await expect(page.getByRole("heading", { name: "Ein Stück Wissen bleibt.", exact: true })).toBeVisible();
   await unchangedCards(beforeRound, cards.slice(0, 2).map(item => item.id));
   await click("Zur Kartenübersicht");
-  await expect(page.locator(".flashcard-visible-count")).toHaveText("3 sichtbar · 0 fällig");
+  await expect(page.locator(".flashcard-visible-count")).toHaveText("3 sichtbar · 0 fällig oder neu");
   await expect(button("Lernrunde starten")).toBeDisabled();
 
   console.log("Checking priority edits without rescheduling and durable reload");
@@ -245,7 +245,7 @@ try {
   assert.deepEqual(savedEdit.workspace.completedStepIds, [path.steps[0].id]);
   await expect(cardEditor).toHaveCount(0);
   await reload();
-  await navigate("Lernkarten");
+  await navigate("Karten verwalten");
   await page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).selectOption(primary.id);
   await page.getByLabel("Lernkarten durchsuchen", { exact: true }).fill(cards[3].question);
   await expect(page.locator(".flashcard-list > article .flashcard-priority-badge")).toHaveText("3 Ergänzung");
@@ -269,7 +269,7 @@ try {
   assert.ok(additionalId, "Unassigned standalone cards have a reachable fallback collection.");
   await page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).selectOption(additionalId);
   await expect(page.locator(".flashcard-list > article h3")).toHaveText(cards[7].question);
-  await navigate("Tests & Übungen");
+  await navigate("Tests und Verlauf");
   const wholeSubject = page.getByLabel("Lernsammlung für Tests", { exact: true }).locator("option").filter({ hasText: subject });
   await expect(wholeSubject).toHaveCount(1);
   await expect(wholeSubject).toContainText("3 Aufgaben");
@@ -281,7 +281,7 @@ try {
 
   if (process.env.BRAIN_TEST_PHASE !== "creation") {
   console.log("Checking collection creation, update, revision persistence and card-link cleanup");
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await click("Neue Lernsammlung");
   const editor = page.getByRole("dialog", { name: "Lernsammlung zusammenstellen", exact: true });
   await editor.getByLabel("Name der Lernsammlung", { exact: true }).fill("Eigene Lernsammlung für Produktfragen");
@@ -301,7 +301,7 @@ try {
   assert.deepEqual(custom.cardIds, [cards[7].id]);
   await expect(editor).toHaveCount(0);
   await reload();
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await page.locator(".collection-card").filter({ has: page.getByRole("heading", { name: custom.title, exact: true }) }).click();
   let customDetail = page.getByRole("article", { name: `Lernsammlung ${custom.title}`, exact: true });
   await expect(customDetail).toBeVisible();
@@ -317,7 +317,7 @@ try {
   assert.equal(updated.workspace.learningCollections.length, 3, "Updating retains the stable collection ID.");
   assert.deepEqual(updated.workspace.learningCollections.find(item => item.id === custom.id).questionIds.slice().sort(), questions.map(item => item.id).sort());
   await reload();
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await page.locator(".collection-card").filter({ has: page.getByRole("heading", { name: "Produktfragen mit gemeinsamen Grundlagen", exact: true }) }).click();
   customDetail = page.getByRole("article", { name: "Lernsammlung Produktfragen mit gemeinsamen Grundlagen", exact: true });
   await expect(customDetail.locator(".collection-inventory > div").filter({ has: page.getByText("Lernkarten", { exact: true }) }).locator("dd")).toHaveText("8");
@@ -342,7 +342,7 @@ try {
   }
   console.log("Checking atomic membership when creating cards and questions inside a scope");
   async function createScopedCard(scopeId, scopeTitle, questionText) {
-    await navigate("Lernkarten");
+    await navigate("Karten verwalten");
     await page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).selectOption(scopeId);
     await page.getByLabel("Lernkarten durchsuchen", { exact: true }).fill("");
     await page.getByLabel("Thema der Lernkarten", { exact: true }).selectOption("");
@@ -367,7 +367,7 @@ try {
     await unchangedCards(before.cards);
     await expect(editor).toHaveCount(0);
     await reload();
-    await navigate("Lernkarten");
+    await navigate("Karten verwalten");
     await page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).selectOption(scopeId);
     await page.getByLabel("Lernkarten durchsuchen", { exact: true }).fill(questionText);
     await expect(page.locator(".flashcard-list > article h3")).toHaveText(questionText);
@@ -375,7 +375,7 @@ try {
     return createdCard;
   }
   async function createScopedQuestion(scopeId, scopeTitle, prompt) {
-    await navigate("Tests & Übungen");
+    await navigate("Tests und Verlauf");
     await page.getByLabel("Lernsammlung für Tests", { exact: true }).selectOption(scopeId);
     await page.getByRole("tab", { name: "Aufgaben" }).click();
     await click("Neue Testaufgabe");
@@ -396,7 +396,7 @@ try {
     assert.deepEqual(saved.workspace.completedStepIds, before.completedStepIds);
     await expect(editor).toHaveCount(0);
     await reload();
-    await navigate("Tests & Übungen");
+    await navigate("Tests und Verlauf");
     await page.getByLabel("Lernsammlung für Tests", { exact: true }).selectOption(scopeId);
     await page.getByRole("tab", { name: "Aufgaben" }).click();
     await expect(button(`Aufgabe bearbeiten: ${prompt}`)).toBeVisible();
@@ -406,14 +406,14 @@ try {
   await createScopedQuestion(primary.id, primary.title, "Neue Frage im gespeicherten Set: Was ist zu klären?");
 
   console.log("Checking creation inside previously unsaved fallback proposals");
-  await navigate("Lernkarten");
+  await navigate("Karten verwalten");
   const extraOption = page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).locator("option").filter({ hasText: "Weitere Lerninhalte" });
   const extraId = await extraOption.getAttribute("value");
   assert.ok(extraId);
   assert.ok(!(await snapshot()).workspace.learningCollections.some(item => item.id === extraId));
   await createScopedCard(extraId, "Weitere Lerninhalte", "Neue eigenständige Karte im bislang ungespeicherten Vorschlag");
   assert.equal((await snapshot()).workspace.learningCollections.length, 3, "Creating the first explicit member adopts one proposal, without a duplicate.");
-  await navigate("Tests & Übungen");
+  await navigate("Tests und Verlauf");
   const subjectOption = page.getByLabel("Lernsammlung für Tests", { exact: true }).locator("option").filter({ hasText: subject });
   const subjectCollectionId = await subjectOption.getAttribute("value");
   assert.ok(subjectCollectionId);
@@ -424,7 +424,7 @@ try {
   assert.deepEqual(adoptedSubject.questionIds.slice().sort(), allAfterCreation.quizQuestions.filter(item => item.subject === subject).map(item => item.id).sort(), "The adopted fallback keeps the entire subject pool and the new member.");
 
   console.log("Checking that editing a collection resets an invalid topic filter");
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await page.locator(".collection-card").filter({ has: page.getByRole("heading", { name: primary.title, exact: true }) }).click();
   const detail = page.getByRole("article", { name: `Lernsammlung ${primary.title}`, exact: true });
   await detail.getByLabel("Inhalte der Lernsammlung nach Thema", { exact: true }).selectOption(topics[0].id);

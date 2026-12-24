@@ -1,7 +1,7 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { openView } from "./navigation.mjs";
+import { openView, search } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Browser tests may only mutate local test data.");
@@ -30,13 +30,14 @@ try {
   await dialog.getByRole("button", { name: "Notiz speichern", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   await page.reload({ waitUntil: "networkidle" });
-  await openView(page, "Wissensbibliothek");
-  await page.getByRole("textbox", { name: "Wissen durchsuchen" }).fill("Browserprüfung");
-  await page.getByRole("heading", { name: "Browserprüfung Wissensnotiz", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Zu Favoriten hinzufügen" }).click();
-  await page.getByRole("button", { name: "Aus Favoriten entfernen" }).waitFor();
-  await page.getByRole("heading", { name: "Browserprüfung Wissensnotiz", exact: true }).click();
+  // The search finds it by a word of its text; the preview leads on to the whole entry.
+  await (await search(page, "dauerhaftes Speichern")).getByRole("option", { name: /^Browserprüfung Wissensnotiz/ }).click();
+  await page.getByRole("dialog", { name: "Browserprüfung Wissensnotiz", exact: true }).getByRole("button", { name: /^Lesen/ }).click();
   await page.getByRole("dialog").getByRole("heading", { name: "Meine Erkenntnis" }).waitFor();
+  await page.getByRole("button", { name: "Weitere Notizaktionen" }).click();
+  await page.getByRole("menuitem", { name: "Als Favorit merken", exact: true }).click();
+  await page.getByText("Als Favorit gespeichert", { exact: true }).waitFor();
+  await page.getByRole("menu").waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Weitere Notizaktionen" }).click();
   await page.getByRole("menuitem", { name: "Archivieren", exact: true }).click();
   await page.getByText("Notiz archiviert", { exact: true }).waitFor();
@@ -46,6 +47,9 @@ try {
   // The closing menu would otherwise consume the Escape meant for the reader.
   await page.getByRole("menu").waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
+  await openView(page, "Bibliothek");
+  await page.getByRole("combobox", { name: "Zustand", exact: true }).selectOption("favorites");
+  await page.locator(".sb-row").filter({ hasText: "Browserprüfung Wissensnotiz" }).waitFor();
 
   await openView(page, "Lernpfade");
   await page.getByRole("heading", { name: "Dein Second Brain aufbauen", exact: true }).click();
@@ -71,7 +75,7 @@ try {
   const malformed = await page.request.put(origin + "/api/brain", { data: { revision: current.revision + 1, workspace: { ...current.workspace, notes: [] } } });
   assert.equal(malformed.status(), 400);
 
-  await openView(page, "Mein Überblick");
+  await openView(page, "Start");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("region", { name: "Wissenslandkarte", exact: true }).waitFor();

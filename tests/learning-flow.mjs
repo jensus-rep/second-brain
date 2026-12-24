@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
 import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
-import { openView, accountItem, closeAccountMenu } from "./navigation.mjs";
+import { openView, accountItem, closeAccountMenu, search } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Learning flow tests may only mutate localhost.");
@@ -20,7 +20,7 @@ page.on("pageerror", error => errors.push(error.message));
 page.on("dialog", dialog => dialog.accept());
 let initial;
 let activeGate;
-const hub = () => page.getByRole("region", { name: "Dein Lernüberblick", exact: true });
+const practice = () => page.getByRole("region", { name: "Üben", exact: true });
 const button = (name, scope = page) => scope.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
 async function click(name, scope = page) { await expect(button(name, scope)).toBeEnabled(); await button(name, scope).click(); }
 async function snapshot() {
@@ -49,8 +49,14 @@ async function write(workspace) {
 async function reload() {
   const response = await page.goto(origin, { waitUntil: "networkidle" });
   assert.equal(response?.status(), 200);
-  await openView(page, "Heute");
-  await expect(hub()).toBeVisible();
+  await page.goto(origin + "/#gebiet=flow-area&ueben");
+  await expect(practice()).toBeVisible();
+}
+/** Results stay in the history of the tests. */
+async function openLastResult() {
+  await openView(page, "Tests und Verlauf");
+  await page.getByRole("tab", { name: "Verlauf", exact: true }).click();
+  await page.locator(".quiz-history button").first().click();
 }
 async function settled(predicate) {
   await expect.poll(async () => predicate(await snapshot())).toBe(true);
@@ -63,7 +69,7 @@ async function settled(predicate) {
 const now = new Date(Date.now() - 60000).toISOString();
 const subject = "Agiles Projektmanagement";
 const concepts = ["Sprint-Ziel", "Inkrement und Feedback"];
-const notes = concepts.map((concept, index) => ({ id: `flow-note-${index}`, title: concept, summary: "Ein Zusammenhang für die praktische Teamarbeit.", content: `## ${concept}\n\nEin Team klärt sein Ziel und prüft seine Ergebnisse anhand von Feedback.`, topicId: null, tags: [], relatedIds: [], favorite: false, archived: false, createdAt: now, updatedAt: now }));
+const notes = concepts.map((concept, index) => ({ id: `flow-note-${index}`, title: concept, summary: "Ein Zusammenhang für die praktische Teamarbeit.", content: `## ${concept}\n\nEin Team klärt sein Ziel und prüft seine Ergebnisse anhand von Feedback.`, topicId: "flow-area", tags: [], relatedIds: [], favorite: false, archived: false, createdAt: now, updatedAt: now }));
 const questions = concepts.flatMap((concept, index) => [1, 2].map(difficulty => {
   const id = `flow-question-${index}-${difficulty}`;
   return { id, subject, concept, difficulty, noteIds: [notes[index].id], prompt: `${concept}, Aufgabe ${difficulty}: Welche Aussage passt?`, options: [{ id: id + "-yes", text: `Richtig ${index}-${difficulty}: Ziele und Feedback gemeinsam klären.`, feedback: "" }, { id: id + "-no", text: `Falsch ${index}-${difficulty}: Rückmeldungen vollständig ignorieren.`, feedback: "Das Team benötigt ein gemeinsames Ziel und prüfbare Ergebnisse." }], correctOptionIds: [id + "-yes"], explanation: "Ein gemeinsames Ziel richtet die Zusammenarbeit aus. Feedback prüft, ob das Ergebnis zum Ziel passt.", source: "" };
@@ -72,14 +78,15 @@ const outsideQuestion = { ...structuredClone(questions[0]), id: "flow-outside-qu
 const collection = { id: "flow-agile", title: "Vorbereitung agiles Projektmanagement", description: "Ziele klären und Ergebnisse prüfen.", noteIds: notes.map(note => note.id), cardIds: [], questionIds: questions.map(question => question.id), pathIds: [] };
 const unrelated = { id: "flow-other", title: "Getrennte Vorbereitung", description: "Ein anderer Lernumfang.", noteIds: [], cardIds: [], questionIds: [outsideQuestion.id], pathIds: [] };
 const failedRun = { id: "flow-failed-round", subject, mode: "practice", preparationConcept: concepts[0], collectionId: collection.id, startedAt: now, deadlineAt: null, finishedAt: now, questions: questions.slice(0, 2), answers: questions.slice(0, 2).map(question => ({ questionId: question.id, selectedOptionIds: [question.options[1].id], answeredAt: now, reflection: "" })) };
-const fixture = { schemaVersion: 1, topics: [], notes, paths: [], completedStepIds: [], cards: [], quizQuestions: [...questions, outsideQuestion], quizRuns: [failedRun], learningReminders: [], learningCollections: [collection, unrelated], learningFocus: { collectionId: collection.id, subject, updatedAt: now } };
+const topics = [{ id: "flow-area", title: "Zusammenarbeit", description: "", color: "blue", parentId: null }];
+const fixture = { schemaVersion: 1, topics, notes, paths: [], completedStepIds: [], cards: [], quizQuestions: [...questions, outsideQuestion], quizRuns: [failedRun], learningReminders: [], learningCollections: [collection, unrelated], learningFocus: { collectionId: collection.id, subject, updatedAt: now } };
 function activeFixture(id) {
   return { ...structuredClone(fixture), quizRuns: [{ ...structuredClone(failedRun), id, finishedAt: null, answers: [] }] };
 }
 async function resume(id) {
   await write(activeFixture(id));
   await reload();
-  await click("Einheit fortsetzen", hub());
+  await click("Angefangener Test: Weiter", practice());
   await expect(page.locator(".quiz-question")).toBeVisible();
   return (await snapshot()).workspace.quizRuns.find(run => run.id === id);
 }
@@ -138,19 +145,21 @@ async function queueTwoAnswers(run, gate) {
   assert.equal(gate.writes.length, 1, "The second answer waits in the queue, while the UI is already ready to continue.");
 }
 async function pendingNavigationStaysInQuiz() {
-  await openView(page, "Mein Überblick");
+  await openView(page, "Start");
   await expect(page.locator(".quiz-session")).toBeVisible();
   await expect(page.locator(".quiz-verdict")).toHaveText("Richtig beantwortet");
-  await expect(hub()).toHaveCount(0);
-  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("region", { name: "Wissenslandkarte", exact: true })).toHaveCount(0);
+  // Looking something up is fine; opening a Gebiet from there is not.
+  const found = await search(page, "Zusammenarbeit");
+  await found.getByRole("option", { name: /^Zusammenarbeit/ }).first().click();
   await expect(page.locator(".quiz-session")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Wissen durchsuchen", exact: true })).toHaveCount(0);
-  await expect(await accountItem(page, "Import & Datensicherung")).toBeDisabled();
+  await expect(practice()).toHaveCount(0);
+  await expect(await accountItem(page, "Import und Sicherung")).toBeDisabled();
   await closeAccountMenu(page);
 }
 
 try {
-  await reload();
+  await page.goto(origin, { waitUntil: "networkidle" });
   initial = (await snapshot()).workspace;
   await verifyLocal(await snapshot());
   await mkdir(".sites-runtime/qa", { recursive: true });
@@ -158,7 +167,7 @@ try {
   console.log("Checking the result recommends one direct follow-up in the same collection");
   await write(fixture);
   await reload();
-  await click("Auswertung ansehen", hub());
+  await openLastResult();
   const summary = page.locator(".quiz-result-summary");
   const next = summary.locator(".quiz-result-next");
   await expect(summary).toContainText("0 von 2 richtig");
@@ -222,7 +231,7 @@ try {
   await expect(summary).toContainText("2 von 2 richtig");
   await stopGate(delayed);
   await reload();
-  await click("Auswertung ansehen", hub());
+  await openLastResult();
   await expect(summary).toContainText("2 von 2 richtig");
 
   console.log("Checking a failed save stops the queue and partial retries preserve both answers");
@@ -333,7 +342,7 @@ try {
   await expect(page.locator(".quiz-session")).toHaveCount(0);
   await expect(page.locator(".quiz-save-notice")).toHaveCount(0);
   await expect(summary).toContainText("0 von 2 richtig");
-  await expect(await accountItem(page, "Import & Datensicherung")).toBeEnabled();
+  await expect(await accountItem(page, "Import und Sicherung")).toBeEnabled();
   await closeAccountMenu(page);
   assert.equal(writesAfterFinish, 0, "Discarding local answers does not alter the saved result.");
   assert.deepEqual(await snapshot(), savedFinished);

@@ -121,7 +121,7 @@ try {
     await page.screenshot({ path: `.sites-runtime/qa/mobile-${engine.name()}-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 320, height: 700 });
-  for (const name of ["Themen", "Lernpfade", "Verbindungen", "Lernkarten", "Wissensbibliothek"]) {
+  for (const name of ["Themen ordnen", "Lernpfade", "Verbindungen", "Karten verwalten", "Bibliothek"]) {
     await navigate(name);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, name);
     await fits(page.locator(".workspace-content"));

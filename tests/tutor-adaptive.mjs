@@ -91,7 +91,7 @@ async function startFixture(workspace = fixture) {
   await reloadTutor();
   await expect(page.locator(".learning-tutor").getByRole("region", { name: "Lernimpuls", exact: true })).toHaveCount(0);
   await expect(page.locator(".learning-tutor .tutor-primary-action")).toHaveCount(1);
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await page.getByLabel("Lernsammlung für Lernkarten", { exact: true }).selectOption(collection.id);
   await uiSave(() => click("Lernrunde starten"), workspace => workspace.flashcardSession?.index === 0 && workspace.flashcardSession.collectionId === collection.id && !workspace.tutorSession);
   await expect(studyQuestion()).toContainText(cards[0].question);

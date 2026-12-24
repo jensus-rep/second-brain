@@ -42,7 +42,7 @@ async function navigate(name) {
   await openView(page, name);
 }
 async function openCollection(title) {
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await page.locator(".collection-card").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).click();
   return page.getByRole("article", { name: `Lernsammlung ${title}`, exact: true });
 }
@@ -64,7 +64,7 @@ try {
   initial = (await snapshot()).workspace;
   await write(fixture);
   await page.reload({ waitUntil: "networkidle" });
-  await navigate("Lernsammlungen");
+  await navigate("Eigene Sammlungen");
   await button("Themenstruktur prüfen").click();
   await expect(dialog).toContainText("Künstliche Intelligenz › Machine Learning › Self-Supervised Learning");
   await expect(dialog).toContainText("Projektmanagement › Gemeinsame Grundlagen");

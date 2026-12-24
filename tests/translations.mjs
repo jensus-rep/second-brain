@@ -86,7 +86,7 @@ try {
   await mobile.close();
 
   await reader.getByRole("button", { name: "Zur Übersicht", exact: true }).click();
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await page.locator(".flashcard-filters-disclosure > summary").click();
   await page.getByRole("textbox", { name: "Lernkarten durchsuchen", exact: true }).fill(note.title);
   await expect(page.locator(".flashcard-list article")).toHaveCount(1);

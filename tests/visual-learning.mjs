@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { unzipSync, strFromU8 } from "fflate";
-import { openView, accountItem } from "./navigation.mjs";
+import { openView, accountItem, search } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Local test data only.");
@@ -54,9 +54,8 @@ try {
   await expect(page.getByRole("dialog", { name: "Ein neuer Gedanke", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Notiz speichern", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
-  await openView(page, "Wissensbibliothek");
-  await page.getByRole("textbox", { name: "Wissen durchsuchen" }).fill("Visuell lernen");
-  await page.getByRole("heading", { name: "Visuell lernen – Prüfnote" }).click();
+  await (await search(page, "Visuell lernen")).getByRole("option", { name: /^Visuell lernen – Prüfnote/ }).click();
+  await page.getByRole("dialog", { name: "Visuell lernen – Prüfnote", exact: true }).getByRole("button", { name: /^Lesen/ }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog.locator("figcaption")).toHaveText("Sammeln, verstehen, anwenden – ein einfacher Lernweg.");
   await expect(dialog.getByRole("img", { name: "Diagramm", exact: true })).toBeVisible({ timeout: 60000 });
@@ -76,7 +75,7 @@ try {
   await page.getByRole("dialog", { name: "Ein Gedanke zum Behalten", exact: true }).waitFor({ state: "hidden" });
   await expect(page.getByRole("dialog", { name: "Visuell lernen – Prüfnote", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   // Isolate the newly created card without modifying the user's original test data permanently.
   const snapshot = await (await page.request.get(origin + "/api/brain")).json();
   const card = snapshot.workspace.cards.find(c => c.question === "Wie wird aus einer Fundstelle eigenes Wissen?");
@@ -85,7 +84,7 @@ try {
   const isolated = await page.request.put(origin + "/api/brain", { data: { ...snapshot, workspace: { ...snapshot.workspace, cards: [card], learningCollections: [collection] } } });
   assert.equal(isolated.status(), 200, await isolated.text());
   await page.reload({ waitUntil: "networkidle" });
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await page.getByRole("button", { name: "Lernrunde starten" }).click();
   await expect(page.getByRole("button", { name: /Gewusst/ })).not.toBeVisible();
   await page.getByRole("button", { name: "Antwort aufdecken" }).press("Enter");
@@ -97,7 +96,7 @@ try {
   assert.equal(updated.workspace.cards[0].reviews, 1);
   assert.equal(updated.workspace.cards[0].intervalDays, 1);
   await page.reload({ waitUntil: "networkidle" });
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await expect(page.locator(".flashcard-round-hint")).toContainText("Aktuell keine Karten fällig");
 
   // Rejected file payloads cannot become HTML/SVG assets.
@@ -109,7 +108,7 @@ try {
   assert.ok([401, 302, 303, 307].includes(unauthorized.status()));
   await unauthenticated.close();
 
-  await (await accountItem(page, "Import & Datensicherung")).click();
+  await (await accountItem(page, "Import und Sicherung")).click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Sicherung herunterladen" }).click();
   const download = await downloadPromise;

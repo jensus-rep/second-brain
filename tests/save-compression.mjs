@@ -78,7 +78,7 @@ try {
     writes.push({ method: request.method(), encoding: request.headers()["content-encoding"], gzip: raw[0] === 0x1f && raw[1] === 0x8b, bytes: raw.length, body: brainBody(request) });
   });
   await page.goto(origin, { waitUntil: "networkidle" });
-  await openView(page, "Lernkarten");
+  await openView(page, "Karten verwalten");
   await page.getByRole("button", { name: "Lernrunde starten", exact: true }).click();
   await expect(reveal()).toBeVisible();
   await expect(page.locator(".save-state")).toHaveText("Gespeichert");
