@@ -1,6 +1,7 @@
 import { getApiUser, sameOrigin } from "@/lib/server/auth";
 import { readWorkspace, readWorkspaceBody, readWorkspaceRevision, writeWorkspace } from "@/lib/brain/storage";
-import { workspaceSchema, MAX_WORKSPACE_BYTES } from "@/lib/brain/model";
+import { workspaceSchema } from "@/lib/brain/model";
+import { MAX_WORKSPACE_BYTES, workspaceSizeError } from "@/lib/brain/workspace-parts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { applyWorkspaceChanges, workspaceDeltaSchema } from "@/lib/brain/workspace-delta";
@@ -53,7 +54,8 @@ export async function PUT(request: Request) {
     const input = z.object({ revision: z.number().int().nonnegative(), workspace: workspaceSchema }).safeParse(JSON.parse(text));
     if (!input.success) return response({ error: input.error.issues[0]?.message ?? "Ungültige Daten." }, 400);
     const serialized = JSON.stringify(input.data.workspace);
-    if (Buffer.byteLength(serialized) > MAX_WORKSPACE_BYTES) return response({ error: "Die Sammlung ist zu groß (maximal 4 MB)." }, 413);
+    const tooLarge = workspaceSizeError(input.data.workspace, Buffer.byteLength(serialized));
+    if (tooLarge) return response({ error: tooLarge }, 413);
     // Older clients do not know the script type. Never let them silently drop it.
     if (input.data.workspace.scripts === undefined) {
       const current = await readWorkspace(user.userId);
@@ -93,7 +95,8 @@ export async function PATCH(request: Request) {
     const parsed = merged && workspaceSchema.safeParse(merged);
     if (!parsed?.success) return response({ error: "Die Änderung passt nicht zum gespeicherten Stand.", fallback: true }, 422);
     const serialized = JSON.stringify(parsed.data);
-    if (Buffer.byteLength(serialized) > MAX_WORKSPACE_BYTES) return response({ error: "Die Sammlung ist zu groß (maximal 4 MB)." }, 413);
+    const tooLarge = workspaceSizeError(parsed.data, Buffer.byteLength(serialized));
+    if (tooLarge) return response({ error: tooLarge }, 413);
     if (createHash("sha256").update(serialized).digest("hex") !== sha256) return response({ error: "Die Änderung passt nicht zum gespeicherten Stand.", fallback: true }, 422);
     const saved = await writeWorkspace(user.userId, parsed.data, revision, serialized);
     if (!saved) return conflictResponse();

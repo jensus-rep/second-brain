@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody, isBrainSave } from "./brain-request.mjs";
+import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
 import { openView, ownAnswer } from "./navigation.mjs";
 
 // Every mutation needs loopback and proof of the exact local SQLite store.
@@ -42,9 +42,9 @@ async function verifyLocal(current) {
   assert.equal((await realpath(sqlitePath)).toLowerCase(), sqlitePath.toLowerCase());
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const row = storedRow(db);
     assert.equal(row?.revision, current.revision, "The API must use the selected local SQLite file.");
-    const stored = JSON.parse(row.body);
+    const stored = row.workspace;
     for (const key of ["cards", "quizQuestions", "quizRuns", "learningReminders", "learningCollections"]) stored[key] ??= [];
     assert.deepEqual(stored, current.workspace);
   } finally { db.close(); }

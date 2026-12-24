@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
-import { brainBody, isBrainSave } from "./brain-request.mjs";
+import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
 import { cardMenu, openView, ownAnswer } from "./navigation.mjs";
 
 // Use an isolated local dev server and explicitly choose the same SQLite file.
@@ -63,10 +63,10 @@ async function verifyLocal(current) {
   assert.equal((await realpath(sqlitePath)).toLocaleLowerCase("en"), sqlitePath.toLocaleLowerCase("en"));
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const row = storedRow(db);
     assert.ok(row, "The local development workspace exists in the selected SQLite file.");
     assert.equal(Number(row.revision), current.revision, "The local API and selected SQLite file must have the same revision.");
-    const stored = JSON.parse(row.body);
+    const stored = row.workspace;
     for (const key of ["cards", "quizQuestions", "quizRuns", "learningReminders", "learningCollections"]) stored[key] ??= [];
     assert.deepEqual(stored, current.workspace, "The local API and selected SQLite file must contain the same workspace.");
   } finally { db.close(); }

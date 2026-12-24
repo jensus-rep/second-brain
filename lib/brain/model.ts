@@ -385,7 +385,6 @@ export function reviewCard(card: Flashcard, known: boolean, now = new Date()): F
 export function normalizeTags(value: string): string[] {
   return [...new Set(value.split(",").map(s => s.trim().toLocaleLowerCase("de")).filter(Boolean))];
 }
-export const MAX_WORKSPACE_BYTES = 4_000_000;
 type SearchText = { title: string; tags: string; summary: string; content: string };
 const searchTexts = new WeakMap<Note, SearchText>();
 function searchText(note: Note): SearchText {

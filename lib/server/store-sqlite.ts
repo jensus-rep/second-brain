@@ -10,6 +10,7 @@ export function createSqliteStore(path: string): Store {
   db.exec(`PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS newhope_users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS newhope_workspaces (owner_id TEXT PRIMARY KEY, body TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS newhope_workspace_parts (owner_id TEXT NOT NULL, part TEXT NOT NULL, body TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (owner_id, part));
     CREATE TABLE IF NOT EXISTS newhope_media (owner_id TEXT NOT NULL, id TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (owner_id, id));
     CREATE TABLE IF NOT EXISTS newhope_access_keys (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT);`);
   const now = () => new Date().toISOString();
@@ -24,11 +25,21 @@ export function createSqliteStore(path: string): Store {
     return { id: r.id, ownerId: r.owner_id, name: r.name, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at };
   };
   const KEY_COLUMNS = "id, owner_id, name, hint, created_at, last_used_at";
+  // Another process may write to the same file; a transaction keeps body and parts together.
+  function transaction<T>(begin: string, run: () => T): T {
+    db.exec(begin);
+    try { const result = run(); db.exec("COMMIT"); return result; }
+    catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 
   return {
     async getWorkspace(owner) {
-      const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get(owner) as { body: string; revision: number } | undefined;
-      return row ? { body: row.body, revision: Number(row.revision) } : null;
+      return transaction("BEGIN", () => {
+        const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get(owner) as { body: string; revision: number } | undefined;
+        if (!row) return null;
+        const parts = db.prepare("SELECT part, body FROM newhope_workspace_parts WHERE owner_id = ?").all(owner) as { part: string; body: string }[];
+        return { body: row.body, revision: Number(row.revision), parts: Object.fromEntries(parts.map(({ part, body }) => [part, body])) };
+      });
     },
     async getWorkspaceRevision(owner) {
       const row = db.prepare("SELECT revision FROM newhope_workspaces WHERE owner_id = ?").get(owner) as { revision: number } | undefined;
@@ -37,9 +48,15 @@ export function createSqliteStore(path: string): Store {
     async createWorkspace(owner, body) {
       db.prepare("INSERT INTO newhope_workspaces (owner_id, body, revision, updated_at) VALUES (?, ?, 0, ?) ON CONFLICT(owner_id) DO NOTHING").run(owner, body, now());
     },
-    async updateWorkspace(owner, body, revision) {
-      const result = db.prepare("UPDATE newhope_workspaces SET body = ?, revision = revision + 1, updated_at = ? WHERE owner_id = ? AND revision = ?").run(body, now(), owner, revision);
-      return Number(result.changes) === 1;
+    async updateWorkspace(owner, { body, parts }, revision) {
+      return transaction("BEGIN IMMEDIATE", () => {
+        const at = now();
+        const result = db.prepare("UPDATE newhope_workspaces SET body = COALESCE(?, body), revision = revision + 1, updated_at = ? WHERE owner_id = ? AND revision = ?").run(body ?? null, at, owner, revision);
+        if (Number(result.changes) !== 1) return false;
+        const upsert = db.prepare("INSERT INTO newhope_workspace_parts (owner_id, part, body, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner_id, part) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at");
+        for (const [part, text] of Object.entries(parts)) upsert.run(owner, part, text, at);
+        return true;
+      });
     },
     async countUsers() {
       return Number((db.prepare("SELECT COUNT(*) AS n FROM newhope_users").get() as { n: number }).n);

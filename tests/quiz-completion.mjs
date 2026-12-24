@@ -1,5 +1,5 @@
 import { chromium, expect } from "@playwright/test";
-import { isBrainSave } from "./brain-request.mjs";
+import { isBrainSave, storedRow } from "./brain-request.mjs";
 import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -25,9 +25,9 @@ async function verifyLocal(current) {
   assert.equal((await realpath(sqlitePath)).toLowerCase(), sqlitePath.toLowerCase());
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const row = storedRow(db);
     assert.equal(row?.revision, current.revision);
-    const stored = JSON.parse(row.body);
+    const stored = row.workspace;
     for (const key of ["cards", "quizQuestions", "quizRuns", "learningReminders", "learningCollections"]) stored[key] ??= [];
     assert.deepEqual(stored, current.workspace);
   } finally { db.close(); }

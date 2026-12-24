@@ -15,6 +15,13 @@ IF OBJECT_ID(N'dbo.newhope_workspaces', N'U') IS NULL
     body NVARCHAR(MAX) NOT NULL,
     revision INT NOT NULL,
     updated_at NVARCHAR(40) NOT NULL);
+IF OBJECT_ID(N'dbo.newhope_workspace_parts', N'U') IS NULL
+  CREATE TABLE dbo.newhope_workspace_parts (
+    owner_id NVARCHAR(64) NOT NULL,
+    part NVARCHAR(40) NOT NULL,
+    body NVARCHAR(MAX) NOT NULL,
+    updated_at NVARCHAR(40) NOT NULL,
+    CONSTRAINT newhope_workspace_parts_pk PRIMARY KEY (owner_id, part));
 IF OBJECT_ID(N'dbo.newhope_media', N'U') IS NULL
   CREATE TABLE dbo.newhope_media (
     owner_id NVARCHAR(64) NOT NULL,
@@ -60,8 +67,15 @@ export async function createMssqlStore(): Promise<Store> {
 
   return {
     async getWorkspace(owner) {
-      const result = await q().input("owner", sql.NVarChar(64), owner).query<{ body: string; revision: number }>("SELECT body, revision FROM dbo.newhope_workspaces WHERE owner_id = @owner");
-      return result.recordset[0] ?? null;
+      // The row stays locked against saves until its parts are read, so both are from the same revision.
+      const result = await q().input("owner", sql.NVarChar(64), owner).query(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+        SELECT body, revision FROM dbo.newhope_workspaces WITH (REPEATABLEREAD) WHERE owner_id = @owner;
+        SELECT part, body FROM dbo.newhope_workspace_parts WHERE owner_id = @owner;
+        COMMIT TRANSACTION;`);
+      const [[row], parts] = result.recordsets as unknown as [{ body: string; revision: number }[], { part: string; body: string }[]];
+      return row ? { ...row, parts: Object.fromEntries(parts.map(({ part, body }) => [part, body])) } : null;
     },
     async getWorkspaceRevision(owner) {
       const result = await q().input("owner", sql.NVarChar(64), owner).query<{ revision: number }>("SELECT revision FROM dbo.newhope_workspaces WHERE owner_id = @owner");
@@ -73,10 +87,24 @@ export async function createMssqlStore(): Promise<Store> {
           .query("IF NOT EXISTS (SELECT 1 FROM dbo.newhope_workspaces WHERE owner_id = @owner) INSERT INTO dbo.newhope_workspaces (owner_id, body, revision, updated_at) VALUES (@owner, @body, 0, @at)");
       } catch (error) { if (!isDuplicate(error)) throw error; }
     },
-    async updateWorkspace(owner, body, revision) {
-      const result = await q().input("owner", sql.NVarChar(64), owner).input("body", sql.NVarChar(sql.MAX), body).input("revision", sql.Int, revision).input("at", sql.NVarChar(40), now())
-        .query("UPDATE dbo.newhope_workspaces SET body = @body, revision = revision + 1, updated_at = @at WHERE owner_id = @owner AND revision = @revision");
-      return result.rowsAffected[0] === 1;
+    async updateWorkspace(owner, { body, parts }, revision) {
+      const request = q().input("owner", sql.NVarChar(64), owner).input("revision", sql.Int, revision).input("at", sql.NVarChar(40), now());
+      if (body !== undefined) request.input("body", sql.NVarChar(sql.MAX), body);
+      const upserts = Object.entries(parts).map(([part, text], index) => {
+        request.input("part" + index, sql.NVarChar(40), part).input("text" + index, sql.NVarChar(sql.MAX), text);
+        return `UPDATE dbo.newhope_workspace_parts SET body = @text${index}, updated_at = @at WHERE owner_id = @owner AND part = @part${index};
+          IF @@ROWCOUNT = 0 INSERT INTO dbo.newhope_workspace_parts (owner_id, part, body, updated_at) VALUES (@owner, @part${index}, @text${index}, @at);`;
+      });
+      // The first update locks the row of this owner, so parts of two saves never mix.
+      const result = await request.query<{ saved: number }>(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+        UPDATE dbo.newhope_workspaces SET ${body !== undefined ? "body = @body, " : ""}revision = revision + 1, updated_at = @at WHERE owner_id = @owner AND revision = @revision;
+        DECLARE @saved INT = @@ROWCOUNT;
+        ${upserts.length ? `IF @saved = 1 BEGIN ${upserts.join("\n")} END` : ""}
+        COMMIT TRANSACTION;
+        SELECT @saved AS saved;`);
+      return result.recordset[0].saved === 1;
     },
     async countUsers() {
       const result = await q().query<{ n: number }>("SELECT COUNT(*) AS n FROM dbo.newhope_users");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { brainBody, isBrainSave } from "./brain-request.mjs";
+import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
 import { cardMenu, openView } from "./navigation.mjs";
 
 // Run against npm run dev. An isolated preview may override both variables:
@@ -46,10 +46,10 @@ async function verifyLocalSqlite(current) {
   assert.equal((await realpath(sqlitePath)).toLocaleLowerCase("en"), sqlitePath.toLocaleLowerCase("en"), "The test must use the specified SQLite file.");
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const row = storedRow(db);
     assert.ok(row, "The development workspace must exist in the local SQLite file.");
     assert.equal(Number(row.revision), current.revision, "API revision must match the local SQLite file before writes.");
-    assert.deepEqual(normalizedStoredWorkspace(JSON.parse(row.body)), current.workspace, "API contents must match the local SQLite file before writes.");
+    assert.deepEqual(normalizedStoredWorkspace(row.workspace), current.workspace, "API contents must match the local SQLite file before writes.");
   } finally { db.close(); }
 }
 

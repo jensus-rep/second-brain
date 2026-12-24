@@ -1,16 +1,19 @@
+import type { RecordChange, StoredWorkspace } from "@/lib/brain/workspace-parts";
+
 // Persistence for users, workspaces, images and access keys. Azure SQL in production, a local SQLite file otherwise.
 export type UserRecord = { id: string; email: string; passwordHash: string; createdAt: string };
-export type WorkspaceRow = { body: string; revision: number };
+export type WorkspaceRow = StoredWorkspace & { revision: number };
 export type MediaRow = { mime: string; bytes: Uint8Array };
 export type AccessKeyRecord = { id: string; ownerId: string; name: string; hint: string; createdAt: string; lastUsedAt: string | null };
 
 export interface Store {
+  /** The body and its parts, all from the same revision. */
   getWorkspace(owner: string): Promise<WorkspaceRow | null>;
   getWorkspaceRevision(owner: string): Promise<number | null>;
   /** Inserts the initial body only when the owner has no workspace yet. */
   createWorkspace(owner: string, body: string): Promise<void>;
-  /** Writes only when the stored revision still matches; returns false on conflict. */
-  updateWorkspace(owner: string, body: string, revision: number): Promise<boolean>;
+  /** Writes the given records together, only when the stored revision still matches; returns false on conflict. */
+  updateWorkspace(owner: string, change: RecordChange, revision: number): Promise<boolean>;
   countUsers(): Promise<number>;
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserById(id: string): Promise<UserRecord | null>;

@@ -267,7 +267,7 @@ def check_question(r, q, index):
 
     size = len(json.dumps(q, ensure_ascii=False).encode("utf-8"))
     if size > 3500:
-        r.hint(where, f"{size} Byte; jede Testrunde speichert eine Kopie der Aufgabe (Arbeitsraum max. 4 MB)")
+        r.hint(where, f"{size} Byte; jede Testrunde speichert eine Kopie der Aufgabe (Testläufe max. 4 MB)")
     last = LAST_SENTENCE.split(prompt)[-1] if prompt else ""
     singular = STEM_SINGULAR.search(prompt or "")
     return {"id": qid, "concept": concept, "difficulty": d, "multi": len(correct) > 1, "bytes": size, "prompt": prompt,

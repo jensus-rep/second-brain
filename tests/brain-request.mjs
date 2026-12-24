@@ -2,17 +2,28 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { applyWorkspaceChanges } from "../lib/brain/workspace-delta.ts";
+import { joinWorkspace } from "../lib/brain/workspace-parts.ts";
 
 const sqlitePath = resolve(process.env.BRAIN_TEST_SQLITE_PATH ?? process.env.NEWHOPE_SQLITE_PATH ?? ".data/newhope.sqlite");
 
 /** The app saves with PATCH (only the changes) and falls back to PUT (the whole collection). */
 export const isBrainSave = request => request.method() === "PUT" || request.method() === "PATCH";
 
+/** The collection as stored in the local test database: body and parts of one revision. */
+export function storedRow(db, owner = "local_dev") {
+  db.exec("BEGIN");
+  try {
+    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get(owner);
+    const parts = db.prepare("SELECT part, body FROM newhope_workspace_parts WHERE owner_id = ?").all(owner);
+    return row && { revision: Number(row.revision), workspace: joinWorkspace({ body: row.body, parts: Object.fromEntries(parts.map(({ part, body }) => [part, body])) }) };
+  } finally { db.exec("COMMIT"); }
+}
+
 function stored(revision) {
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
-    return row && row.revision === revision ? JSON.parse(row.body) : null;
+    const row = storedRow(db);
+    return row?.revision === revision ? row.workspace : null;
   } finally { db.close(); }
 }
 

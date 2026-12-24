@@ -62,8 +62,8 @@ Optionen.
 **Erklärung (`explanation`):** „Laut Kurs …“ (Kernaussage mit allen richtigen Punkten) → ggf. Referenz- oder
 Literaturzeile → ggf. Zeile zum übertragenen Beispiel → „Fundstelle: …“. `source` ist leer oder eine HTTP(S)-URL.
 
-**Größe:** höchstens 2,5 KB JSON je Aufgabe. Jede Übungsrunde speichert eine Kopie ihrer Aufgaben; der ganze
-Arbeitsraum hat 4 MB.
+**Größe:** höchstens 2,5 KB JSON je Aufgabe. Jede Übungsrunde speichert eine Kopie ihrer Aufgaben; für
+alle Testläufe zusammen sind 4 MB vorgesehen.
 
 **IDs nach dem Import nie ändern** (Runden verweisen darauf); `concept` nie umbenennen (Lernprofil hängt daran).
 

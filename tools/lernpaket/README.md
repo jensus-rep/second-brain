@@ -120,7 +120,7 @@ python -I tools\lernpaket\skripte\quellen_nummern.py <Arbeitsordner>
 ### 5 · Plan
 - Lernbereiche mit Zielverteilung je Stufe in `modul.json` (`quiz.lernbereiche`): mindestens drei Aufgaben je Bereich
   und Stufe, prüfungsrelevante Bereiche mehr. Namen sind danach fest (das Lernprofil hängt daran).
-- **Speicherbudget:** Arbeitsraum höchstens 4 MB (bis 09.10.2026: 1,8 MB). Grob 2 KB je Aufgabe, 1–1,5 KB je Karte,
+- **Speicherbudget:** höchstens je 4 MB für die Sammlung (Notizen, Karten, Aufgaben), die Skripte und die Testläufe. Grob 2 KB je Aufgabe, 1–1,5 KB je Karte,
   5–10 KB je Notiz; jede Übungsrunde speichert ihre Aufgaben mit (etwa 40 KB je 20er-Runde). Die App behält je
   Fachthema die letzten 5 Runden vollständig und kürzt ältere verlustfrei auf etwa 12 KB. Ziel: nach dem Einspielen
   mindestens 1 MB frei. Lieber weniger, dafür geprüfte Aufgaben.

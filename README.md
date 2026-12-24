@@ -71,9 +71,11 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 
 React 19, TypeScript, Next.js 16 (eigenständiger Node-Server) und Tailwind. Die App hat ein eigenes Konto mit E-Mail und Passwort (scrypt-Hash, signiertes HttpOnly-Cookie, Sperre nach wiederholten Fehlversuchen). Anfragen ohne gültige Session werden von der API abgelehnt. Nutzer-IDs kommen ausschließlich aus der serverseitigen Session.
 
-In Produktion liegen Konten, Sammlungen und Bilder in Azure SQL (Tabellen `newhope_users`, `newhope_workspaces`, `newhope_media`; sie werden beim ersten Start angelegt). Die Tabellen `second_brain_*` der Vorgänger-App bleiben unberührt. Lokal verwendet die App eine SQLite-Datei unter `.data/`.
+In Produktion liegen Konten, Sammlungen und Bilder in Azure SQL (Tabellen `newhope_users`, `newhope_workspaces`, `newhope_workspace_parts`, `newhope_media`; sie werden beim ersten Start angelegt). Die Tabellen `second_brain_*` der Vorgänger-App bleiben unberührt. Lokal verwendet die App eine SQLite-Datei unter `.data/`.
 
-Die erste Version speichert eine vollständige Sammlung atomar als versioniertes Dokument. Dadurch bleiben Verknüpfungen, Lernpfade und Fortschritte beim Speichern konsistent. Die Update-Abfrage prüft Eigentümer und Revision. Ab 32 KB lädt die App die Sammlung gzip-komprimiert hoch; der Server erkennt komprimierte Daten am Inhalt, begrenzt auch entpackt auf 4 MB und nimmt von Zugangsschlüssel-Clients weiterhin unkomprimiertes JSON an. Änderungen, die sich hinter einer laufenden Speicherung anstauen, werden gemeinsam in einer Revision gespeichert; jede behält ihr eigenes Ergebnis. Für umfangreiche Sammlungen lässt sich die isolierte Speicherschicht später in einzelne Datensätze und einen Suchindex aufteilen.
+Eine Sammlung ist ein versioniertes Dokument und wird atomar gespeichert. Dadurch bleiben Verknüpfungen, Lernpfade und Fortschritte beim Speichern konsistent. Die Update-Abfrage prüft Eigentümer und Revision. Skripte und Testläufe liegen als eigene Datensätze neben der Sammlung (`lib/brain/workspace-parts.ts`), gehören aber zur selben Revision: Eine Speicherung schreibt nur die Datensätze, die sich geändert haben. Bestehende Sammlungen werden bei der ersten Speicherung umgestellt. Ab 32 KB lädt die App die Sammlung gzip-komprimiert hoch; der Server erkennt komprimierte Daten am Inhalt, begrenzt auch die entpackte Größe und nimmt von Zugangsschlüssel-Clients weiterhin unkomprimiertes JSON an. Änderungen, die sich hinter einer laufenden Speicherung anstauen, werden gemeinsam in einer Revision gespeichert; jede behält ihr eigenes Ergebnis. Reicht der Platz einmal nicht, bekommt ein weiterer Bereich über die Liste `WORKSPACE_PARTS` einen eigenen Datensatz.
+
+Eine App-Version von vor der Aufteilung kann eine umgestellte Sammlung nicht lesen und meldet einen Fehler, statt Skripte oder Testläufe zu verlieren. Wer auf eine solche Version zurückgeht, sichert vorher als ZIP oder JSON und spielt die Sicherung danach mit der aktuellen Revision als vollständige Sammlung ein (`PUT /api/brain`).
 
 ## Lokal entwickeln
 
@@ -291,7 +293,7 @@ ZIP-Sicherungen enthalten die Wissensdaten sowie hochgeladene Bilder. Beim Impor
 
 ## Grenzen
 
-- Maximal 4 MB UTF-8 für Text und Metadaten, 1.000 Notizen, 100 Themen, 100 Lernpfade und 3.000 Lernkarten; maximal 80.000 Zeichen je Notiz. Bilddateien zählen nicht in dieses Textlimit.
+- Je 4 MB UTF-8 für die Sammlung (Notizen, Karten, Aufgaben, Fortschritt), die Skripte und die Testläufe; 1.000 Notizen, 100 Themen, 100 Lernpfade und 3.000 Lernkarten; maximal 80.000 Zeichen je Notiz. Bilddateien zählen nicht in dieses Textlimit.
 - Bilder: höchstens 8 MB und 24 Megapixel. Der Server prüft Format und Abmessungen, der Browser decodiert Uploads und importierte Bilder vor dem Speichern.
 - Kein Offline-Modus, keine allgemeinen Dateianhänge und keine automatische externe Recherche.
 - Änderungen werden ausdrücklich gespeichert. Bei Verbindungsfehlern bleiben offene Formulare erhalten; beim Verlassen mit ungespeicherten Änderungen erfolgt eine Warnung.

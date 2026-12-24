@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
-import { brainBody, isBrainSave } from "./brain-request.mjs";
+import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
 import { openView, ownAnswer } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -44,9 +44,9 @@ async function write(workspace) {
   assert.equal((await realpath(sqlitePath)).toLowerCase(), sqlitePath.toLowerCase());
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const row = storedRow(db);
     assert.equal(row.revision, current.revision, "API and local SQLite must match before writes.");
-    const stored = JSON.parse(row.body);
+    const stored = row.workspace;
     for (const key of ["cards", "quizQuestions", "quizRuns", "learningReminders", "learningCollections"]) stored[key] ??= [];
     assert.deepEqual(stored, current.workspace);
   } finally { db.close(); }

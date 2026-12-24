@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { workspaceSchema, MAX_WORKSPACE_BYTES, type Workspace } from "./model";
+import { workspaceSchema, type Workspace } from "./model";
+import { MAX_WORKSPACE_BYTES, workspaceSizeError } from "./workspace-parts";
 import { isPrivateImage, mediaReferences, uploadImage, MAX_IMAGE_BYTES } from "./media";
 import { remapScriptSourceFingerprints } from "./scripts";
 
@@ -34,24 +35,27 @@ export async function exportBackup(workspace: Workspace) {
   if (archive.length > MAX_BACKUP_BYTES) throw new Error("Die vollständige Sicherung überschreitet 64 MB.");
   download(archive, fileName() + ".zip", "application/zip");
 }
+function readWorkspace(text: string): Workspace {
+  const workspace = workspaceSchema.parse(JSON.parse(text));
+  const tooLarge = workspaceSizeError(workspace, strToU8(JSON.stringify(workspace)).length);
+  if (tooLarge) throw new Error(tooLarge);
+  return workspace;
+}
 export async function readBackup(file: File): Promise<ImportBundle> {
   if (file.size > MAX_BACKUP_BYTES) throw new Error("Die Sicherungsdatei darf höchstens 64 MB groß sein.");
   if (file.name.toLowerCase().endsWith(".json")) {
-    const workspace = workspaceSchema.parse(JSON.parse(await file.text()));
-    if (strToU8(JSON.stringify(workspace)).length > MAX_WORKSPACE_BYTES) throw new Error("Die Wissensdaten überschreiten 4 MB.");
-    return { workspace, assets: [], complete: false };
+    return { workspace: readWorkspace(await file.text()), assets: [], complete: false };
   }
   let unpackedSize = 0;
   let entries = 0;
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter(entry) {
     if (++entries > 202) throw new Error("Zu viele Dateien in der Sicherung.");
     unpackedSize += entry.originalSize;
-    if (unpackedSize > MAX_BACKUP_BYTES || entry.originalSize > MAX_IMAGE_BYTES) throw new Error("Die entpackte Sicherung ist zu groß.");
+    if (unpackedSize > MAX_BACKUP_BYTES || entry.originalSize > (entry.name === "workspace.json" ? MAX_WORKSPACE_BYTES : MAX_IMAGE_BYTES)) throw new Error("Die entpackte Sicherung ist zu groß.");
     return entry.name === "workspace.json" || entry.name === "media-index.json" || /^media\/[0-9a-f-]{36}$/i.test(entry.name);
   } });
   if (!files["workspace.json"] || !files["media-index.json"]) throw new Error("Keine gültige Second-Brain-Sicherung.");
-  const workspace = workspaceSchema.parse(JSON.parse(strFromU8(files["workspace.json"])));
-  if (strToU8(JSON.stringify(workspace)).length > MAX_WORKSPACE_BYTES) throw new Error("Die Wissensdaten überschreiten 4 MB.");
+  const workspace = readWorkspace(strFromU8(files["workspace.json"]));
   const index = JSON.parse(strFromU8(files["media-index.json"])) as Record<string, { file: string; mime: string }>;
   const assets = mediaReferences(workspace).map(oldUrl => {
     const item = index[oldUrl];

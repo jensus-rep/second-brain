@@ -32,6 +32,15 @@ async function verifyLocal(current) {
     assert.equal(row?.revision, current.revision, "API and local SQLite must match before writes.");
   } finally { db.close(); }
 }
+// The collection, the Skripte and the test runs are separate records under one revision.
+function records() {
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  try {
+    const row = db.prepare("SELECT body, updated_at FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const parts = db.prepare("SELECT part, updated_at FROM newhope_workspace_parts WHERE owner_id = ?").all("local_dev");
+    return { body: JSON.parse(row.body), at: row.updated_at, parts: Object.fromEntries(parts.map(({ part, updated_at }) => [part, updated_at])) };
+  } finally { db.close(); }
+}
 async function write(workspace) {
   const before = await snapshot();
   await verifyLocal(before);
@@ -79,6 +88,9 @@ try {
   assert.ok("flashcardSession" in writes[0].body.changes.set);
   const started = await snapshot();
   assert.equal(started.workspace.flashcardSession.index, 0);
+  const separate = records();
+  assert.deepEqual([separate.body.format, separate.body.parts], [2, ["scripts", "quizRuns"]]);
+  assert.ok(separate.body.core.cards.length === 40 && !("quizRuns" in separate.body.core) && !("scripts" in separate.body.core));
 
   let release, arrived;
   const gate = new Promise(done => { release = done; });
@@ -112,6 +124,8 @@ try {
   assert.equal(saved.workspace.flashcardSession.index, 3);
   assert.deepEqual(saved.workspace.cards.slice(0, 4).map(card => card.reviews), [1, 1, 1, 0]);
   assert.deepEqual(saved.workspace.cards.slice(0, 3).map(card => card.intervalDays), [1, 0, 1]);
+  assert.deepEqual(records().parts, separate.parts, "Ratings leave the records of Skripte and test runs alone.");
+  assert.ok(records().at > separate.at);
   await verifyLocal(saved);
 
   console.log("Checking the fallback to a complete, compressed upload");
@@ -136,7 +150,7 @@ try {
   console.log("Checking damaged and oversized compressed uploads");
   const damaged = await putRaw(Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02, 0x03]));
   assert.equal(damaged.status(), 415);
-  const expanding = await putRaw(gzipSync(JSON.stringify({ revision: afterFallback.revision, workspace: fixture, padding: " ".repeat(5_000_000) })));
+  const expanding = await putRaw(gzipSync(JSON.stringify({ revision: afterFallback.revision, workspace: fixture, padding: " ".repeat(13_000_000) })));
   assert.equal(expanding.status(), 413, "Decompression stops at the collection limit.");
   assert.equal((await snapshot()).revision, afterFallback.revision, "Rejected uploads do not change the collection.");
   assert.deepEqual(errors, [], "No browser runtime errors.");

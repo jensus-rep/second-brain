@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import { workspaceSchema, MAX_WORKSPACE_BYTES } from "../../../lib/brain/model.ts";
+import { workspaceSchema } from "../../../lib/brain/model.ts";
+import { workspaceSizeError } from "../../../lib/brain/workspace-parts.ts";
 
 // Defaults may add fields. Every value supplied by the caller must survive parsing.
 function changedPaths(input, parsed, path = "workspace") {
@@ -18,7 +19,7 @@ export function validateSnapshot(snapshot) {
   }
   const changed = changedPaths(snapshot.workspace, result.data);
   if (changed.length) throw new Error(`Schema würde Felder verwerfen oder Werte verändern: ${changed.slice(0, 5).join(", ")}`);
-  const bytes = Buffer.byteLength(JSON.stringify(result.data), "utf8");
-  if (bytes > MAX_WORKSPACE_BYTES) throw new Error(`Sammlung zu groß: ${bytes} von ${MAX_WORKSPACE_BYTES} Bytes.`);
+  const tooLarge = workspaceSizeError(result.data, Buffer.byteLength(JSON.stringify(result.data), "utf8"));
+  if (tooLarge) throw new Error(tooLarge);
   return { revision: snapshot.revision, workspace: result.data };
 }

@@ -1,5 +1,5 @@
 import { chromium, expect } from "@playwright/test";
-import { isBrainSave } from "./brain-request.mjs";
+import { isBrainSave, storedRow } from "./brain-request.mjs";
 import assert from "node:assert/strict";
 import { openView } from "./navigation.mjs";
 import { mkdir, realpath } from "node:fs/promises";
@@ -30,9 +30,9 @@ async function write(workspace) {
   assert.equal((await realpath(sqlitePath)).toLowerCase(), sqlitePath.toLowerCase());
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
-    const row = db.prepare("SELECT body, revision FROM newhope_workspaces WHERE owner_id = ?").get("local_dev");
+    const row = storedRow(db);
     assert.equal(row?.revision, current.revision, "API must use the isolated SQLite file");
-    assert.deepEqual(JSON.parse(row.body), current.workspace, "Database and API contain the same workspace");
+    assert.deepEqual(row.workspace, current.workspace, "Database and API contain the same workspace");
   } finally { db.close(); }
   const response = await page.request.put(origin + "/api/brain", { data: { revision: current.revision, workspace } });
   assert.equal(response.status(), 200, await response.text());
