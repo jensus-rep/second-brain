@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Download, FileText, Info, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Download, FileText, Info, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,9 +14,12 @@ import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { flattenTopics, getTopicOptionLabel, getTopicPathLabel } from "@/lib/brain/topics";
 import { Markdown } from "./markdown";
 import { MediaToolbar } from "./media-toolbar";
+import { ToolHead } from "./shell";
 
-type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean; query: string; searchBar: ReactNode;
-  selectedId: string | null; onSelect: (id: string | null) => void; onOpenNote: (id: string) => void };
+type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean;
+  /** Opens at this chapter instead of the saved reading position. */
+  startChapterId?: string;
+  selectedId: string | null; onSelect: (id: string) => void; onLeave: () => void; onOpenNote: (id: string) => void };
 
 function exportMarkdown(script: Script, workspace: Workspace) {
   const url = URL.createObjectURL(new Blob([scriptMarkdown(script, workspace.notes)], { type: "text/markdown;charset=utf-8" }));
@@ -89,10 +92,10 @@ function ScriptEditor({ script, workspace, save, saving, onClose, onSaved }: {
   </DialogContent></Dialog>;
 }
 
-function ScriptReader({ script, workspace, save, saving, onBack, onEdit, onOpenNote }: {
-  script: Script; workspace: Workspace; save: SaveWorkspace; saving: boolean; onBack: () => void; onEdit: () => void; onOpenNote: (id: string) => void;
+function ScriptReader({ script, startChapterId, workspace, save, saving, onBack, onEdit, onOpenNote }: {
+  script: Script; startChapterId?: string; workspace: Workspace; save: SaveWorkspace; saving: boolean; onBack: () => void; onEdit: () => void; onOpenNote: (id: string) => void;
 }) {
-  const [chapterId, setChapterId] = useState(script.readingPosition?.chapterId ?? script.chapters[0].id);
+  const [chapterId, setChapterId] = useState(startChapterId ?? script.readingPosition?.chapterId ?? script.chapters[0].id);
   const [whole, setWhole] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [positionError, setPositionError] = useState(false);
@@ -143,7 +146,7 @@ function ScriptReader({ script, workspace, save, saving, onBack, onEdit, onOpenN
   }
   return <article className="script-reader" aria-label={script.title}>
     <header className="script-actions">
-      <Button variant="ghost" disabled={saving} aria-label="Alle Skripte" title="Alle Skripte" onClick={async () => { if (await flush()) onBack(); }}><ArrowLeft size={18} /></Button>
+      <Button variant="ghost" disabled={saving} aria-label="Zurück" title="Zurück" onClick={async () => { if (await flush()) onBack(); }}><ArrowLeft size={18} /></Button>
       <h1>{script.title}</h1>
       <Popover>
         <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="Über dieses Skript" title="Über dieses Skript"><Info size={18} /></Button></PopoverTrigger>
@@ -190,7 +193,8 @@ function ScriptReader({ script, workspace, save, saving, onBack, onEdit, onOpenN
   </article>;
 }
 
-export function Scripts({ workspace, save, saving, query, searchBar, selectedId, onSelect, onOpenNote }: Props) {
+export function Scripts({ workspace, save, saving, selectedId, startChapterId, onSelect, onLeave, onOpenNote }: Props) {
+  const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Script | null>(null);
   const [status, setStatus] = useState("");
   const [topicId, setTopicId] = useState("");
@@ -198,12 +202,13 @@ export function Scripts({ workspace, save, saving, query, searchBar, selectedId,
   const scripts = searchScripts(workspace.scripts ?? [], query, workspace.topics).filter(script => (!status || script.status === status) && (!topicId || script.topicId === topicId));
   const proposal = researchScriptProposal(workspace);
   return <section className={selected ? "scripts-workspace atlas-board" : "scripts-workspace"} aria-label="Skripte">
-    {selected ? <ScriptReader key={selected.id} script={selected} workspace={workspace} save={save} saving={saving} onBack={() => onSelect(null)} onEdit={() => setEditing(selected)} onOpenNote={onOpenNote} /> : <>
-      <div className="page-heading">
-        <div><h1>Skripte</h1></div>
-        <div className="heading-actions"><Button className="primary-action" aria-label="Neues Skript" title="Neues Skript" disabled={saving || (workspace.scripts?.length ?? 0) >= 100} onClick={() => setEditing(newScript(crypto.randomUUID()))}><Plus size={18} /><span>Neues Skript</span></Button></div>
-      </div>
-      {!!workspace.scripts?.length && searchBar}
+    {selected ? <ScriptReader key={selected.id + (startChapterId ?? "")} script={selected} startChapterId={startChapterId} workspace={workspace} save={save} saving={saving} onBack={onLeave} onEdit={() => setEditing(selected)} onOpenNote={onOpenNote} /> : <>
+      <ToolHead view="scripts"><Button variant="outline" size="icon" aria-label="Neues Skript" title="Neues Skript" disabled={saving || (workspace.scripts?.length ?? 0) >= 100} onClick={() => setEditing(newScript(crypto.randomUUID()))}><Plus aria-hidden="true" /></Button></ToolHead>
+      {!!workspace.scripts?.length && <div className="search-bar">
+        <Search size={20} aria-hidden="true" />
+        <Input type="search" aria-label="Skripte durchsuchen" placeholder="Skripte durchsuchen …" value={query} onChange={event => setQuery(event.target.value)} />
+        {query && <button type="button" aria-label="Suche leeren" onClick={() => setQuery("")}><X size={18} aria-hidden="true" /></button>}
+      </div>}
       {proposal && <div className="script-proposal"><BookOpen size={25} /><div><h3>Forschungsmethoden als zusammenhängendes Skript</h3><p>Aus deinen vorhandenen Fachnotizen: {proposal.chapters.length} Kapitel mit Einordnungen, Übergängen und Quellenverweisen.</p></div><Button variant="outline" disabled={saving || (workspace.scripts?.length ?? 0) >= 100} onClick={() => setEditing(proposal)}>Forschungsmethoden-Skript vorbereiten</Button></div>}
       {!!workspace.scripts?.length && <div className="script-filters"><label>Bearbeitungsstand<select value={status} onChange={event => setStatus(event.target.value)}><option value="">Alle</option><option value="draft">Entwurf</option><option value="ready">Lesefassung</option></select></label><label>Fachthema<select value={topicId} onChange={event => setTopicId(event.target.value)}><option value="">Alle Themen</option>{flattenTopics(workspace.topics).map(({ topic }) => <option key={topic.id} value={topic.id}>{getTopicOptionLabel(workspace.topics, topic.id)}</option>)}</select></label></div>}
       {!scripts.length && <p className="script-empty">{workspace.scripts?.length ? "Keine Skripte zu dieser Suche oder Filterauswahl." : "Lege dein erstes Skript an. Du kannst frei schreiben und Texte aus vorhandenen Fachnotizen übernehmen."}</p>}

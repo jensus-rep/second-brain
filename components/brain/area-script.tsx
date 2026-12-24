@@ -1,0 +1,19 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import type { Script } from "@/lib/brain/model";
+import { readingMinutes } from "@/lib/brain/reading-time";
+
+/** The scripts of a Gebiet as numbered chapters; the one to read next is dark. */
+export function AreaScript({ scripts, onRead }: { scripts: Script[]; onRead: (scriptId: string, chapterId?: string) => void }) {
+  return <>{scripts.map(script => {
+    const here = Math.max(0, script.chapters.findIndex(chapter => chapter.id === script.readingPosition?.chapterId)), started = !!script.readingPosition;
+    return <section key={script.id} className="sb-script" aria-label={script.title}>
+      {scripts.length > 1 && <h2>{script.title}</h2>}
+      <ol className="sb-chapters">{script.chapters.map((chapter, index) => <li key={chapter.id}><button type="button" aria-current={index === here ? "step" : undefined} onClick={() => onRead(script.id, index === here ? undefined : chapter.id)}>
+        <b>{index + 1}</b><span>{chapter.title}</span><small>{readingMinutes(chapter.content)} Min.</small>
+      </button></li>)}</ol>
+      <Button className="sb-big" onClick={() => onRead(script.id)}>{started ? <>Weiterlesen <em>Kapitel {here + 1}</em></> : "Lesen"}</Button>
+    </section>;
+  })}</>;
+}

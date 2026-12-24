@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workspaceSchema, normalizeTags, searchNotes, pathProgress, reviewCard } from "../lib/brain/model.ts";
+import { workspaceSchema, normalizeTags, pathProgress, reviewCard } from "../lib/brain/model.ts";
 import { isAllowedDiagram } from "../lib/brain/diagram.ts";
 import { seedWorkspace } from "../lib/brain/seed.ts";
 import { emptyWorkspace } from "../lib/brain/model.ts";
@@ -59,7 +59,7 @@ test("topic navigation follows parents and includes all nested knowledge without
   assert.equal(getTopicPathLabel(hierarchicalTopics, "unsupervised"), "Künstliche Intelligenz › Machine Learning › Unsupervised Learning");
 });
 
-test("moving a topic preserves linked notes and progress and search includes the new ancestors", () => {
+test("moving a topic preserves linked notes and progress", () => {
   const before = structuredClone(seedWorkspace);
   const originalTopic = before.topics[0];
   const root = { id: "new-root", title: "Übergreifendes Wissen", description: "", color: "purple" };
@@ -68,7 +68,7 @@ test("moving a topic preserves linked notes and progress and search includes the
   assert.deepEqual(moved.paths, before.paths);
   assert.deepEqual(moved.completedStepIds, before.completedStepIds);
   assert.deepEqual(moved.cards, before.cards);
-  assert.deepEqual(searchNotes(moved.notes, "übergreifendes", moved.topics).map(note => note.id).sort(), before.notes.filter(note => note.topicId === originalTopic.id).map(note => note.id).sort());
+  assert.equal(getTopicPathLabel(moved.topics, originalTopic.id), `${root.title} › ${originalTopic.title}`);
 });
 
 test("hierarchy helpers safely render invalid drafts until import validation rejects them", () => {
@@ -88,10 +88,8 @@ test("the maximum supported topic depth stays traversable and option labels reta
   assert.equal(getTopicOptionLabel(topics, "topic-99"), "Thema 0 › … › Thema 98 › Thema 99");
   assert.equal(getTopicPathLabel(topics, "topic-99").split(" › ").length, 100);
 });
-test("tags are normalized and full-text search combines words and topic names", () => {
+test("tags are normalized", () => {
   assert.deepEqual(normalizeTags(" Lernen, lernen, , Wissen "), ["lernen", "wissen"]);
-  assert.equal(searchNotes(seedWorkspace.notes, "FUNdstelle eigenes")[0].id, "understand");
-  assert.equal(searchNotes(seedWorkspace.notes, "wissensarbeit", seedWorkspace.topics).length, 2);
 });
 test("progress survives reordering and handles an empty path", () => {
   const path = structuredClone(seedWorkspace.paths[0]);

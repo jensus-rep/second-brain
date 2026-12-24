@@ -13,6 +13,7 @@ import { Markdown } from "./markdown";
 import { splitSources } from "@/lib/brain/content-blocks";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import { imageShape, leadImage, rememberShape } from "@/lib/brain/media";
+import { readingMinutes } from "@/lib/brain/reading-time";
 import { Figure } from "./visual";
 
 type Heading = { id: string; title: string; level: number };
@@ -50,7 +51,7 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
   }, [note.content]);
   const { head, subtitle } = splitNoteTitle(note.title);
   const separator = subtitle ? note.title.slice(head.length, note.title.length - subtitle.length) : "";
-  const minutes = Math.max(1, Math.ceil(note.content.split(/\s+/).filter(Boolean).length / 220));
+  const minutes = readingMinutes(note.content);
 
   useEffect(() => {
     mountedReaders++;

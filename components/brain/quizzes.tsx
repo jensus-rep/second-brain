@@ -25,10 +25,10 @@ import { ExamSimulationReport } from "./exam-simulation-report";
 import { QuizPreparation } from "./quiz-preparation";
 import { QuizLearningMaterial } from "./quiz-learning-material";
 import { LearningTransition } from "./learning-transition";
-import { settleDailyPackage, validateDailyPackageQuiz, withRoomForDailyRun } from "@/lib/brain/daily-package";
+import { settleDailyPackage } from "@/lib/brain/daily-package";
 
 type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean; onOpenNote?: (id: string) => void; onLearningAction?: (action: LearningAction) => void };
-export type QuizLaunchRequest = { id: string; subject: string; concept?: string; mode: "preparation" | "checkpoint" | "practice" | "exam-simulation"; collectionId?: string; questionCount?: number; minutes?: number; questionIds?: string[]; cardCheckpoint?: QuizRun["cardCheckpoint"]; tutorWeekCheckpoint?: QuizRun["tutorWeekCheckpoint"]; tutorWeekStartedOn?: string; tutorSessionId?: string; dailyPackageId?: string };
+export type QuizLaunchRequest = { id: string; subject: string; concept?: string; mode: "preparation" | "checkpoint" | "practice" | "exam-simulation"; collectionId?: string; questionCount?: number; minutes?: number; questionIds?: string[]; cardCheckpoint?: QuizRun["cardCheckpoint"]; tutorWeekCheckpoint?: QuizRun["tutorWeekCheckpoint"]; tutorWeekStartedOn?: string; tutorSessionId?: string };
 
 function withQuizFocus(workspace: Workspace, run: QuizRun, updatedAt = new Date().toISOString(), collectionId?: string): Workspace {
   if (run.dailyPackageId) return workspace;
@@ -74,7 +74,7 @@ function ReminderForm({ subject, workspace, save, saving }: Props & { subject: s
     const due = new Date(value);
     if (!Number.isFinite(due.getTime()) || due.getTime() <= Date.now()) { setError("Bitte einen zukünftigen Termin wählen."); return; }
     if (await save(w => ({ ...w, learningReminders: [...w.learningReminders.filter(r => !r.completed), { id: crypto.randomUUID(), subject, dueAt: due.toISOString(), completed: false }] }), "Lernerinnerung gespeichert")) setValue("");
-  }}><h3><Bell size={18} /> Nächste Lernrunde planen</h3><p>Für {subject}. Fällige Termine erscheinen im Überblick. Für eine Benachrichtigung außerhalb der App importiere den Kalendertermin mit Alarm.</p><label className="field"><span>Termin (Zeitzone deines Geräts)</span><Input type="datetime-local" aria-label="Erinnerungstermin" required value={value} onChange={event => setValue(event.target.value)} /></label>{error && <p role="alert">{error}</p>}<Button type="submit" disabled={saving || !value || workspace.learningReminders.filter(r => !r.completed).length >= 100}>Erinnerung speichern</Button></form>;
+  }}><h3><Bell size={18} /> Nächste Lernrunde planen</h3><p>Für {subject}. Fällige Termine erscheinen unter „Heute“. Für eine Benachrichtigung außerhalb der App importiere den Kalendertermin mit Alarm.</p><label className="field"><span>Termin (Zeitzone deines Geräts)</span><Input type="datetime-local" aria-label="Erinnerungstermin" required value={value} onChange={event => setValue(event.target.value)} /></label>{error && <p role="alert">{error}</p>}<Button type="submit" disabled={saving || !value || workspace.learningReminders.filter(r => !r.completed).length >= 100}>Erinnerung speichern</Button></form>;
 }
 
 function newQuestion(subject: string): QuizQuestion {
@@ -120,7 +120,7 @@ function Feedback({ question, answer, run, workspace, save, saving, actions, onO
   return <section className={"quiz-feedback quiz-feedback-enter " + (correct ? "correct" : "incorrect")} aria-label="Auswertung"><h3 className="quiz-verdict">{correct ? <Check size={18} /> : <X size={18} />}{correct ? "Richtig beantwortet" : answer ? "Nicht ganz richtig" : "Nicht beantwortet"}</h3>{answer && !correct && <p className="quiz-verdict-note">{hits} von {question.correctOptionIds.length} richtigen Antworten gewählt{selected.length > hits ? ` · ${selected.length - hits} falsch gewählt` : ""}. Ohne Teilpunkte zählt die Aufgabe als falsch.</p>}<OptionReview question={question} selected={selected} />{actions}<div className="quiz-explanation"><p>{question.explanation}</p>{question.source && <a href={question.source} target="_blank" rel="noopener noreferrer">Fachliche Quelle öffnen</a>}</div><QuizLearningMaterial question={question} notes={workspace.notes} onOpenNote={onOpenNote} />{answer && !correct && <div className="quiz-reflection"><label className="field"><span>Mein Denkfehler / Merksatz</span><Textarea value={reflection} maxLength={1500} rows={2} onChange={e => setReflection(e.target.value)} placeholder="Was habe ich verwechselt? Woran erkenne ich es beim nächsten Mal?" /></label><Button variant="outline" size="sm" disabled={saving || reflection === answer.reflection} onClick={() => void save(w => ({ ...w, quizRuns: w.quizRuns.map(r => r.id === run.id ? { ...r, answers: r.answers.map(a => a.questionId === question.id ? { ...a, reflection } : a) } : r) }), "Denkfehler gespeichert")}>Merksatz speichern</Button></div>}</section>;
 }
 
-function QuizSession({ run, workspace, save, saving, onOpenNote, onBackToOverview, collectionId, onPendingChange }: Props & { run: QuizRun; onBackToOverview?: () => void; collectionId?: string; onPendingChange?: (pending: boolean) => void }) {
+function QuizSession({ run, workspace, save, saving, onOpenNote, onExit, collectionId, onPendingChange }: Props & { run: QuizRun; onExit?: () => void; collectionId?: string; onPendingChange?: (pending: boolean) => void }) {
   const collectionName = learningCollections(workspace).find(collection => collection.id === (run.collectionId ?? collectionId) && runMatchesLearningCollection(run, collection))?.title;
   const initialIndex = Math.max(0, run.questions.findIndex(q => !run.answers.some(a => a.questionId === q.id)));
   const [index, setIndex] = useState(initialIndex);
@@ -306,7 +306,7 @@ function QuizSession({ run, workspace, save, saving, onOpenNote, onBackToOvervie
   const reviewNumber = review ? run.questions.findIndex(q => q.id === review.id) + 1 : 0;
   const mobileEnd = <Button className="quiz-mobile-end" type="button" variant="outline" disabled={interactionBlocked} onClick={finishEarly} aria-label={run.mode === "exam" ? "Test abgeben" : "Runde vorzeitig beenden"}>{run.mode === "exam" ? "Test abgeben" : "Beenden"}</Button>;
   return <section className="quiz-session quiz-session-enter">
-    <div className="quiz-session-top"><strong>{run.dailyPackageId ? "Abschlussfragen" : run.tutorSessionId ? "Tutor-Kurztest" : run.preparationConcept ? "Vorbereitung" : run.mode === "exam" ? "Prüfungssimulation" : "Adaptiv üben"} · {run.subject}</strong><span>{answeredCount} von {run.questions.length} beantwortet{run.deadlineAt && " · " + (expired ? "Zeit abgelaufen" : Math.ceil((Date.parse(run.deadlineAt) - now) / 60000) + " Min. übrig")}</span></div>
+    <div className="quiz-session-top"><strong>{run.dailyPackageId ? "Fragen des Tages" : run.tutorSessionId ? "Tutor-Kurztest" : run.preparationConcept ? "Vorbereitung" : run.mode === "exam" ? "Prüfungssimulation" : "Adaptiv üben"} · {run.subject}</strong><span>{answeredCount} von {run.questions.length} beantwortet{run.deadlineAt && " · " + (expired ? "Zeit abgelaufen" : Math.ceil((Date.parse(run.deadlineAt) - now) / 60000) + " Min. übrig")}</span></div>
     {collectionName && <p className="small-note quiz-session-collection">Sammlung: {collectionName}</p>}
     <Progress value={answeredCount / run.questions.length * 100} aria-label="Testfortschritt" />
     {pendingAnswers.length > 0 && <div className="quiz-save-notice" role={saveFailed ? "alert" : "status"}>{saveFailed ? <><p>Deine Antworten konnten noch nicht gespeichert werden. Sie bleiben hier erhalten. Prüfe den Speicherhinweis und versuche es erneut.</p><div className="quiz-actions"><Button variant="outline" disabled={saving || retrying} onClick={() => void retryAnswers()}>{retrying ? "Antworten werden gespeichert …" : "Antworten erneut speichern"}</Button><Button variant="ghost" disabled={saving || retrying} onClick={discardPendingAnswers}>Offene Antworten verwerfen</Button></div></> : <p>{finishing ? "Deine letzten Antworten werden gespeichert. Danach erscheint die Auswertung." : "Antworten werden gespeichert. Du kannst direkt weiterüben."}</p>}</div>}
@@ -320,11 +320,11 @@ function QuizSession({ run, workspace, save, saving, onOpenNote, onBackToOvervie
       <fieldset disabled={interactionBlocked || expired}><legend className="sr-only">Antwortmöglichkeiten</legend>{question.options.map((option, i) => <label className="quiz-option" key={option.id}><Checkbox checked={selected.includes(option.id)} onCheckedChange={checked => toggle(option.id, checked === true)} /><span>{option.text}</span>{i < 9 && <kbd className="quiz-key" aria-hidden="true">{i + 1}</kbd>}</label>)}</fieldset>
       <div className="quiz-actions quiz-session-controls" role="group" aria-label="Aktionen für die Testaufgabe"><Button type="submit" disabled={interactionBlocked || expired || !selected.length}>{run.mode === "practice" ? "Bestätigen" : "Antwort speichern"}</Button>{mobileEnd}{answered && run.mode === "exam" && <span>Gespeicherte Auswahl: {question.options.filter(o => answered.selectedOptionIds.includes(o.id)).map(o => o.text).join(" · ")}</span>}<small className="quiz-keys">Tasten 1–{Math.min(question.options.length, 9)} wählen · Enter {run.mode === "practice" ? "bestätigt" : "speichert"}</small></div>
     </form>}
-    <div className="quiz-session-end"><p>{pendingAnswers.length ? "Deine Antworten werden noch gespeichert. Lass die App dafür geöffnet. " : ""}{run.examSimulation ? "Die Auswertung startet, sobald du die Simulation abgibst. " : "Mit deiner letzten gespeicherten Antwort startet die Auswertung. "}{run.mode === "exam" ? "Du kannst auch vorzeitig abgeben; unbeantwortete Aufgaben zählen dann als falsch." : "Du kannst die Runde später fortsetzen oder vorzeitig auswerten."}{onBackToOverview && run.deadlineAt && " Bei einer Pause läuft das Zeitlimit weiter."}</p>{onBackToOverview && <div className="quiz-actions"><Button variant="outline" disabled={saving || pendingAnswers.length > 0 || finishing} onClick={onBackToOverview}>Zum Lernüberblick</Button></div>}<Button variant="outline" disabled={interactionBlocked} onClick={finishEarly}>{run.mode === "exam" ? "Test abgeben" : "Runde vorzeitig beenden"}</Button></div>
+    <div className="quiz-session-end"><p>{pendingAnswers.length ? "Deine Antworten werden noch gespeichert. Lass die App dafür geöffnet. " : ""}{run.examSimulation ? "Die Auswertung startet, sobald du die Simulation abgibst. " : "Mit deiner letzten gespeicherten Antwort startet die Auswertung. "}{run.mode === "exam" ? "Du kannst auch vorzeitig abgeben; unbeantwortete Aufgaben zählen dann als falsch." : "Du kannst die Runde später fortsetzen oder vorzeitig auswerten."}{onExit && run.deadlineAt && " Bei einer Pause läuft das Zeitlimit weiter."}</p>{onExit && <div className="quiz-actions"><Button variant="outline" disabled={saving || pendingAnswers.length > 0 || finishing} onClick={onExit}>Zurück</Button></div>}<Button variant="outline" disabled={interactionBlocked} onClick={finishEarly}>{run.mode === "exam" ? "Test abgeben" : "Runde vorzeitig beenden"}</Button></div>
   </section>;
 }
 
-export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, collectionId = "", onCollectionChange, launchRequest, onLaunchConsumed, resultRequest, onResultRequestConsumed, onBackToOverview, onOpenTutor, onPendingChange, onLearningAction }: Props & { onStudyChange?: (studying: boolean) => void; collectionId?: string; onCollectionChange?: (id: string) => void; launchRequest?: QuizLaunchRequest; onLaunchConsumed?: () => void; resultRequest?: { id: string; runId: string; collectionId?: string }; onResultRequestConsumed?: () => void; onBackToOverview?: () => void; onOpenTutor?: (mode: "guided" | "exam") => void; onPendingChange?: (pending: boolean) => void }) {
+export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, collectionId = "", onCollectionChange, launchRequest, onLaunchConsumed, resultRequest, onResultRequestConsumed, onExit, onOpenTutor, onPendingChange, onLearningAction }: Props & { onStudyChange?: (studying: boolean) => void; collectionId?: string; onCollectionChange?: (id: string) => void; launchRequest?: QuizLaunchRequest; onLaunchConsumed?: () => void; resultRequest?: { id: string; runId: string; collectionId?: string }; onResultRequestConsumed?: () => void; onExit?: () => void; onOpenTutor?: (mode: "guided" | "exam") => void; onPendingChange?: (pending: boolean) => void }) {
   const [mistakeReview, setMistakeReview] = useState<{ runId: string; index: number } | null>(null);
   const reviewRef = useRef<HTMLElement>(null);
   const requestedResult = resultRequest ? workspace.quizRuns.find(run => run.id === resultRequest.runId && run.finishedAt) : undefined;
@@ -398,9 +398,8 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
   async function persistRun(run: QuizRun, message: string) {
     return save(current => {
       if (current.quizRuns.some(item => !item.finishedAt)) throw new Error("Bitte die laufende Testrunde zuerst beenden.");
-      let updated = run.dailyPackageId ? withRoomForDailyRun(current) : current;
+      let updated = current;
       if (updated.quizRuns.length >= 200) throw new Error("Die Grenze von 200 gespeicherten Runden ist erreicht.");
-      if (run.dailyPackageId) validateDailyPackageQuiz(current, run);
       if (run.tutorSessionId) updated = validateTutorSessionQuiz(updated, run);
       validateExamSimulationRun(current, run);
       if (run.tutorWeekStartedOn && (current.tutorWeek?.startedOn !== run.tutorWeekStartedOn || current.tutorWeek.subject !== run.subject || current.tutorWeek.collectionId !== (run.collectionId ?? null))) throw new Error("Die Lernwoche wurde inzwischen geändert. Öffne den aktuellen Tutor.");
@@ -439,15 +438,15 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
       if (requestedCollectionId && !requestedCollection) throw new Error("Die gewählte Lernsammlung ist nicht mehr verfügbar. Wähle im Lernüberblick eine andere Sammlung.");
       const questionsInScope = requestedCollection ? collectionItems(workspace, requestedCollection).questions : workspace.quizQuestions;
       const requestedIds = request.questionIds;
-      if (requestedIds && (!(request.cardCheckpoint || request.tutorWeekCheckpoint || request.tutorSessionId || request.dailyPackageId) || request.mode !== "checkpoint" || !requestedIds.length || requestedIds.length > (request.cardCheckpoint || request.tutorSessionId || request.dailyPackageId ? 3 : 6) || new Set(requestedIds).size !== requestedIds.length || requestedIds.some(id => !questionsInScope.some(question => question.id === id && question.subject === request.subject)))) throw new Error("Die Aufgaben für diesen Lernimpuls sind nicht mehr verfügbar.");
+      if (requestedIds && (!(request.cardCheckpoint || request.tutorWeekCheckpoint || request.tutorSessionId) || request.mode !== "checkpoint" || !requestedIds.length || requestedIds.length > (request.cardCheckpoint || request.tutorSessionId ? 3 : 6) || new Set(requestedIds).size !== requestedIds.length || requestedIds.some(id => !questionsInScope.some(question => question.id === id && question.subject === request.subject)))) throw new Error("Die Aufgaben für diesen Lernimpuls sind nicht mehr verfügbar.");
       const startedAt = new Date().toISOString();
       const questions = request.mode === "exam-simulation"
         ? planExamSimulation(workspace, requestedCollection?.id ?? null, request.subject, request.questionCount, Date.parse(startedAt), Math.random)?.questions ?? []
         : request.mode === "preparation"
         ? request.concept ? selectPreparationQuestions(questionsInScope, runsForCollection(workspace, requestedCollection?.id), request.subject, request.concept) : []
         : request.mode === "checkpoint"
-          ? (requestedIds ? requestedIds.map(id => questionsInScope.find(question => question.id === id)!) : selectCheckpointQuestions(questionsInScope, workspace.quizRuns, request.subject, request.questionCount)).map(question => withLearningNotes(question, request.tutorSessionId || request.dailyPackageId ? workspace.notes : undefined))
-          : selectQuestions(questionsInScope, workspace.quizRuns, request.subject, "practice", 6).map(question => withLearningNotes(question));
+          ? (requestedIds ? requestedIds.map(id => questionsInScope.find(question => question.id === id)!) : selectCheckpointQuestions(questionsInScope, workspace.quizRuns, request.subject, request.questionCount)).map(question => withLearningNotes(question, request.tutorSessionId ? workspace.notes : undefined))
+          : selectQuestions(questionsInScope, workspace.quizRuns, request.subject, "practice", request.questionCount ?? 6).map(question => withLearningNotes(question));
       if (!questions.length) throw new Error("Für diese Einheit sind keine passenden Testaufgaben verfügbar. Wähle im Lernüberblick einen anderen Lernschritt.");
       const run: QuizRun = {
         id: crypto.randomUUID(), subject: request.subject, mode: request.mode === "checkpoint" || request.mode === "exam-simulation" ? "exam" : "practice",
@@ -458,12 +457,11 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
         ...(request.tutorWeekStartedOn ? { tutorWeekStartedOn: request.tutorWeekStartedOn } : {}),
         ...(request.tutorWeekCheckpoint ? { tutorWeekCheckpoint: request.tutorWeekCheckpoint } : {}),
         ...(request.tutorSessionId ? { tutorSessionId: request.tutorSessionId } : {}),
-        ...(request.dailyPackageId ? { dailyPackageId: request.dailyPackageId } : {}),
         startedAt, deadlineAt: request.mode === "exam-simulation" && request.minutes ? new Date(Date.parse(startedAt) + request.minutes * 60000).toISOString() : null,
         finishedAt: null, questions, answers: [],
       };
       setLaunchedRequest({ requestId: request.id, runId: run.id });
-      if (await persistRun(run, request.tutorSessionId || request.dailyPackageId ? "" : request.mode === "exam-simulation" ? "Prüfungssimulation gestartet" : request.mode === "checkpoint" ? "Abschlusstest gestartet" : "Lerneinheit gestartet")) {
+      if (await persistRun(run, request.tutorSessionId ? "" : request.mode === "exam-simulation" ? "Prüfungssimulation gestartet" : request.mode === "checkpoint" ? "Abschlusstest gestartet" : "Lerneinheit gestartet")) {
         setResultId(null);
         onLaunchConsumed?.();
       } else setLaunchError({ id: request.id, message: "Die Einheit konnte nicht gespeichert werden. Prüfe den Speicherhinweis und versuche den Start erneut." });
@@ -488,9 +486,9 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
     error={!!launchFailed}
   >{launchFailed && <div className="quiz-actions">
     {active && onLaunchConsumed ? <Button disabled={saving} onClick={() => { setLaunchError(null); onLaunchConsumed(); }}>Laufende Einheit fortsetzen</Button> : <Button disabled={saving || !!active} onClick={() => void attemptLaunch(launchRequest)}>Start erneut versuchen</Button>}
-    {onBackToOverview && <Button variant="outline" disabled={saving} onClick={() => { onLaunchConsumed?.(); onBackToOverview(); }}>Zum Lernüberblick</Button>}
+    {onExit && <Button variant="outline" disabled={saving} onClick={() => { onLaunchConsumed?.(); onExit(); }}>Zurück</Button>}
   </div>}</LearningTransition>;
-  if (active) return <QuizSession key={active.id} run={active} workspace={workspace} save={save} saving={saving} onOpenNote={onOpenNote} onBackToOverview={onBackToOverview} collectionId={collectionId} onPendingChange={onSessionPendingChange} />;
+  if (active) return <QuizSession key={active.id} run={active} workspace={workspace} save={save} saving={saving} onOpenNote={onOpenNote} onExit={onExit} collectionId={collectionId} onPendingChange={onSessionPendingChange} />;
   async function startPreparation(concept: string, allQuestions = false, startSubject = subject, startCollectionId = collection?.id) {
     const startCollection = collections.find(item => item.id === startCollectionId);
     if (startCollectionId && !startCollection) return false;
@@ -542,18 +540,18 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
     function openTestOverview() { setSubject(result!.subject); onCollectionChange?.(resultCollection?.id ?? ""); setResultId(null); }
     return <div key={result.id} className="quizzes quiz-result-enter">
       <QuizResultSummary key={result.id} run={result} questions={shown} onReviewMistakes={() => { setMistakeReview({ runId: result.id, index: 0 }); requestAnimationFrame(() => reviewRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })); }} nextStep={result.dailyPackageId ? <>
-        <h3>Deine Abschlussfragen sind ausgewertet</h3>
-        <p>Schau dir falsche Antworten kurz an. Sie kommen in einem späteren Paket wieder.</p>
-        {onBackToOverview && <Button disabled={saving} onClick={onBackToOverview}>Paket abschließen<ArrowRight size={16} /></Button>}
+        <h3>Fragen aus deiner Tagesrunde</h3>
+        <p>Falsche Antworten kommen in einer späteren Runde wieder.</p>
+        {onExit && <Button disabled={saving} onClick={onExit}>Zurück</Button>}
       </> : result.tutorSessionId ? <>
         <h3>Deine Lernrunde ist abgeschlossen</h3>
         <p>{guidedResult?.session?.id === result.tutorSessionId ? guidedResult.description : "Kartenbewertungen und Testergebnis sind gespeichert. Der Tutor bereitet daraus deinen nächsten Schritt vor."}</p>
-        {onBackToOverview && <Button disabled={saving} onClick={onBackToOverview}>Rückmeldung im Tutor ansehen<ArrowRight size={16} /></Button>}
+        {onOpenTutor && <Button disabled={saving} onClick={() => onOpenTutor("guided")}>Rückmeldung im Tutor ansehen<ArrowRight size={16} /></Button>}
       </> : simulation ? <>
         <h3>So geht es weiter</h3>
         <p>{weakAreas.length ? <>Am meisten bringt dir jetzt: <strong>{weakAreas.slice(0, 3).join(", ")}</strong>. Der Tutor greift deine falschen Antworten in kurzen Einheiten auf.</> : "Alle Aufgaben dieser Simulation sind richtig."} Die nächste Simulation {weakAreas.length ? "stellt deine falsch beantworteten Aufgaben erneut" : "frischt sichere Bereiche nur kurz auf"}{untested > 0 ? ` und nimmt Aufgaben auf, die du noch nicht bearbeitet hast – noch ${untested} von ${simulation.coverage.total}` : ""}.</p>
-        {(onOpenTutor || onBackToOverview) && <div className="quiz-actions">
-          <Button disabled={saving} onClick={() => onOpenTutor ? onOpenTutor("guided") : onBackToOverview?.()}>{weakAreas.length ? "Schwachstellen im Tutor festigen" : "Im Tutor weiterlernen"}<ArrowRight size={16} /></Button>
+        {(onOpenTutor || onExit) && <div className="quiz-actions">
+          <Button disabled={saving} onClick={() => onOpenTutor ? onOpenTutor("guided") : onExit?.()}>{weakAreas.length ? "Schwachstellen im Tutor festigen" : "Im Tutor weiterlernen"}<ArrowRight size={16} /></Button>
           {onOpenTutor && <Button variant="outline" disabled={saving} onClick={() => onOpenTutor("exam")}>Nächste Simulation ansehen</Button>}
         </div>}
       </> : resumeCards ? <>
@@ -567,7 +565,7 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
         {workspace.quizRuns.length >= 200 && <p>Die Grenze von 200 gespeicherten Runden ist erreicht.</p>}
       </>} />
       {simulation && <ExamSimulationReport report={simulation} onOpenNote={onOpenNote} />}
-      {!result.tutorSessionId && !result.dailyPackageId && <div className="quiz-actions quiz-result-navigation">{onBackToOverview && <Button variant="ghost" onClick={onBackToOverview} disabled={saving || continuing}>Zum Lernüberblick</Button>}<Button variant="ghost" onClick={openTestOverview} disabled={saving || continuing}>Zur Testübersicht</Button></div>}
+      {!result.tutorSessionId && !result.dailyPackageId && <div className="quiz-actions quiz-result-navigation">{onExit && <Button variant="ghost" onClick={onExit} disabled={saving || continuing}>Zurück</Button>}<Button variant="ghost" onClick={openTestOverview} disabled={saving || continuing}>Zur Testübersicht</Button></div>}
       <section ref={reviewRef} aria-label="Aufgaben der Auswertung">
         {reviewIndex !== null && <div className="quiz-panel"><h2>Falsche und offene Aufgaben</h2><p aria-live="polite">Aufgabe {reviewIndex + 1} von {mistakes.length}</p><div className="quiz-actions"><Button variant="outline" disabled={reviewIndex === 0} onClick={() => setMistakeReview({ runId: result.id, index: reviewIndex - 1 })}>Vorherige Aufgabe</Button><Button variant="outline" disabled={reviewIndex >= mistakes.length - 1} onClick={() => setMistakeReview({ runId: result.id, index: reviewIndex + 1 })}>Nächste Aufgabe</Button><Button variant="ghost" onClick={() => setMistakeReview(null)}>Alle Aufgaben anzeigen</Button></div></div>}
         {visibleIndices.map(index => { const question = shown[index]; return <article key={question.id} className="quiz-panel"><h3>Aufgabe {index + 1}: {question.prompt}</h3><Feedback question={question} answer={result.answers.find(answer => answer.questionId === question.id)} run={result} workspace={workspace} save={save} saving={saving} onOpenNote={onOpenNote} /></article>; })}

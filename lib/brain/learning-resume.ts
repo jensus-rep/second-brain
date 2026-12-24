@@ -15,13 +15,13 @@ export type LearningResult = {
 type ActionScope = { collectionId: string | null };
 export type LearningAction = ActionScope & (
   | { kind: "tutor-session" }
-  | { kind: "daily-package"; short?: boolean }
   | { kind: "resume-quiz"; runId: string }
   | { kind: "resume-cards"; sessionId: string; remaining: number }
   | { kind: "review-concept"; subject: string; concept: string; noteIds: string[] }
   | { kind: "review-cards"; mode: "due" | "all"; cardIds?: string[] }
   | { kind: "preparation"; subject: string; concept: string; tutorWeekStartedOn?: string }
-  | { kind: "checkpoint"; subject: string; questionCount: number; questionIds?: string[]; cardCheckpoint?: { sessionId: string; reviewedAt: string }; tutorWeekCheckpoint?: QuizRun["tutorWeekCheckpoint"]; tutorSessionId?: string; dailyPackageId?: string }
+  | { kind: "checkpoint"; subject: string; questionCount: number; questionIds?: string[]; cardCheckpoint?: { sessionId: string; reviewedAt: string }; tutorWeekCheckpoint?: QuizRun["tutorWeekCheckpoint"]; tutorSessionId?: string }
+  | { kind: "practice"; subject: string; questionCount: number }
   | { kind: "exam-simulation"; subject: string; questionCount: number; minutes: number }
   | { kind: "open-collection" }
 );
@@ -144,7 +144,7 @@ export function recommendLearningAfterRun(workspace: Workspace, run: QuizRun, co
     ...scope, title: collection?.title ?? (unavailable ? "Frühere Lernsammlung" : run.subject), subject: run.subject,
     action: null, reason: "unavailable", concept: null, questions: [], questionCount: 0, noteIds: [],
     progress: { covered: 0, total: 0, secure: 0 },
-    description: unavailable ? "Diese Lernsammlung ist nicht mehr verfügbar. Wähle im Lernüberblick eine aktuelle Sammlung." : "Für diese Runde sind keine aktuellen Aufgaben mehr verfügbar.",
+    description: unavailable ? "Diese Lernsammlung ist nicht mehr verfügbar. Wähle im Tutor eine aktuelle Sammlung." : "Für diese Runde sind keine aktuellen Aufgaben mehr verfügbar.",
   };
   if (unavailable) return empty;
   const questions = collection ? collectionItems(workspace, collection).questions : workspace.quizQuestions.filter(question => question.subject === run.subject);

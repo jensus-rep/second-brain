@@ -13,6 +13,7 @@ import { flattenTopics, getTopicDescendantIds, getTopicPathLabel } from "@/lib/b
 import { withLearningNotes } from "@/lib/brain/quiz-content";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { CollectionTopicBrowser } from "./collection-topic-browser";
+import { ToolHead } from "./shell";
 import { TopicStructureSetup } from "./topic-structure-setup";
 
 type Props = {
@@ -27,9 +28,6 @@ type Props = {
   onOpenQuizzes: (id: string) => void;
   onOpenPath: (id: string) => void;
   onOpenScript?: (id: string) => void;
-  compact?: boolean;
-  onOpenCollection?: (id: string) => void;
-  onOpenAllCollections?: () => void;
 };
 
 function CollectionEditor({ collection, workspace, save, saving, onClose, onSaved }: {
@@ -88,7 +86,7 @@ function CollectionEditor({ collection, workspace, save, saving, onClose, onSave
   </DialogContent></Dialog>;
 }
 
-export function LearningCollectionsOverview({ workspace, save, saving, collectionId, onCollectionChange, onOpenNote, onOpenCards, onStartCards, onOpenQuizzes, onOpenPath, onOpenScript, compact = false, onOpenCollection, onOpenAllCollections }: Props) {
+export function LearningCollectionsOverview({ workspace, save, saving, collectionId, onCollectionChange, onOpenNote, onOpenCards, onStartCards, onOpenQuizzes, onOpenPath, onOpenScript }: Props) {
   const [editing, setEditing] = useState<LearningCollection | null>(null);
   const [topicFilter, setTopicFilter] = useState("");
   const detailHeading = useRef<HTMLHeadingElement>(null);
@@ -96,7 +94,6 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
   const previousSelection = useRef<string | null>(null);
   const collections = learningCollections(workspace);
   const entries = collections.map(collection => ({ collection, contents: collectionItems(workspace, collection) }));
-  const displayedEntries = compact ? entries.slice(0, 4) : entries;
   const selected = collections.find(collection => collection.id === collectionId);
   const items = entries.find(entry => entry.collection.id === collectionId)?.contents ?? null;
   const coveredNotes = new Set(entries.flatMap(entry => entry.contents.notes.map(note => note.id)));
@@ -106,7 +103,6 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
   const suggestions = items?.cards.filter(card => card.priority === undefined && flashcardPriority(card) !== null) ?? [];
   const selectedId = selected?.id ?? null;
   useEffect(() => {
-    if (compact) return;
     const previousId = previousSelection.current;
     previousSelection.current = selectedId;
     if (selectedId) {
@@ -117,18 +113,14 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
       card?.focus({ preventScroll: true });
       card?.scrollIntoView({ block: "nearest" });
     }
-  }, [compact, selectedId]);
-  const choose = (id: string) => { setTopicFilter(""); onCollectionChange(id); if (compact) onOpenCollection?.(id); };
+  }, [selectedId]);
+  const choose = (id: string) => { setTopicFilter(""); onCollectionChange(id); };
   const newCollection = () => setEditing({ id: crypto.randomUUID(), title: "", description: "", noteIds: [], questionIds: [], cardIds: [], pathIds: [] });
   return <section className="learning-collections" aria-label="Lernsammlungen">
-    {!compact && !selected && <div className="page-heading">
-      <div><h1>Deine Lernsammlungen</h1></div>
-      <div className="heading-actions"><Button className="primary-action" aria-label="Neue Lernsammlung" title="Neue Lernsammlung" disabled={saving || workspace.learningCollections.length >= 100} onClick={newCollection}><Plus size={18} /><span>Neue Lernsammlung</span></Button></div>
-    </div>}
-    {!compact && <TopicStructureSetup workspace={workspace} save={save} saving={saving} />}
-    {(compact || !selected) && <>{compact && <div className="section-heading"><h2>Deine Lernsammlungen</h2><Button variant="outline" size="sm" aria-label="Neue Lernsammlung" title="Neue Lernsammlung" disabled={saving || workspace.learningCollections.length >= 100} onClick={newCollection}><Plus size={16} /><span>Neue Lernsammlung</span></Button></div>}
-    <div className="collection-cards" ref={cards}>{displayedEntries.map(({ collection, contents }) => {
-      return <button type="button" className={`collection-card${selected?.id === collection.id ? " is-selected" : ""}`} key={collection.id} data-collection={collection.id} onClick={() => choose(collection.id)} aria-pressed={selected?.id === collection.id}>
+    {!selected && <ToolHead view="collections"><Button variant="outline" size="icon" aria-label="Neue Lernsammlung" title="Neue Lernsammlung" disabled={saving || workspace.learningCollections.length >= 100} onClick={newCollection}><Plus aria-hidden="true" /></Button></ToolHead>}
+    <TopicStructureSetup workspace={workspace} save={save} saving={saving} />
+    {!selected && <><div className="collection-cards" ref={cards}>{entries.map(({ collection, contents }) => {
+      return <button type="button" className="collection-card" key={collection.id} data-collection={collection.id} onClick={() => choose(collection.id)}>
         <span className="collection-card-icon"><FolderOpen size={22} aria-hidden="true" /></span><h3>{collection.title}</h3>{collection.description && <p>{collection.description}</p>}
         <div className="collection-card-counts">
           <span>{contents.notes.length} {contents.notes.length === 1 ? "Notiz" : "Notizen"}</span>
@@ -140,9 +132,8 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
         <span className="collection-card-open"><span className="sr-only">Sammlung öffnen</span><ArrowRight size={18} aria-hidden="true" /></span>
       </button>;
     })}</div>
-    {compact && entries.length > displayedEntries.length && onOpenAllCollections && <div className="collection-overview-footer"><span>{entries.length} Lernsammlungen insgesamt</span><Button variant="outline" size="sm" onClick={onOpenAllCollections}>Alle Lernsammlungen ansehen<ArrowRight size={15} aria-hidden="true" /></Button></div>}
     {!collections.length && <p className="collection-empty">Stelle deine erste Lernsammlung aus zusammengehörenden Notizen und Aufgaben zusammen.</p>}</>}
-    {!compact && selected && items && <article className="collection-detail" aria-label={`Lernsammlung ${selected.title}`}>
+    {selected && items && <article className="collection-detail" aria-label={`Lernsammlung ${selected.title}`}>
       <Button className="collection-back" variant="ghost" size="sm" onClick={() => choose("")}><ArrowLeft size={16} />Alle Lernsammlungen</Button>
       <div className="collection-detail-heading"><div><h1 ref={detailHeading} tabIndex={-1}>{selected.title}</h1>{selected.description && <p>{selected.description}</p>}</div><Button variant="outline" size="sm" aria-label="Sammlung bearbeiten" title="Sammlung bearbeiten" disabled={saving} onClick={() => setEditing(selected)}><Pencil size={16} /><span>Sammlung bearbeiten</span></Button></div>
       <div className="collection-actions">
@@ -160,7 +151,7 @@ export function LearningCollectionsOverview({ workspace, save, saving, collectio
         return { ...current, cards: current.cards.map(card => ids.has(card.id) && card.priority === undefined && flashcardPriority(card) !== null ? { ...card, priority: flashcardPriority(card) } : card) };
       }, "Prioritätsstufen gespeichert")}>Vorgeschlagene Stufen übernehmen ({suggestions.length})</Button>}</div>
     </article>}
-    {(compact || !selected) && (remainingNotes > 0 || remainingCards > 0) && <p className="small-note collection-unassigned">Noch keiner Lernsammlung zugeordnet: {remainingNotes} aktive Notizen · {remainingCards} Lernkarten.</p>}
+    {!selected && (remainingNotes > 0 || remainingCards > 0) && <p className="small-note collection-unassigned">Noch keiner Lernsammlung zugeordnet: {remainingNotes} aktive Notizen · {remainingCards} Lernkarten.</p>}
     {editing && <CollectionEditor key={editing.id} collection={editing} workspace={workspace} save={save} saving={saving} onClose={() => setEditing(null)} onSaved={id => onCollectionChange(id)} />}
   </section>;
 }

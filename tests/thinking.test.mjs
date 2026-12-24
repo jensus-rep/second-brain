@@ -220,7 +220,7 @@ test("progress and milestones come from stored learning data", () => {
   assert.equal(areas.find(area => area.id === "denken-muster").value, 3, "average of 5, 2 and 2");
   const result = milestones(workspace, now.getTime());
   assert.ok(result.achieved.some(item => item.title === "Erste Denkrunde"));
-  assert.ok(result.achieved.some(item => item.title === "Erstes Tagespaket"));
+  assert.ok(result.achieved.some(item => item.title === "Erste Tagesrunde"));
   assert.ok(result.next.some(item => item.group === "Serie" && item.target === 3 && item.current === 2));
   assert.ok(THINKING_TOOLS.length >= 30);
 });

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Clock3, Layers3, LoaderCircle, MoreHorizontal, Pencil, Play, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { DAILY_PACKAGE_DECK, reviewCard, type Flashcard, type FlashcardSession, type Note, type Workspace } from "@/lib/brain/model";
+import { DAILY_PACKAGE_DECK, newFlashcard, reviewCard, type Flashcard, type FlashcardSession, type Note, type Workspace } from "@/lib/brain/model";
 import { recordCardReview } from "@/lib/brain/learning-tutor";
 import { settleDailyPackage } from "@/lib/brain/daily-package";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
@@ -26,15 +26,13 @@ import { parseFlashcardChoices } from "@/lib/brain/flashcard-choices";
 import { FlashcardChoices } from "./flashcard-choices";
 import { FlashcardDeckPicker } from "./flashcard-deck-picker";
 import { answerParts } from "@/lib/brain/answer-parts";
+import { plural } from "@/lib/brain/format";
 import { exerciseFor, formatVocabulary, parseVocabulary, type Exercise, type Vocabulary } from "@/lib/brain/vocabulary";
 import { ExerciseChoices, VocabularyBack, VocabularyFront } from "./vocabulary-card";
 import { VocabularyFields } from "./vocabulary-fields";
 import { useSpeech } from "./use-speech";
 import { activateFlashcardSession, flashcardSessionForCollection, resumableDeckSession } from "@/lib/brain/flashcard-decks";
 
-export function newFlashcard(note?: Note): Flashcard {
-  return { id: crypto.randomUUID(), question: note?.title ?? "", answer: note?.summary ?? "", noteId: note?.id ?? null, priority: null, dueAt: new Date().toISOString(), intervalDays: 0, reviews: 0 };
-}
 const reviewDate = (date: string) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }).format(new Date(date));
 const priorityLevels = [1, 2, 3] as const;
 type Priority = 1 | 2 | 3 | null;
@@ -120,14 +118,26 @@ export function FlashcardEditor({ card, workspace, save, saving, onClose, collec
   </>;
 }
 
+/** The cards as one station of the daily round: `head` replaces the own top line, `onDone` follows the last rating at once. */
+export type CardStation = { head: (done: number, position: number, total: number, tools: ReactNode) => ReactNode; onDone: () => void };
+/** The active round of a deck, if it can go on right where it stands. */
+function standingSession(workspace: Workspace, deck: string) {
+  const session = workspace.flashcardSession;
+  return session?.collectionId === deck && session.index < session.queue.length && nextSessionIndex(session, sessionCards(workspace, session)) === session.index ? session : null;
+}
+
 const CARD_PORTION = 60;
-export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onStudyChange, collectionId, onCollectionChange, onOpenNote, onBackToCollection, onBackToTutor, onDailyContinue, onBackToDaily, onLearningAction, startRequest, startMode = "due", startCardIds, resumeRequest, onResumeRequestConsumed }: {
-  workspace: Workspace; save: SaveWorkspace; saving: boolean; onEdit: (card: Flashcard) => void; onStudyChange: (studying: boolean) => void;
-  revision?: number; onLearningAction?: (action: LearningAction) => void;
-  collectionId?: string; onCollectionChange?: (id: string) => void; onOpenNote?: (id: string) => void; onBackToCollection?: () => void; onBackToTutor?: () => void; onDailyContinue?: () => void; onBackToDaily?: () => void; startRequest?: number; startMode?: "due" | "all"; startCardIds?: string[]; resumeRequest?: number; onResumeRequestConsumed?: () => void;
+export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onStudyChange, collectionId, onCollectionChange, onOpenNote, onBackToCollection, onBackToTutor, station, onExit, onLearningAction, startRequest, startMode = "due", startCardIds, resumeRequest, onResumeRequestConsumed }: {
+  workspace: Workspace; save: SaveWorkspace; saving: boolean; onEdit?: (card: Flashcard) => void; onStudyChange?: (studying: boolean) => void;
+  revision?: number; onLearningAction?: (action: LearningAction) => void; station?: CardStation;
+  /** Back to where the round was started, for example a Gebiet; without it the overview of all cards follows. */
+  onExit?: () => void;
+  collectionId?: string; onCollectionChange?: (id: string) => void; onOpenNote?: (id: string) => void; onBackToCollection?: () => void; onBackToTutor?: () => void; startRequest?: number; startMode?: "due" | "all"; startCardIds?: string[]; resumeRequest?: number; onResumeRequestConsumed?: () => void;
 }) {
-  const [queue, setQueue] = useState<{ id: string; reviews: number; dueAt: string }[] | null>(null);
-  const [index, setIndex] = useState(0);
+  // The daily round shows its card in the first frame; nothing has to be saved to go on with it.
+  const [standing] = useState(() => station ? standingSession(workspace, DAILY_PACKAGE_DECK) : null);
+  const [queue, setQueue] = useState<{ id: string; reviews: number; dueAt: string }[] | null>(standing?.queue ?? null);
+  const [index, setIndex] = useState(standing?.index ?? 0);
   const [revealed, setRevealed] = useState(false);
   const [response, setResponse] = useState("");
   const [choiceSelection, setChoiceSelection] = useState<{ key: string; ids: string[] } | null>(null);
@@ -145,13 +155,13 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const ratedKeys = useRef(new Set<string>());
   const failedRating = useRef<{ key: string; index: number; session: FlashcardSession; response: string; choiceSelection: typeof choiceSelection } | null>(null);
   const [pendingStart, setPendingStart] = useState(false);
-  const [externalLaunch, setExternalLaunch] = useState<"start" | "resume" | null>(() => resumeRequest ? "resume" : startRequest ? "start" : null);
-  const [settledLaunch, setSettledLaunch] = useState<string | null>(null);
+  const [externalLaunch, setExternalLaunch] = useState<"start" | "resume" | null>(() => standing ? null : resumeRequest ? "resume" : startRequest ? "start" : null);
+  const [settledLaunch, setSettledLaunch] = useState<string | null>(() => standing ? `resume:${resumeRequest}` : null);
   const [replacement, setReplacement] = useState<{ cards: Flashcard[]; mode: "due" | "all"; collectionId: string | null; previousSession: FlashcardSession } | null>(null);
   const [deckSwitch, setDeckSwitch] = useState<string | null>(null);
-  const [sessionCollectionId, setSessionCollectionId] = useState<string | null>(null);
-  const [currentSession, setCurrentSession] = useState<FlashcardSession | null>(null);
-  const [studiedSessionId, setStudiedSessionId] = useState<string | undefined>();
+  const [sessionCollectionId, setSessionCollectionId] = useState<string | null>(standing?.collectionId ?? null);
+  const [currentSession, setCurrentSession] = useState<FlashcardSession | null>(standing);
+  const [studiedSessionId, setStudiedSessionId] = useState<string | undefined>(standing?.id);
   const ratingRef = useRef(false);
   const startingRef = useRef(false);
   const [clock, setClock] = useState(() => Date.now());
@@ -162,9 +172,9 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const [listLimit, setListLimit] = useState(CARD_PORTION);
   const [studyMode, setStudyMode] = useState<"due" | "all">("due");
   const consumedStartRequest = useRef<number | undefined>(undefined);
-  const consumedResumeRequest = useRef<number | undefined>(undefined);
+  const consumedResumeRequest = useRef<number | undefined>(standing ? resumeRequest : undefined);
   const advancedTutorSession = useRef<string | null>(null);
-  const advancedDailyRound = useRef<string | null>(null);
+  const finishedStation = useRef<string | null>(null);
   const revealRef = useRef<HTMLButtonElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<HTMLElement>(null);
@@ -230,10 +240,9 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const studying = queue !== null || !!launchMode || pendingStart;
   const guidedSession = studiedSessionId && workspace.tutorSession?.id === studiedSessionId ? workspace.tutorSession : null;
   const guided = guidedSession ? tutorSessionInsights(workspace, recommendLearning(workspace, clock), clock) : null;
-  const dailyRound = sessionCollectionId === DAILY_PACKAGE_DECK;
   const hasFilters = !!topicFilter || priorityFilter !== "all" || !!filter.trim();
   const activeFilterCount = Number(!!topicFilter) + Number(priorityFilter !== "all") + Number(!!filter.trim());
-  const scopeTitle = queue && dailyRound ? "Dein Paket für heute" : queue ? (sessionCollectionId ? collections.find(item => item.collection.id === sessionCollectionId)?.collection.title ?? "Gespeicherte Lernrunde" : "Alle Lernkarten") : selectedCollection?.collection.title ?? "Alle Lernkarten";
+  const scopeTitle = queue ? (sessionCollectionId ? collections.find(item => item.collection.id === sessionCollectionId)?.collection.title ?? "Gespeicherte Lernrunde" : "Alle Lernkarten") : selectedCollection?.collection.title ?? "Alle Lernkarten";
   const pausedSession = flashcardSessionForCollection(workspace, activeCollectionId || null);
   const pausedCards = pausedSession ? sessionCards(workspace, pausedSession) : [];
   const pausedCardsById = new Map(pausedCards.map(card => [card.id, card]));
@@ -414,18 +423,19 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
     consumedResumeRequest.current = resumeRequest;
     queueMicrotask(() => { setExternalLaunch("resume"); setStartError(""); void resume(); });
   }, [resumeRequest, resume, saving]);
-  useEffect(() => { onStudyChange(studying); }, [studying, onStudyChange]);
-  useEffect(() => () => onStudyChange(false), [onStudyChange]);
+  useEffect(() => { onStudyChange?.(studying); }, [studying, onStudyChange]);
+  useEffect(() => () => onStudyChange?.(false), [onStudyChange]);
   useEffect(() => {
     if (!queue || card || pendingReview || saving || !guidedSession || guided?.phase !== "quiz" || guided.action?.kind !== "checkpoint" || !onLearningAction || advancedTutorSession.current === guidedSession.id) return;
     advancedTutorSession.current = guidedSession.id;
     onLearningAction(guided.action);
   }, [queue, card, pendingReview, saving, guidedSession, guided, onLearningAction]);
+  const cardsDone = !!queue && index >= queue.length;
   useEffect(() => {
-    if (!queue || card || pendingReview || saving || !dailyRound || !onDailyContinue || !studiedSessionId || advancedDailyRound.current === studiedSessionId) return;
-    advancedDailyRound.current = studiedSessionId;
-    onDailyContinue();
-  }, [queue, card, pendingReview, saving, dailyRound, onDailyContinue, studiedSessionId]);
+    if (!station || !cardsDone || !studiedSessionId || finishedStation.current === studiedSessionId) return;
+    finishedStation.current = studiedSessionId;
+    station.onDone();
+  }, [station, cardsDone, studiedSessionId]);
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(timer); }, []);
   useLayoutEffect(() => {
     if (!currentCardKey) { presentedCard.current = null; return; }
@@ -471,11 +481,12 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
     setRevealed(false); setResponse(""); setMenuOpen(false);
   }
   function pause() {
-    setMenuOpen(false); setNotingKey(null);
+    setMenuOpen(false);
+    if (onExit) { onExit(); return; }
+    setNotingKey(null);
     setQueue(null);
     setRevealed(false);
     setCurrentSession(null);
-    if (dailyRound) onBackToDaily?.();
   }
   function leaveLaunch() {
     setExternalLaunch(null);
@@ -483,7 +494,8 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
     setStartError("");
     setReplacement(null);
     onResumeRequestConsumed?.();
-    if (onBackToTutor) onBackToTutor();
+    if (onExit) onExit();
+    else if (onBackToTutor) onBackToTutor();
     else pause();
   }
   async function skipUnavailable() {
@@ -551,34 +563,38 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const replacementDialog = <AlertDialog open={replacement !== null} onOpenChange={open => {
     if (!open && !pendingStart) {
       setReplacement(null);
-      if (launchMode) setStartError("Deine bisherige Kartenrunde bleibt gespeichert. Du kannst den Start erneut versuchen oder zum Tutor zurückkehren.");
+      if (launchMode) setStartError("Deine bisherige Kartenrunde bleibt gespeichert. Du kannst den Start erneut versuchen oder zurückgehen.");
     }
   }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Pausierte Lernrunde ersetzen?</AlertDialogTitle><AlertDialogDescription>Deine bisherige Runde in „{pausedTitle}“ wird durch die neue Auswahl ersetzt. Bereits gespeicherte Bewertungen und Wiederholungstermine bleiben erhalten.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={saving || pendingStart}>Abbrechen</AlertDialogCancel><AlertDialogAction disabled={saving || pendingStart} onClick={event => { event.preventDefault(); if (replacement) void start(replacement.cards, replacement.mode, true, replacement.collectionId, replacement.previousSession); }}>{pendingStart ? "Wird vorbereitet …" : "Neue Runde beginnen"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
   const deckSwitchDialog = <AlertDialog open={deckSwitch !== null} onOpenChange={open => { if (!open && !pendingStart) setDeckSwitch(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Antwort noch nicht bewertet</AlertDialogTitle><AlertDialogDescription>Deine unbewertete Antwort wird beim Deckwechsel verworfen. Du kannst sie zuerst prüfen und bewerten. Deine bisherigen Bewertungen und die Position dieser Runde bleiben gespeichert.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={switchBusy}>Weiterlernen</AlertDialogCancel><AlertDialogAction disabled={switchBusy} onClick={event => { event.preventDefault(); if (deckSwitch !== null) void switchDeck(deckSwitch); }}>{pendingStart ? "Wird gewechselt …" : "Deck wechseln"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
-  const deckNavigation = dailyRound ? null : <div className="study-deck-switch">{deckPicker}{deckSwitchDialog}</div>;
+  const deckNavigation = station ? null : <div className="study-deck-switch">{deckPicker}{deckSwitchDialog}</div>;
   if (!queue && launchMode) return <LearningTransition title={startError ? "Die Kartenrunde wartet auf dich" : launchMode === "resume" ? "Deine Kartenrunde wird fortgesetzt" : "Deine Kartenrunde wird vorbereitet"} description={startError || "Gleich geht es mit deiner nächsten Karte weiter. Dein Lernstand bleibt gespeichert."} error={!!startError}>
-    {startError && <><Button disabled={saving || pendingStart} onClick={() => { setStartError(""); if (launchMode === "resume") void resume(); else void launchCards(); }}>Erneut versuchen</Button><Button variant="outline" disabled={saving || pendingStart} onClick={leaveLaunch}>{onBackToTutor ? "Zum Tutor" : "Zur Kartenübersicht"}</Button></>}
+    {startError && <><Button disabled={saving || pendingStart} onClick={() => { setStartError(""); if (launchMode === "resume") void resume(); else void launchCards(); }}>Erneut versuchen</Button><Button variant="outline" disabled={saving || pendingStart} onClick={leaveLaunch}>{onExit ? "Zurück" : onBackToTutor ? "Zum Tutor" : "Zur Kartenübersicht"}</Button></>}
     {replacementDialog}
   </LearningTransition>;
   if (queue) {
-    const tutorPrompt = !guidedSession && !dailyRound && !pendingReview && onLearningAction && studiedSessionId
+    const tutorPrompt = !guidedSession && !station && !pendingReview && onLearningAction && studiedSessionId
       ? <TutorCardPrompt workspace={workspace} revision={revision} save={save} saving={saving} sessionId={studiedSessionId} now={clock} onAction={onLearningAction} /> : null;
-    if (!pendingReview && currentSession && !sameSession(workspace.flashcardSession, currentSession)) return <section className="study-finished"><Clock3 size={30} /><h2>Deine Lernrunde hat sich geändert.</h2><p>Der aktuelle Lernstand wurde in einem anderen Fenster gespeichert. Öffne die gespeicherte Runde erneut.</p><Button onClick={pause}>Zur Kartenübersicht</Button></section>;
+    if (!pendingReview && currentSession && !sameSession(workspace.flashcardSession, currentSession)) return <section className="study-finished"><Clock3 size={30} /><h2>Deine Lernrunde hat sich geändert.</h2><p>Der aktuelle Lernstand wurde in einem anderen Fenster gespeichert. Öffne die gespeicherte Runde erneut.</p><Button onClick={pause}>{onExit ? "Zurück" : "Zur Kartenübersicht"}</Button></section>;
     if (changed || entry && !card) return <>{deckNavigation}<section className="study-finished"><Clock3 size={30} /><h2>{changed ? "Dieser Gedanke wurde schon wiederholt." : "Diese Karte ist nicht mehr verfügbar."}</h2><p>Geänderte oder entfernte Karten werden übersprungen. Der gespeicherte Lernstand bleibt erhalten.</p><div className="study-finished-actions"><Button disabled={saving || pendingReview} onClick={() => void skipUnavailable()}>Mit nächster Karte fortfahren</Button><Button variant="outline" disabled={saving || pendingReview} onClick={pause}>Beenden</Button></div></section></>;
-    if (!card && dailyRound) return <section className="study-finished" aria-busy="true"><span className="study-complete-icon"><LoaderCircle size={32} className="animate-spin" /></span><h2>{pendingReview ? "Dein Fortschritt wird gespeichert …" : "Weiter in deinem Paket …"}</h2><p>Deine Karten für dieses Paket sind durch.</p></section>;
+    // The next station takes over within the same frame.
+    if (!card && station) return null;
     if (!card && guidedSession) return <section className="study-finished" aria-busy={pendingReview || guided?.phase === "quiz"}><span className="study-complete-icon">{pendingReview || guided?.phase === "quiz" ? <LoaderCircle size={32} className="animate-spin" /> : <Check size={32} />}</span><h2>{pendingReview ? "Dein Fortschritt wird gespeichert …" : guided?.phase === "quiz" ? "Weiter zum Kurztest …" : "Deine Kartenrunde ist gespeichert."}</h2><p>{pendingReview ? "Deine letzte Bewertung wird gespeichert. Danach geht deine Lernrunde weiter." : guided?.phase === "quiz" ? `Jetzt prüfen wir mit ${guidedSession.questionIds.length} Aufgaben, was hängen geblieben ist.` : guided?.description}</p>{onBackToTutor && guided?.phase !== "quiz" && <Button disabled={saving || pendingReview} onClick={onBackToTutor}>Rückmeldung im Tutor ansehen<ArrowRight size={16} /></Button>}</section>;
-    if (!card) return <>{deckNavigation}<section className="study-finished" aria-busy={pendingReview}><span className="study-complete-icon">{pendingReview ? <LoaderCircle size={32} className="animate-spin" /> : <Check size={32} />}</span><h2>{pendingReview ? "Dein Fortschritt wird gespeichert …" : "Ein Stück Wissen bleibt."}</h2><p>Lernrunde mit {queue.length} {queue.length === 1 ? "Karte" : "Karten"} in „{scopeTitle}“ abgeschlossen. {pendingReview ? "Einen Moment, die letzte Bewertung wird noch gespeichert." : "Dein Fortschritt ist gespeichert."}</p>{tutorPrompt}<div className="study-finished-actions"><Button disabled={pendingReview} onClick={pause}>Zur Kartenübersicht</Button>{onBackToTutor && <Button variant="outline" disabled={saving || pendingReview} onClick={onBackToTutor}>Zum Tutor<ArrowRight size={16} /></Button>}{selectedCollection && onBackToCollection && <Button variant="outline" disabled={saving || pendingReview} onClick={onBackToCollection}><ArrowLeft size={16} />Zur Lernsammlung</Button>}</div></section></>;
+    if (!card) return <>{deckNavigation}<section className="study-finished" aria-busy={pendingReview}><span className="study-complete-icon">{pendingReview ? <LoaderCircle size={32} className="animate-spin" /> : <Check size={32} />}</span><h2>{pendingReview ? "Dein Fortschritt wird gespeichert …" : "Ein Stück Wissen bleibt."}</h2><p>Lernrunde mit {queue.length} {queue.length === 1 ? "Karte" : "Karten"} in „{scopeTitle}“ abgeschlossen. {pendingReview ? "Einen Moment, die letzte Bewertung wird noch gespeichert." : "Dein Fortschritt ist gespeichert."}</p>{tutorPrompt}<div className="study-finished-actions">{onExit ? <Button disabled={pendingReview} onClick={onExit}>Fertig</Button> : <><Button disabled={pendingReview} onClick={pause}>Zur Kartenübersicht</Button>{onBackToTutor && <Button variant="outline" disabled={saving || pendingReview} onClick={onBackToTutor}>Zum Tutor<ArrowRight size={16} /></Button>}{selectedCollection && onBackToCollection && <Button variant="outline" disabled={saving || pendingReview} onClick={onBackToCollection}><ArrowLeft size={16} />Zur Lernsammlung</Button>}</>}</div></section></>;
     const linked = card.noteId ? notesById.get(card.noteId) : undefined;
     const compact = revealed && !choices && card.question.length <= 320;
     const rateButtons = <><Button className="rate-again" variant="outline" disabled={ratingsFull || pendingStart} onClick={() => void rate(false)}><span>Noch üben<small>in 10 Minuten</small></span></Button><Button className="rate-known" disabled={ratingsFull || pendingStart} onClick={() => void rate(true)}><span>Gewusst<small>{reviewCard(card, true).intervalDays === 1 ? "morgen" : "in " + reviewCard(card, true).intervalDays + " Tagen"}</small></span></Button></>;
+    const tools = <>
+      {pendingReview && <span className="study-save-status" role="status"><LoaderCircle size={15} className="animate-spin" aria-hidden="true" /><span className="sr-only">Speichert …</span></span>}
+      <Button variant="ghost" size="icon" aria-label="Mehr zur Karte" onClick={() => setMenuOpen(true)}><MoreHorizontal aria-hidden="true" /></Button>
+    </>;
     return <section ref={sessionRef} className={"study-session" + (revealed ? " is-revealed" : "") + (compact ? " is-compact" : "") + (vocabulary ? " is-vocabulary" : "") + (pendingReview ? " is-saving" : "")}>
-      <div className="study-topline">
+      {station ? station.head(index, index + 1, queue.length, tools) : <div className="study-topline">
         <Button variant="ghost" size="icon" aria-label="Beenden" disabled={saving && !pendingReview} onClick={pause} title="Lernrunde pausieren; dein Stand bleibt gespeichert"><ArrowLeft aria-hidden="true" /></Button>
         <Progress value={index / queue.length * 100} aria-label="Fortschritt dieser Lernrunde" />
         <span key={currentCardKey} className="study-position">{index + 1} von {queue.length}</span>
-        {pendingReview && <span className="study-save-status" role="status"><LoaderCircle size={15} className="animate-spin" aria-hidden="true" /><span className="sr-only">Speichert …</span></span>}
-        <Button variant="ghost" size="icon" aria-label="Mehr zur Karte" onClick={() => setMenuOpen(true)}><MoreHorizontal aria-hidden="true" /></Button>
-      </div>
+        {tools}
+      </div>}
       {ratingError && <p className="study-rating-error" role="status">{ratingError}</p>}
       {tutorPrompt}
       <article key={currentCardKey} className={"study-card " + (revealed ? "revealed" : "")}><div ref={questionRef} className="study-question">
@@ -605,7 +621,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}><DialogContent className="study-menu"><DialogHeader><DialogTitle>Diese Karte</DialogTitle><DialogDescription className="sr-only">Übungsart, Ton, Einordnung und Deck</DialogDescription></DialogHeader>
         {vocabulary && exercise && <ExerciseChoices exercise={exercise} vocabulary={vocabulary} speech={speech} onChoose={chooseExercise} />}
         <div className="study-menu-group"><h3>Einordnung</h3><CardContext note={linked} topicTitle={linked?.topicId ? getTopicPathLabel(workspace.topics, linked.topicId) : "Ohne Thema"} collectionTitles={memberships.get(card.id) ?? []} priority={priorities.get(card.id) ?? null} suggested={card.priority === undefined && priorities.get(card.id) != null} onOpenNote={onOpenNote} /></div>
-        {!dailyRound && <div className="study-menu-group"><h3>Deck</h3><p>{scopeTitle}</p>{deckPicker}</div>}
+        {!station && <div className="study-menu-group"><h3>Deck</h3><p>{scopeTitle}</p>{deckPicker}</div>}
       </DialogContent></Dialog>
       {deckSwitchDialog}
     </section>;
@@ -619,16 +635,16 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
       <div className="flashcard-start-grid">
         <label className="field flashcard-collection-picker"><span>Lernsammlung</span><select aria-label="Lernsammlung für Lernkarten" value={activeCollectionId} disabled={switchBusy} onChange={event => selectCollection(event.target.value)}><option value="">Alle Lernkarten ({workspace.cards.length})</option>{collections.map(({ collection, cards }) => <option key={collection.id} value={collection.id}>{collection.title} ({cards.length})</option>)}</select></label>
         <div className="flashcard-start-actions" role="group" aria-label="Lernrunde für die aktuelle Auswahl starten">
-          {workspace.cards.length ? <><Button className={due.length ? "primary-action" : "flashcard-due-action"} variant={due.length ? "default" : "outline"} disabled={saving || pendingStart || !due.length} onClick={() => void start(due)}><Play size={16} />Lernrunde starten</Button><Button className={!due.length ? "primary-action" : ""} variant={due.length ? "outline" : "default"} disabled={saving || pendingStart || !visibleCards.length} onClick={() => void start(visibleCards, "all")}><RotateCcw size={16} />Alle Karten üben</Button></> : <Button disabled={saving || pendingStart} onClick={() => onEdit(newFlashcard())}><Plus size={17} />Erste Lernkarte</Button>}
+          {workspace.cards.length ? <><Button className={due.length ? "primary-action" : "flashcard-due-action"} variant={due.length ? "default" : "outline"} disabled={saving || pendingStart || !due.length} onClick={() => void start(due)}><Play size={16} />Lernrunde starten</Button><Button className={!due.length ? "primary-action" : ""} variant={due.length ? "outline" : "default"} disabled={saving || pendingStart || !visibleCards.length} onClick={() => void start(visibleCards, "all")}><RotateCcw size={16} />Alle Karten üben</Button></> : <Button disabled={saving || pendingStart} onClick={() => onEdit?.(newFlashcard())}><Plus size={17} />Erste Lernkarte</Button>}
         </div>
       </div>
       {pendingStart && <p className="flashcard-start-status" role="status"><LoaderCircle size={15} className="animate-spin" />Deine Lernrunde wird gespeichert und vorbereitet …</p>}
       <dl className="flashcard-scope-counts" aria-label="Gesamter Bestand und aktuelle Auswahl">
         <div><dt>{selectedCollection ? "In dieser Sammlung" : "Gesamter Bestand"}</dt><dd>{collectionCards.length}<small> Karten</small></dd></div>
         <div><dt>Aktuelle Auswahl</dt><dd>{visibleCards.length}<small> Karten</small></dd></div>
-        <div className="flashcard-due-count"><dt>Jetzt fällig</dt><dd>{due.length}<small> Karten</small></dd></div>
+        <div className="flashcard-due-count"><dt>Fällig oder neu</dt><dd>{due.length}<small> Karten</small></dd></div>
       </dl>
-      <p className="flashcard-round-hint" role="status">{due.length ? `Die Lernrunde enthält ${due.length} fällige ${due.length === 1 ? "Karte" : "Karten"} aus deiner aktuellen Auswahl.` : next ? `Aktuell keine Karten fällig. Die nächste Karte wird am ${reviewDate(next.dueAt)} fällig. Du kannst vorher alle Karten üben.` : collectionCards.length ? "Keine Karte passt zu deinen Filtern. Passe deine Auswahl an, um zu starten." : "In dieser Auswahl gibt es noch keine Lernkarten."} {visibleCards.length > 0 && "Beim Üben wird dein Lernfortschritt gespeichert."}</p>
+      <p className="flashcard-round-hint" role="status">{due.length ? `Die Lernrunde enthält ${due.length} ${due.length === 1 ? "fällige oder neue Karte" : "fällige oder neue Karten"} aus deiner aktuellen Auswahl.` : next ? `Aktuell keine Karten fällig. Die nächste Karte wird am ${reviewDate(next.dueAt)} fällig. Du kannst vorher alle Karten üben.` : collectionCards.length ? "Keine Karte passt zu deinen Filtern. Passe deine Auswahl an, um zu starten." : "In dieser Auswahl gibt es noch keine Lernkarten."} {visibleCards.length > 0 && "Beim Üben wird dein Lernfortschritt gespeichert."}</p>
       {hasFilters && <div className="flashcard-active-filters" aria-label="Aktive Lernkartenfilter">{topicFilter && <span>{topicFilter === "::unassigned" ? "Ohne Thema" : `${getTopicPathLabel(workspace.topics, topicFilter)} · mit Unterthemen`}</span>}{priorityFilter !== "all" && <span>{priorityFilter === "null" ? "Noch nicht eingestuft" : `${priorityFilter} ${priorityLabels[Number(priorityFilter) as 1 | 2 | 3]}`}</span>}{filter.trim() && <span>Suche: „{filter.trim()}“</span>}<Button type="button" variant="ghost" size="sm" onClick={() => { setTopicSelection({ collectionId: activeCollectionId, value: "" }); setPriorityFilter("all"); setFilter(""); }}><X size={14} />Filter zurücksetzen</Button></div>}
       <details className="flashcard-filters-disclosure">
         <summary><SlidersHorizontal size={16} /><span>Auswahl eingrenzen<small>{activeFilterCount ? `${activeFilterCount} Filter aktiv` : "Thema, Priorität und Suche"}</small></span><ChevronDown size={16} className="flashcard-filter-chevron" /></summary>
@@ -640,9 +656,9 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
         <section className="flashcard-priority-overview" aria-label="Prioritäten in Sammlung und Thema"><h3>Nach Bedeutung für deinen Lernstoff</h3><p>Die Zahlen zeigen alle {topicCards.length} Karten der gewählten Sammlung und des gewählten Themas. Du kannst die Priorität jeder Karte bearbeiten; Wiederholungen folgen deinem Lernfortschritt.</p><div className="flashcard-priority-layers">{layerCounts.map(({ priority, count }) => <Button type="button" variant="ghost" key={priority} className={`flashcard-priority-layer is-priority-${priority}`} aria-pressed={priorityFilter === String(priority)} onClick={() => setPriorityFilter(current => current === String(priority) ? "all" : String(priority) as PriorityFilter)}><span className="flashcard-priority-layer-title">{priority} {priorityLabels[priority]}</span><span className="flashcard-priority-layer-description">{priorityDescriptions[priority]}</span><strong>{count}<small> Karten</small></strong></Button>)}</div><Button type="button" variant="ghost" className="flashcard-unclassified" aria-pressed={priorityFilter === "null"} onClick={() => setPriorityFilter(current => current === "null" ? "all" : "null")}>Noch nicht eingestuft <strong>{unclassifiedCount}</strong></Button></section>
       </details>
     </section>
-    {workspace.cards.length > 0 && <><div className="section-heading"><h2>Lernkarten in deiner Auswahl</h2><span className="flashcard-visible-count">{visibleCards.length} sichtbar · {due.length} fällig</span></div><div className="flashcard-list">{visibleCards.slice(0, listLimit).map(card => {
+    {workspace.cards.length > 0 && <><div className="section-heading"><h2>Lernkarten in deiner Auswahl</h2><span className="flashcard-visible-count">{visibleCards.length} sichtbar · {due.length} fällig oder neu</span></div><div className="flashcard-list">{visibleCards.slice(0, listLimit).map(card => {
       const linked = card.noteId ? notesById.get(card.noteId) : undefined;
-      return <article key={card.id}><span className="flashcard-list-icon"><Layers3 size={20} /></span><div className="flashcard-list-body"><h3>{card.question.replace(/!\[[^\]]*\]\([^)]*\)/g, "Abbildung").replace(/[#*`]/g, "").slice(0, 160)}</h3><p>{Date.parse(card.dueAt) <= clock ? "Bereit zum Lernen" : `Nächste Wiederholung: ${reviewDate(card.dueAt)}`} · {card.reviews} Wiederholungen</p><CardContext note={linked} topicTitle={linked?.topicId ? getTopicPathLabel(workspace.topics, linked.topicId) : "Ohne Thema"} collectionTitles={memberships.get(card.id) ?? []} priority={priorities.get(card.id) ?? null} suggested={card.priority === undefined && priorities.get(card.id) != null} onOpenNote={onOpenNote} /></div><Button type="button" variant="ghost" size="icon" aria-label="Lernkarte bearbeiten" onClick={() => onEdit(card)}><Pencil size={16} /></Button></article>;
+      return <article key={card.id}><span className="flashcard-list-icon"><Layers3 size={20} /></span><div className="flashcard-list-body"><h3>{card.question.replace(/!\[[^\]]*\]\([^)]*\)/g, "Abbildung").replace(/[#*`]/g, "").slice(0, 160)}</h3><p>{Date.parse(card.dueAt) <= clock ? "Bereit zum Lernen" : `Nächste Wiederholung: ${reviewDate(card.dueAt)}`} · {plural(card.reviews, "Wiederholung", "Wiederholungen")}</p><CardContext note={linked} topicTitle={linked?.topicId ? getTopicPathLabel(workspace.topics, linked.topicId) : "Ohne Thema"} collectionTitles={memberships.get(card.id) ?? []} priority={priorities.get(card.id) ?? null} suggested={card.priority === undefined && priorities.get(card.id) != null} onOpenNote={onOpenNote} /></div><Button type="button" variant="ghost" size="icon" aria-label="Lernkarte bearbeiten" onClick={() => onEdit?.(card)}><Pencil size={16} /></Button></article>;
     })}</div>{visibleCards.length > listLimit && <Button type="button" variant="outline" className="flashcard-more" onClick={() => setListLimit(limit => limit + CARD_PORTION)}>Weitere {Math.min(CARD_PORTION, visibleCards.length - listLimit)} von {visibleCards.length - listLimit} anzeigen</Button>}{!visibleCards.length && <p className="flashcard-empty-selection">Keine Karte passt zu diesen Filtern. Wähle eine andere Sammlung, ein anderes Thema oder eine andere Priorität, oder ändere die Suche.</p>}</>}
     {replacementDialog}
   </section>;

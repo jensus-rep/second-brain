@@ -6,14 +6,16 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 
 ## Funktionen
 
-- Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten. Ein Gebiet mit fester Reihenfolge erscheint als Prozesskette, jedes andere als Logikbaum.
+- Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten.
+- Eine Seite je Gebiet mit „Einträge“, „Üben“ und „Skript“. Die Einträge erscheinen bei fester Reihenfolge als Prozesskette, mit Zeitangaben als Zeitstrahl, sonst als Ordner mit Vorschau.
+- „Heute“: Karten, Lesen, Fragen und Denken als eine Runde mit einem Startknopf, zu einem Gebiet oder gemischt. Eine unterbrochene Runde geht an derselben Stelle weiter, auch auf einem anderen Gerät.
 - Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau, Simulation und Zeitstrahl.
 - Zeitstrahl: Weltregionen nebeneinander auf einer Zeitachse, mit Epochen, Ereignissen, Verbindungen zwischen Regionen und einer Linie für „gleichzeitig“. Auf dem Handy läuft die Zeit senkrecht, zwei Regionen nebeneinander.
 - Notizen erstellen, bearbeiten, favorisieren, archivieren und wiederherstellen.
 - Übersetzungen direkt am Wort: indonesischer Grundwortschatz in erkennbar indonesischen Texten automatisch, eigene Wörter und Ausdrücke mit `[Wort](#translation "Übersetzung")`. Per Maus, Tastatur oder Antippen; auf noch verdeckten Lernkarten bleiben die Hilfen ausgeblendet.
 - Eigene Fachthemen und verschachtelte Unterthemen, Tags sowie Verbindungen und automatisch sichtbare Rückverweise.
-- Volltextsuche über Titel, Zusammenfassung, Inhalt, Tags und Themennamen; kombinierbare Filter.
-- Karten- und Listenansicht sowie responsive Navigation.
+- Eine Suche für alles (Strg K): Gebiete, Einträge, Karten, Skriptkapitel, Tags und Aktionen, beste Treffer zuerst.
+- Bibliothek mit Filtern nach Zustand, Gebiet und Tag und wählbarer Reihenfolge.
 - Aufklappbare Themenstruktur mit Eintragszahlen und klickbaren Themenpfaden; Elternansichten und Themenfilter schließen das Wissen ihrer Unterthemen ein.
 - Großzügige Eintragsansicht mit moderner Lesetypografie, Gliederung aus den tatsächlichen Markdown-Überschriften und einklappbaren Metadaten.
 - Verwandte Einträge mit Browsernavigation; nach dem Bearbeiten oder Erstellen einer Lernkarte zurück zum gelesenen Eintrag.
@@ -29,8 +31,7 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 - Sammlungsauswahl und Lernstart gemeinsam im Lernkartenbereich; freies Üben bleibt auch ohne fällige Karten verfügbar.
 - Multiple-Choice-Prüfungssimulationen mit optionalem Zeitlimit und adaptiver Übung, Fehlerjournal und eigenen Testaufgaben. Die letzte gespeicherte Antwort schließt eine vollständig beantwortete Runde automatisch ab.
 - Vorbereitung nach Lernbereichen mit passenden Wissensnotizen, kurzen oder vollständigen Übungsrunden und gespeichertem Arbeitsfortschritt.
-- Lernüberblick mit dauerhaftem Lernfokus, unterbrochenen Einheiten, fälligen Karten, offenen Lernbereichen und direktem Start; letzte Auswertung und Vergleich tatsächlich vergleichbarer Runden.
-- Tutor mit geführten kurzen Kartenrunden, passendem Kurztest, persönlichem Lernplan und Rückmeldung aus gespeicherten Ergebnissen. Eigene Kartenantworten erhalten einen kurzen Vergleich zur Musterantwort.
+- Tutor mit dauerhaftem Lernfokus, geführten kurzen Kartenrunden, passendem Kurztest, persönlichem Lernplan und Rückmeldung aus gespeicherten Ergebnissen; verglichen werden nur tatsächlich vergleichbare Runden. Eigene Kartenantworten erhalten einen kurzen Vergleich zur Musterantwort.
 - Animierte Ergebnisauswertung sowie passende Abbildungen, Diagramme und Vergleiche direkt bei der Antworterklärung.
 - Gespeicherte Lernerinnerungen unter „Heute“ mit Kalenderexport und Alarm.
 - Denktraining mit erzeugten, sich anpassenden Aufgaben zu Muster, Logik, Mathe und sozialen Situationen, Erklärung nach jeder Aufgabe und einer Bibliothek der Denkwerkzeuge.
@@ -44,7 +45,9 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 
 | Bereich | Ort |
 | --- | --- |
-| Typen, Datenvalidierung, Suche, Fortschritt | lib/brain/model.ts |
+| Typen und Datenvalidierung | lib/brain/model.ts |
+| Suche über Gebiete, Einträge, Karten und Skripte | lib/brain/search-all.ts, components/brain/search-dialog.tsx |
+| Tagespaket und Tagesrunde | lib/brain/daily-package.ts, lib/brain/daily-round.ts, components/brain/today-view.tsx, daily-round.tsx, round-questions.tsx, use-daily-round.ts |
 | Skripte, Quellenstände, Leseposition und Lesefassung | lib/brain/scripts.ts, components/brain/scripts.tsx, app/scripts.css |
 | Themenhierarchie, Themenpfade und aufklappbare Struktur | lib/brain/topics.ts, components/brain/topic-tree.tsx |
 | Editierbare Startinhalte für neue Sammlungen | lib/brain/seed.ts |
@@ -52,10 +55,11 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 | Anmeldung und Sessions | lib/server/auth.ts, app/login/, app/api/auth/ |
 | Authentifizierte GET-/PUT-Schnittstelle | app/api/brain/route.ts |
 | Clientseitiges Laden und Speichern | lib/brain/use-brain.ts |
-| Arbeitsoberfläche | components/brain/brain-app.tsx |
+| Rahmen: Navigation, Adressen, Kopfzeile, Handy-Leiste, Kontomenü | components/brain/brain-app.tsx, shell.tsx, use-navigation.ts, lib/brain/routes.ts |
+| Startseite, Gebietsseiten und Bibliothek | components/brain/knowledge-landscape.tsx, area-view.tsx, entry-tree.tsx, area-practice.tsx, area-script.tsx, library-view.tsx |
 | Notiz-, Themen- und Lernpfad-Editoren | components/brain/editors.tsx |
 | Sicherer Markdown-Renderer | components/brain/markdown.tsx |
-| Leseansicht und kompakte Wissensfilter | components/brain/note-reader.tsx, knowledge-filters.tsx |
+| Leseansicht | components/brain/note-reader.tsx |
 | Abbildungen, Diagramme, Uploads | components/brain/visual.tsx, media-toolbar.tsx, app/api/media/ |
 | Lernkarten und Lernansicht | components/brain/flashcards.tsx |
 | Sprachkarten: Format, Übungsarten, Prüfung der Eingabe | lib/brain/vocabulary.ts, components/brain/vocabulary-card.tsx, use-speech.ts |
@@ -64,8 +68,9 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 | Tests, Fehlerjournal und Erinnerungen | components/brain/quizzes.tsx, lib/brain/quiz.ts, quiz-examples.ts |
 | Adaptive Tutorvorschläge und optionaler Azure-OpenAI-Aufruf | lib/brain/learning-tutor.ts, lib/server/tutor-runtime.ts, app/api/tutor/route.ts |
 | Bildsicherungen und Import | lib/brain/backup.ts, components/brain/transfer-dialog.tsx |
-| Design-Tokens, Layout, responsive Gestaltung | app/globals.css |
-| Bibliotheks- und Lesegestaltung | app/reading-workspace.css |
+| Design-Tokens | app/globals.css |
+| Rahmen und Grundformen der Oberfläche, Gestaltung der Ansichten | app/shell.css, app/views.css |
+| Lesegestaltung | app/reading-workspace.css |
 | Themenstruktur und gemeinsame Orientierung | app/topic-hierarchy.css, app/workspace-redesign.css |
 | Wiederverwendbare UI-Primitiven | components/ui/ |
 
@@ -76,6 +81,22 @@ In Produktion liegen Konten, Sammlungen und Bilder in Azure SQL (Tabellen `newho
 Eine Sammlung ist ein versioniertes Dokument und wird atomar gespeichert. Dadurch bleiben Verknüpfungen, Lernpfade und Fortschritte beim Speichern konsistent. Die Update-Abfrage prüft Eigentümer und Revision. Skripte und Testläufe liegen als eigene Datensätze neben der Sammlung (`lib/brain/workspace-parts.ts`), gehören aber zur selben Revision: Eine Speicherung schreibt nur die Datensätze, die sich geändert haben. Bestehende Sammlungen werden bei der ersten Speicherung umgestellt. Ab 32 KB lädt die App die Sammlung gzip-komprimiert hoch; der Server erkennt komprimierte Daten am Inhalt, begrenzt auch die entpackte Größe und nimmt von Zugangsschlüssel-Clients weiterhin unkomprimiertes JSON an. Änderungen, die sich hinter einer laufenden Speicherung anstauen, werden gemeinsam in einer Revision gespeichert; jede behält ihr eigenes Ergebnis. Reicht der Platz einmal nicht, bekommt ein weiterer Bereich über die Liste `WORKSPACE_PARTS` einen eigenen Datensatz.
 
 Eine App-Version von vor der Aufteilung kann eine umgestellte Sammlung nicht lesen und meldet einen Fehler, statt Skripte oder Testläufe zu verlieren. Wer auf eine solche Version zurückgeht, sichert vorher als ZIP oder JSON und spielt die Sicherung danach mit der aktuellen Revision als vollständige Sammlung ein (`PUT /api/brain`).
+
+## Aufbau der Oberfläche
+
+Drei Bereiche führen durch die App: „Start“ (Wissenslandkarte), „Heute“ (Tagesrunde) und „Bibliothek“ (alle Einträge); dazu kommt die Suche. Alles zu einem Gebiet steht auf seiner Seite. Die Werkzeuge zum Pflegen der Sammlung liegen im Kontomenü: Tutor, Denktraining, „Karten verwalten“, „Tests und Verlauf“, „Skripte verwalten“, „Eigene Sammlungen“, Lernpfade, „Themen ordnen“, Verbindungen, „Import und Sicherung“ und Zugangsschlüssel.
+
+Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#gebiet=<id>&ueben`, `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel erscheint die Vorschau neben den Ordnern statt als Blatt darüber.
+
+„Üben“ zeigt den Kartenstand des Gebiets und startet Wiederholungen, neue Karten, Tests und Prüfungssimulationen der zugehörigen Fachthemen. „Sicher“ ist eine Karte ab sieben Tagen Abstand, „fällig“ nur eine bereits wiederholte.
+
+## Tagesrunde
+
+Die Runde unter „Heute“ besteht aus einem Tagespaket (Karten, ein Abschnitt zum Lesen, Fragen) und einer Denkrunde. Ein Paket hat höchstens acht Karten: zuerst fällige des Gebiets, dann neue. Pro Tag kommen höchstens sechs neue dazu. Gelesen wird ein Abschnitt von etwa drei Minuten, ein begonnener Eintrag wird zuerst zu Ende gelesen. „Nur 3 Karten“ ist die kurze Fassung.
+
+Das Paket lernt in einem Gebiet: Solange keines gewählt wurde, folgt es dem gespeicherten Lernfokus. Oben rechts lässt sich das Gebiet wechseln oder „Gemischt“ wählen (`dailyTopic`). Reichen die Karten des Gebiets nicht, füllen fällige Karten aus anderen Gebieten auf.
+
+Fragen gehören immer zum Gelesenen: erst die mit dem Eintrag verknüpften, sonst die aus dem nächstgelegenen Ordner mit Fragen. Gibt es keine, entfällt die Station. Alle Schritte erscheinen sofort und werden in Reihenfolge im Hintergrund gespeichert; ein nicht gespeicherter Schritt verschwindet wieder.
 
 ## Lokal entwickeln
 
@@ -126,7 +147,7 @@ Die Wiedereinstiegsprüfung (`test:reentry`) prüft gespeicherte Kartenpositione
 
 ## Skripte
 
-„Skripte“ ist ein eigener Bereich neben der Wissensbibliothek und auch mobil erreichbar. Ein Skript enthält ein Lernziel, eine Einführung und geordnete Kapitel mit eigenem Markdown-Text. Im Editor lassen sich Kapitel ergänzen, verschieben und entfernen, Fachnotizen verknüpfen und deren Texte ausdrücklich übernehmen. Bearbeitungsstand: Entwurf oder Lesefassung. Fachnotizen bleiben eigenständige Wissensbausteine.
+Eine Lesefassung steht auf der Seite ihres Gebiets unter „Skript“; Anlegen und Bearbeiten liegen unter „Skripte verwalten“. Ein Skript enthält ein Lernziel, eine Einführung und geordnete Kapitel mit eigenem Markdown-Text. Im Editor lassen sich Kapitel ergänzen, verschieben und entfernen, Fachnotizen verknüpfen und deren Texte ausdrücklich übernehmen. Bearbeitungsstand: Entwurf oder Lesefassung. Fachnotizen bleiben eigenständige Wissensbausteine.
 
 Jeder Quellenverweis enthält die Notiz-ID und einen Fingerabdruck aus Titel und Inhalt. Geänderte, archivierte und fehlende Fachnotizen lösen einen Prüfhinweis aus; sie ändern keinen Kapiteltext automatisch. Nach fachlicher Prüfung kann der Quellenstand übernommen werden. Die Kapitelansicht speichert Kapitel und relative Scrollposition serverseitig; Lesen verändert nicht das redaktionelle Änderungsdatum. Kapitel wechseln sofort, auch während einer laufenden Speicherung. Scheitert das Speichern der Leseposition, bleibt Lesen möglich; ein Hinweis bietet das erneute Speichern an. Skripte sind über `#script=<id>` direkt erreichbar und lassen sich als ganzes Dokument lesen oder als Markdown exportieren.
 
@@ -136,9 +157,9 @@ Für vorhandene Fachnotizen zu Forschungsmethoden bietet der Bereich eine vorber
 
 `npm run test:scripts` prüft Anlegen, Kapitelreihenfolge, Quellenänderungen, Weiterlesen nach Neuladen, Wissenssuche, Lernsammlungen, Markdown-/JSON-/ZIP-Export, Wiederherstellung mit ausschließlich im Skript verwendeten Bildern, mobile Breite, Altclientschutz, Revisionskonflikte und Löschen. Der Test ist auf localhost beschränkt und prüft vor Datenänderungen, dass API und `BRAIN_TEST_SQLITE_PATH` denselben lokalen SQLite-Bestand verwenden. Er stellt den Ausgangsbestand wieder her.
 
-## Lernüberblick und Wiedereinstieg
+## Lernfokus und Wiedereinstieg
 
-Unter „Heute“ steht der Lernüberblick mit dem zuletzt gespeicherten Lernfokus. Eine offene Testrunde oder eine pausierte Kartenrunde hat Vorrang. Danach empfiehlt die App den zuletzt falsch beantworteten Lernbereich, fällige Karten, eine offene Vorbereitungseinheit oder einen kurzen Abschlusstest mit höchstens sechs Aufgaben aus mehreren Lernbereichen. Die Begründung steht direkt beim Startknopf. Ein Kurztest lässt sich auch vor Abschluss aller Bereiche gezielt starten; Lösungen bleiben bis zur Abgabe verborgen.
+Der Tutor richtet sich nach dem zuletzt gespeicherten Lernfokus. Eine offene Testrunde oder eine pausierte Kartenrunde hat Vorrang. Danach empfiehlt er den zuletzt falsch beantworteten Lernbereich, fällige Karten, eine offene Vorbereitungseinheit oder einen kurzen Abschlusstest mit höchstens sechs Aufgaben aus mehreren Lernbereichen. Die Begründung steht direkt beim Startknopf. Ein Kurztest lässt sich auch vor Abschluss aller Bereiche gezielt starten; Lösungen bleiben bis zur Abgabe verborgen.
 
 „Lernbereiche bearbeitet“ zählt vollständig beantwortete und abgeschlossene Vorbereitungseinheiten, auch wenn dabei Antworten falsch waren. „Karten bereits wiederholt“ zählt Karten mit mindestens einer gespeicherten Bewertung. Beide Werte beschreiben bearbeitete Inhalte. Die letzte Testauswertung und Hinweise zum Nachschlagen zeigen getrennt, wo noch Unsicherheit besteht. Verbesserungen werden nur bei gleichem Fachthema, Modus, Lernbereich und tatsächlich gleichen Aufgaben angezeigt; geänderte Aufgaben oder gekürzte Althistorie ergeben keinen erfundenen Vergleich.
 
@@ -148,9 +169,9 @@ Die optionalen Workspace-Felder `learningFocus` und `flashcardSession` speichern
 
 Im Lernkartenbereich öffnet „Deck wechseln“ eine durchsuchbare Auswahl mit Kartenzahl, fälligen Karten und gespeicherten Runden. Während einer Runde startet oder setzt die Auswahl das Zieldeck direkt fort; beim Zurückwechseln bleiben Position und Reihenfolge je Deck erhalten. Die Runden liegen serverseitig im optionalen Workspace-Feld `pausedFlashcardSessions`. Karten, die inzwischen in einer anderen Sammlung bewertet wurden, werden beim Fortsetzen übersprungen. Unbewertete Antworten brauchen vor dem Wechsel eine Bestätigung; während einer Speicherung bleibt der Wechsel gesperrt. `npm run test:decks` prüft den Ablauf ausschließlich gegen localhost und die ausgewählte lokale SQLite-Datei.
 
-Unter „Lernsammlungen“ stehen Sammlungen für konkrete Lernziele. Ein Klick öffnet direkt die Detailansicht mit allen enthaltenen Notizen, Fachthemen, Karten, Testaufgaben und Lernpfaden. „Jetzt lernen“ startet die fälligen Karten der Sammlung; wenn keine fällig ist, werden alle Karten geübt. „Lernkarten öffnen“ führt zur Sammlungsauswahl mit zusätzlichen Filtern. Dieselbe Auswahl gilt beim Wechsel zu Tests. Eigene Sammlungen lassen sich aus vorhandenen Inhalten zusammenstellen und mit ihrem Lernziel speichern. Karten zu ausgewählten Notizen gehören automatisch dazu; zusätzliche Karten, Testaufgaben und Lernpfade werden ausdrücklich ausgewählt. Neue Karten und Testaufgaben aus einer ausgewählten Sammlung werden ihr beim Speichern direkt zugeordnet. Ein Inhalt kann mehreren Sammlungen angehören und behält dabei einen gemeinsamen Lernfortschritt.
+Unter „Eigene Sammlungen“ stehen Sammlungen für konkrete Lernziele. Ein Klick öffnet direkt die Detailansicht mit allen enthaltenen Notizen, Fachthemen, Karten, Testaufgaben und Lernpfaden. „Jetzt lernen“ startet die fälligen Karten der Sammlung; wenn keine fällig ist, werden alle Karten geübt. „Lernkarten öffnen“ führt zur Sammlungsauswahl mit zusätzlichen Filtern. Dieselbe Auswahl gilt beim Wechsel zu Tests. Eigene Sammlungen lassen sich aus vorhandenen Inhalten zusammenstellen und mit ihrem Lernziel speichern. Karten zu ausgewählten Notizen gehören automatisch dazu; zusätzliche Karten, Testaufgaben und Lernpfade werden ausdrücklich ausgewählt. Neue Karten und Testaufgaben aus einer ausgewählten Sammlung werden ihr beim Speichern direkt zugeordnet. Ein Inhalt kann mehreren Sammlungen angehören und behält dabei einen gemeinsamen Lernfortschritt.
 
-Unter „Themen“ steht die fachliche Struktur unabhängig von den Lernsammlungen. Im Themeneditor lässt sich ein übergeordnetes Thema wählen; „Unterthema anlegen“ übernimmt die gewählte Ebene. Notizen werden ihrem konkreten Thema zugeordnet und erscheinen auch in seinen Elternansichten. Die optionale Metadatenangabe `parentId` wird im bestehenden Workspace-Dokument gespeichert. Ältere Themen ohne diese Angabe bleiben auf der obersten Ebene. Änderungen erhalten IDs und Lernfortschritte; ungültige Elternverweise und Kreisverknüpfungen werden abgelehnt.
+„Themen ordnen“ zeigt die fachliche Struktur unabhängig von den Lernsammlungen. Im Themeneditor lässt sich ein übergeordnetes Thema wählen; „Unterthema anlegen“ übernimmt die gewählte Ebene. Notizen werden ihrem konkreten Thema zugeordnet und erscheinen auch in seinen Elternansichten. Die optionale Metadatenangabe `parentId` wird im bestehenden Workspace-Dokument gespeichert. Ältere Themen ohne diese Angabe bleiben auf der obersten Ebene. Änderungen erhalten IDs und Lernfortschritte; ungültige Elternverweise und Kreisverknüpfungen werden abgelehnt.
 
 Lernsammlungen öffnen die fachliche Struktur jetzt Ebene für Ebene. Bei einem einzigen Fachthema erscheinen unmittelbar dessen Unterthemen, bei mehreren Fachthemen zunächst die Einstiegsthemen. Themenkarten zählen ausschließlich Notizen der gewählten Sammlung einschließlich ihrer Nachfahren. Noch leere Unterthemen wie Regression und Klassifikation bleiben zur Orientierung sichtbar; Zweige mit ausschließlich ausgeschlossenen Notizen gehören nicht zum Ausschnitt. Ein klickbarer Themenpfad führt zurück; die direkte Themenauswahl zeigt vollständige Pfade. Notizen auf der aktuellen Ebene stehen unter den Themenkarten. „Alle Einträge anzeigen“ ergänzt die Notizen sämtlicher Unterthemen. Automatische Sammlungen bündeln ein Fachthema mit seinen Nachfahren, statt für jedes Unterthema eine eigene Sammlung anzulegen. Falls eine kleinere Sammlung bereits denselben Namen trägt, kennzeichnet „gesamter Themenbestand“ den zusätzlich verfügbaren vollständigen Umfang.
 
@@ -178,7 +199,7 @@ Gespeicherte Einstiegstests, Zwischenchecks und Abschlusstests früherer Wochenp
 
 `npm run test:tutor-week` prüft Speicherfehler, Wiederöffnen, kurze Kartenrunden, eigene Antworten, Aufgaben und den Testvergleich sowie die Darstellung bei 320/390/1440 Pixeln. Es verlangt localhost und bestätigt die SQLite-Datei vor jeder Datenänderung. Für eine zweite lokale Testinstanz kann `NEWHOPE_ISOLATED_DEV=true` mit einer eigenen `NEWHOPE_SQLITE_PATH` und `npm run dev -- --port 5174` verwendet werden; `AZURE_SQL_SERVER` muss dabei leer sein. Der Test erhält die entsprechende Adresse über `BRAIN_TEST_URL` und die lokale Datei über `BRAIN_TEST_SQLITE_PATH`.
 
-„Tutor“ ist über die Seitenleiste, die mobile Hauptnavigation und „Zum Tutor“ auf der Startseite erreichbar. Eine zentrale Aktion startet den nächsten Lernschritt. Unterbrochene Runden haben Vorrang und werden mit ihrem gespeicherten Stand fortgesetzt. Auch noch nicht fällige Karten können geübt werden. Nach einer über den Tutor gestarteten Einheit führt die Rücknavigation wieder dorthin.
+Der Tutor öffnet sich über das Kontomenü. Eine zentrale Aktion startet den nächsten Lernschritt. Unterbrochene Runden haben Vorrang und werden mit ihrem gespeicherten Stand fortgesetzt. Auch noch nicht fällige Karten können geübt werden. Nach einer über den Tutor gestarteten Einheit führt die Rücknavigation wieder dorthin.
 
 Der persönliche Lernplan speichert ein Lernziel, ein optionales Zieldatum und ein Wochenziel von einem bis sieben Lerntagen. Die Wochenaktivität gilt für den gesamten Lernbestand, unabhängig vom aktuell gewählten Fokus. Gespeicherte Übungsantworten, Antworten abgegebener Tests und Kartenbewertungen zählen als Aktivität; das Öffnen der App oder Starten einer leeren Runde zählt nicht. Kalenderwochen, Zieltermine und Lernserien verwenden Europe/Berlin einschließlich Zeitumstellungen.
 
@@ -219,7 +240,7 @@ Die Implementierung folgt der [offiziellen Azure-Dokumentation zur Responses API
 
 ## Lernen mit Tests
 
-Unter „Tests & Übungen“ lassen sich eigene Aufgaben für allgemeine Fachthemen anlegen. „Beispiele hinzufügen“ ergänzt einmalig zwölf editierbare Aufgaben zu Projektmanagement (Scrum) und Produktmanagement (Discovery-Risiken) mit Quellen, drei Schwierigkeitsstufen und Rückmeldungen zu typischen Verwechslungen. Bestehende Inhalte werden dabei erhalten; die Beispiele werden nicht automatisch in bestehende Sammlungen eingespielt.
+Unter „Tests und Verlauf“ lassen sich eigene Aufgaben für allgemeine Fachthemen anlegen. „Beispiele hinzufügen“ ergänzt einmalig zwölf editierbare Aufgaben zu Projektmanagement (Scrum) und Produktmanagement (Discovery-Risiken) mit Quellen, drei Schwierigkeitsstufen und Rückmeldungen zu typischen Verwechslungen. Bestehende Inhalte werden dabei erhalten; die Beispiele werden nicht automatisch in bestehende Sammlungen eingespielt.
 
 Die Vorbereitung ordnet vorhandene Aufgaben nach Lernbereichen und verknüpft passende Wissensnotizen. Für die bestehende Sammlung zum agilen Projektmanagement sind 16 Einheiten mit 191 Aufgaben und 56 Notizen zugeordnet. Eine Kurzrunde wählt möglichst eine Frage pro Schwierigkeitsstufe und bevorzugt seltener beantwortete Aufgaben. Für Einheiten mit vier bis 30 Aufgaben lässt sich auch der gesamte Fragenbestand üben. Eine vollständig beantwortete und abgeschlossene Vorbereitungsrunde markiert die Einheit als bearbeitet; diese Markierung beschreibt den Arbeitsfortschritt. Ergebnisse und Fortschritt bleiben über die gespeicherten Runden beim Neuladen und in Sicherungen erhalten.
 
@@ -247,7 +268,7 @@ Für die Einrichtung bei einem weiteren Nutzer und den Ablauf vom Moodle-Link ü
 
 Neue Inhalte lassen sich über die Oberfläche erfassen. Für vorbereitete Inhalte oder größere Änderungen:
 
-1. Aktuellen Bestand über „Import & Datensicherung“ exportieren.
+1. Aktuellen Bestand über „Import und Sicherung“ exportieren.
 2. Notizen und Metadaten im JSON bearbeiten. Die IDs bestehender Notizen, Themen und Lernschritte beibehalten.
 3. Die validierte Datei importieren und das Ersetzen bewusst bestätigen.
 
@@ -267,7 +288,7 @@ Abbildungen und Diagramme öffnen in Originalgröße. Auf dem Handy nutzt die An
 
 ## Denktraining und Fortschritt
 
-Unter „Lernen“ › „Denktraining“ startet eine Runde mit sechs Aufgaben (Schwerpunkt „Sozial“: vier). Die Aufgaben werden aus einem Startwert erzeugt (`lib/brain/thinking-*.ts`), eine neu geladene Runde zeigt also dieselbe Aufgabe. Ob ein Schluss zwingend folgt, prüft der Code über alle möglichen Welten beziehungsweise die Wahrheitstafel; bei Reihenfolgen ist die Lösung immer eindeutig. Nur die Situationsaufgaben sind von Hand geschrieben (`thinking-social.ts`).
+Eine Denkrunde ist die letzte Station der Tagesrunde; unter „Denktraining“ startet jederzeit eine weitere mit sechs Aufgaben (Schwerpunkt „Sozial“: vier). Die Aufgaben werden aus einem Startwert erzeugt (`lib/brain/thinking-*.ts`), eine neu geladene Runde zeigt also dieselbe Aufgabe. Ob ein Schluss zwingend folgt, prüft der Code über alle möglichen Welten beziehungsweise die Wahrheitstafel; bei Reihenfolgen ist die Lösung immer eindeutig. Nur die Situationsaufgaben sind von Hand geschrieben (`thinking-social.ts`).
 
 Jede Disziplin hat eine Stufe von 1 bis 10. In den ersten fünf Aufgaben einer Disziplin hebt jede saubere Antwort die Stufe um eins (Einstufung), danach braucht es zwei saubere Antworten in Folge; eine falsche Antwort senkt sie um eins. Antworten mit Hinweis zählen als gelöst, heben die Stufe aber nicht. Mit Zeitlimit zählt eine abgelaufene Aufgabe als falsch.
 
@@ -275,7 +296,7 @@ Gespeichert wird nur `thinking` im Arbeitsraum: Stufen, Tageswerte, die letzten 
 
 ## Lernen mit Karten
 
-Unter „Lernkarten“ eigene Fragen und Antworten erstellen, oder im Notizleser „Lernkarte erstellen“ wählen. Eine Lernrunde zeigt fällige Karten. Erst nach dem Aufdecken erscheinen die Bewertungen. „Noch üben“ plant zehn Minuten später; „Gewusst“ steigert den Abstand auf 1, 3, 7, 14 und höchstens 30 Tage. Eine neue Runde wird vor der Anzeige gespeichert. Jede Bewertung speichert Kartenfortschritt und nächste Position atomar. Die nächste Karte erscheint sofort; Bewertungen werden in Reihenfolge im Hintergrund gespeichert, höchstens fünf bleiben gleichzeitig unbestätigt. Ein Speicherfehler führt zur ersten nicht gespeicherten Karte zurück, mit aufgedeckter Antwort und eigenem Text, damit sie erneut bewertet werden kann. „Beenden“ pausiert die Runde für den späteren Wiedereinstieg. Ältere Sammlungen ohne Lernkarten bleiben kompatibel. Termine werden in UTC gespeichert und für Europe/Berlin angezeigt.
+Unter „Karten verwalten“ eigene Fragen und Antworten erstellen, oder im Notizleser „Lernkarte erstellen“ wählen. Eine Lernrunde zeigt fällige Karten. Erst nach dem Aufdecken erscheinen die Bewertungen. „Noch üben“ plant zehn Minuten später; „Gewusst“ steigert den Abstand auf 1, 3, 7, 14 und höchstens 30 Tage. Eine neue Runde wird vor der Anzeige gespeichert. Jede Bewertung speichert Kartenfortschritt und nächste Position atomar. Die nächste Karte erscheint sofort; Bewertungen werden in Reihenfolge im Hintergrund gespeichert, höchstens fünf bleiben gleichzeitig unbestätigt. Ein Speicherfehler führt zur ersten nicht gespeicherten Karte zurück, mit aufgedeckter Antwort und eigenem Text, damit sie erneut bewertet werden kann. „Beenden“ pausiert die Runde für den späteren Wiedereinstieg. Ältere Sammlungen ohne Lernkarten bleiben kompatibel. Termine werden in UTC gespeichert und für Europe/Berlin angezeigt.
 
 Eine Sprachkarte trägt die deutsche Bedeutung als Frage und in der Antwort einen Codeblock `vokabel` mit JSON nach `lib/brain/vocabulary.ts`: `sprache`, `satz`, `woerter` als Paare aus Wort und Bedeutung, optional `hinweis`. Der Editor füllt den Block über „Kartenart“. Die Übungsart richtet sich nach dem Wiederholungsabstand und lässt sich unter „Mehr zur Karte“ wechseln; fehlt eine passende Stimme, ersetzt „Verstehen“ das Hören.
 
@@ -315,4 +336,4 @@ Benötigte App-Einstellungen der Web App:
 | `SESSION_SECRET` | Mindestens 32 zufällige Zeichen zum Signieren der Sessions |
 | `NEWHOPE_SETUP_TOKEN` | Einmaliger Einrichtungscode für das erste Konto; wird aus dem GitHub-Secret gleichen Namens gesetzt |
 
-Beim ersten Aufruf zeigt `/login` die Kontoeinrichtung. Sie verlangt den Einrichtungscode und ist gesperrt, sobald ein Konto existiert. Danach die ZIP-Sicherung über „Import & Datensicherung“ einspielen.
+Beim ersten Aufruf zeigt `/login` die Kontoeinrichtung. Sie verlangt den Einrichtungscode und ist gesperrt, sobald ein Konto existiert. Danach die ZIP-Sicherung über „Import und Sicherung“ einspielen.

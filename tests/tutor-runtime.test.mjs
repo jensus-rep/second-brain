@@ -75,7 +75,7 @@ test("disabled mode gives an immediate rule-based action without external calls 
   assert.equal(response.source, "rules");
   assert.equal(response.revision, 7);
   assert.equal(response.action.kind, "review-cards");
-  assert.match(response.message, /Wiederholung/);
+  assert.match(response.message, /^1 Karte ist fällig oder neu\./);
   assert.equal(state.calls.length, 0);
   assert.deepEqual(state.reads, ["owner-alpha", "owner-alpha"]);
   assert.deepEqual(state.data, before);

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { getTopicAncestors } from "./topics.ts";
 import { answerComparisonSchema } from "./answer-comparison.ts";
 
 const id = z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
@@ -61,8 +60,9 @@ export const quizRunSchema = z.object({
   if (run.tutorSessionId && (run.mode !== "exam" || run.questions.length > 3 || run.cardCheckpoint || run.tutorWeekCheckpoint || run.preparationConcept || run.questions.some(question => question.subject !== run.subject))) {
     ctx.addIssue({ code: "custom", path: ["tutorSessionId"], message: "Eine Tutor-Einheit braucht einen eigenen Kurztest mit höchstens drei Aufgaben." });
   }
-  if (run.dailyPackageId && (run.mode !== "exam" || run.questions.length > 3 || run.tutorSessionId || run.cardCheckpoint || run.tutorWeekCheckpoint || run.tutorWeekStartedOn || run.preparationConcept || run.examSimulation || run.questions.some(question => question.subject !== run.subject))) {
-    ctx.addIssue({ code: "custom", path: ["dailyPackageId"], message: "Die Abschlussfragen eines Tagespakets brauchen einen eigenen Kurztest mit höchstens drei Aufgaben." });
+  // Rounds saved by earlier versions of the daily package are exams; new ones answer right away.
+  if (run.dailyPackageId && (run.questions.length > 3 || run.tutorSessionId || run.cardCheckpoint || run.tutorWeekCheckpoint || run.tutorWeekStartedOn || run.preparationConcept || run.examSimulation || run.questions.some(question => question.subject !== run.subject))) {
+    ctx.addIssue({ code: "custom", path: ["dailyPackageId"], message: "Die Fragen eines Tagespakets brauchen eine eigene Runde mit höchstens drei Aufgaben." });
   }
   if (run.cardCheckpoint && (run.mode !== "exam" || Date.parse(run.cardCheckpoint.reviewedAt) > Date.parse(run.startedAt))) {
     ctx.addIssue({ code: "custom", path: ["cardCheckpoint"], message: "Ein Kartentest braucht einen Testmodus und bereits gespeicherte Bewertungen." });
@@ -129,6 +129,8 @@ export const dailyPackageSchema = z.object({
     ctx.addIssue({ code: "custom", message: "Die Inhalte eines Tagespakets müssen eindeutig sein." });
   }
 });
+// The Gebiet the daily package learns in; null mixes all of them.
+export const dailyTopicSchema = z.object({ topicId: id.nullable(), updatedAt: z.string().datetime() });
 export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0) });
 export const noteReadSchema = z.object({ noteId: id, section: z.string().max(200), readAt: z.string().datetime() });
 export const tutorWeekSchema = z.object({
@@ -259,6 +261,7 @@ export const workspaceSchema = z.object({
   tutorSession: tutorSessionSchema.optional(),
   tutorWeek: tutorWeekSchema.optional(),
   dailyPackage: dailyPackageSchema.optional(),
+  dailyTopic: dailyTopicSchema.optional(),
   dailyPackageDays: z.array(dailyPackageDaySchema).max(800).optional(),
   noteReads: z.array(noteReadSchema).max(1000).optional(),
   cardReviewDays: z.array(cardReviewDaySchema).max(3000).optional(),
@@ -373,6 +376,11 @@ export type LearningReminder = z.infer<typeof learningReminderSchema>;
 export type Snapshot = { workspace: Workspace; revision: number };
 export const emptyWorkspace: Workspace = { schemaVersion: 1, notes: [], topics: [], paths: [], completedStepIds: [], cards: [], quizQuestions: [], quizRuns: [], learningReminders: [], learningCollections: [] };
 
+/** A new card, on request prepared from an entry. */
+export function newFlashcard(note?: Note): Flashcard {
+  return { id: crypto.randomUUID(), question: note?.title ?? "", answer: note?.summary ?? "", noteId: note?.id ?? null, priority: null, dueAt: new Date().toISOString(), intervalDays: 0, reviews: 0 };
+}
+
 export function reviewCard(card: Flashcard, known: boolean, now = new Date()): Flashcard {
   // An overdue card that is still known has proven the whole gap since its last
   // review, so the next step starts from that gap instead of the planned interval.
@@ -384,33 +392,6 @@ export function reviewCard(card: Flashcard, known: boolean, now = new Date()): F
 
 export function normalizeTags(value: string): string[] {
   return [...new Set(value.split(",").map(s => s.trim().toLocaleLowerCase("de")).filter(Boolean))];
-}
-type SearchText = { title: string; tags: string; summary: string; content: string };
-const searchTexts = new WeakMap<Note, SearchText>();
-function searchText(note: Note): SearchText {
-  let text = searchTexts.get(note);
-  if (!text) searchTexts.set(note, text = { title: note.title.toLocaleLowerCase("de"), tags: note.tags.join(" ").toLocaleLowerCase("de"), summary: note.summary.toLocaleLowerCase("de"), content: note.content.toLocaleLowerCase("de") });
-  return text;
-}
-/** Without a query newest first; with a query the best match first: title, then tags, topic, summary and text. */
-export function searchNotes(notes: Note[], query: string, topics: Topic[] = []): Note[] {
-  const newest = (a: Note, b: Note) => b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0;
-  const terms = query.toLocaleLowerCase("de").trim().split(/\s+/).filter(Boolean);
-  if (!terms.length) return [...notes].sort(newest);
-  const topicNames = new Map(topics.map(topic => [topic.id, [...getTopicAncestors(topics, topic.id), topic].map(item => item.title).join(" ").toLocaleLowerCase("de")]));
-  const scored: { note: Note; score: number }[] = [];
-  for (const note of notes) {
-    const text = searchText(note), topic = note.topicId ? topicNames.get(note.topicId) ?? "" : "";
-    let score = 0;
-    for (const term of terms) {
-      const at = text.title.indexOf(term);
-      const points = at === 0 ? 60 : at > 0 ? (/[\s(„"/-]/.test(text.title[at - 1]) ? 45 : 30) : text.tags.includes(term) ? 20 : topic.includes(term) ? 12 : text.summary.includes(term) ? 8 : text.content.includes(term) ? 3 : 0;
-      if (!points) { score = 0; break; }
-      score += points;
-    }
-    if (score) scored.push({ note, score });
-  }
-  return scored.sort((a, b) => b.score - a.score || newest(a.note, b.note)).map(item => item.note);
 }
 export function pathProgress(path: LearningPath, completed: string[]) {
   const done = path.steps.filter(step => completed.includes(step.id)).length;

@@ -8,7 +8,7 @@
 
 .quiz-result-overline { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .quiz-result-overline .eyebrow { color: var(--muted-foreground); font-size: 10px; letter-spacing: .12em; }
-.quiz-result-completed { display: inline-flex; align-items: center; gap: 5px; color: #0c8478; font-size: 12px; }
+.quiz-result-completed { display: inline-flex; align-items: center; gap: 5px; color: var(--good); font-size: 12px; }
 .quiz-result-hero { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 28px; align-items: center; padding: 26px 0; }
 .quiz-result-ring { position: relative; width: 148px; height: 148px; }
 .quiz-result-ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
@@ -30,10 +30,10 @@
 .quiz-result-stat dt { display: flex; align-items: center; gap: 7px; color: var(--foreground-soft); font-size: 12px; }
 .quiz-result-stat dt svg { flex-shrink: 0; }
 .quiz-result-stat dd { margin: 7px 0 0; color: var(--foreground); font-size: 26px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.quiz-result-stat.is-correct { border-color: #e1f4f1; background: #e1f4f1; }
-.quiz-result-stat.is-correct dt, .quiz-result-stat.is-correct dd { color: #0c8478; }
-.quiz-result-stat.is-incorrect { border-color: #efdfd8; background: #fdf9f6; }
-.quiz-result-stat.is-incorrect dt, .quiz-result-stat.is-incorrect dd { color: #98583d; }
+.quiz-result-stat.is-correct { border-color: var(--good-soft); background: var(--good-soft); }
+.quiz-result-stat.is-correct dt, .quiz-result-stat.is-correct dd { color: var(--good); }
+.quiz-result-stat.is-incorrect { border-color: var(--bad-soft); background: var(--bad-soft); }
+.quiz-result-stat.is-incorrect dt, .quiz-result-stat.is-incorrect dd { color: var(--bad); }
 .quiz-result-next { display: flex; gap: 12px; align-items: flex-start; padding: 18px; border-radius: 10px; background: var(--accent); }
 .quiz-result-next > svg { flex-shrink: 0; color: var(--muted-foreground); margin-top: 2px; }
 .quiz-result-next > div { min-width: 0; }

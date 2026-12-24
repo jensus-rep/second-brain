@@ -32,7 +32,7 @@ export function FlashcardDeckPicker({ decks, selectedId, disabled, studying, onS
           {matches.map(deck => <div role="listitem" key={deck.id}>
             <button type="button" className={"flashcard-deck-option" + (deck.id === selectedId ? " is-selected" : "")} disabled={disabled || studying && !deck.count} aria-label={`${deck.title} auswählen`} aria-current={deck.id === selectedId ? "true" : undefined} onClick={() => { setOpen(false); onSelect(deck.id); }}>
               <span className="flashcard-deck-icon"><Layers3 size={19} aria-hidden="true" /></span>
-              <span className="flashcard-deck-copy"><strong>{deck.title}</strong><span>{deck.count} Karten · {deck.due} fällig{!deck.count && " · noch leer"}</span>{deck.remaining > 0 && <small><Clock3 size={12} aria-hidden="true" />{deck.remaining} in deiner gespeicherten Runde</small>}</span>
+              <span className="flashcard-deck-copy"><strong>{deck.title}</strong><span>{deck.count} Karten · {deck.due} fällig oder neu{!deck.count && " · noch leer"}</span>{deck.remaining > 0 && <small><Clock3 size={12} aria-hidden="true" />{deck.remaining} in deiner gespeicherten Runde</small>}</span>
               {deck.id === selectedId && <Check size={18} className="flashcard-deck-selected" aria-hidden="true" />}
             </button>
           </div>)}

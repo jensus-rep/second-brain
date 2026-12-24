@@ -1,37 +1,72 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, ChevronLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Topic, Workspace } from "@/lib/brain/model";
+import { subjectAreas } from "@/lib/brain/area-practice";
+import { rootTopicId } from "@/lib/brain/areas";
 import { areaChain, areaTimeline } from "@/lib/brain/content-blocks";
+import { formatNumber } from "@/lib/brain/format";
+import { shortTitle } from "@/lib/brain/knowledge-map";
+import type { LearningAction } from "@/lib/brain/learning-resume";
+import type { Topic } from "@/lib/brain/model";
+import type { AreaTab } from "@/lib/brain/routes";
 import { getTopicAncestors } from "@/lib/brain/topics";
-import { TimelineView } from "./timeline";
+import { AreaPractice } from "./area-practice";
+import { AreaScript } from "./area-script";
 import { ChainView } from "./chain";
-import { LogicTree } from "./logic-tree";
+import { EntryTree } from "./entry-tree";
 import { Gallery, galleryTopics } from "./gallery";
+import { useKnowledge } from "./knowledge-context";
+import { PageHead, useShell, ViewLink } from "./shell";
+import { TimelineView } from "./timeline";
 
-/** One Gebiet: a chain where the order is fixed, a timeline with its galleries where it has one, otherwise a logic tree. */
-export function AreaView({ workspace, root, focusId, onMap, onList, onNewNote }: { workspace: Workspace; root: Topic; focusId?: string; onMap: () => void; onList: () => void; onNewNote: () => void }) {
-  const found = useMemo(() => areaChain(workspace.notes, workspace.topics, root.id), [workspace.notes, workspace.topics, root.id]);
-  const timeline = useMemo(() => found ? null : areaTimeline(workspace.notes, workspace.topics, root.id), [found, workspace.notes, workspace.topics, root.id]);
-  const galleries = useMemo(() => timeline ? galleryTopics(workspace.notes, workspace.topics, root.id) : [], [timeline, workspace.notes, workspace.topics, root.id]);
+const TAB_LABELS: Record<AreaTab, string> = { entries: "Einträge", practice: "Üben", script: "Skript" };
+
+/**
+ * One Gebiet with everything that belongs to it: its entries, practising them and its script.
+ * The entries are a chain where their order is fixed, a timeline with galleries where they have dates, otherwise folders.
+ */
+export function AreaView({ root, focusId, tab, now, saving, onAction, onNewNote, onRead }: {
+  root: Topic; focusId: string; tab: AreaTab; now: number; saving: boolean;
+  onAction: (action: LearningAction) => void; onNewNote: () => void; onRead: (scriptId: string, chapterId?: string) => void;
+}) {
+  const { workspace, status } = useKnowledge()!;
+  const { leave, openLibrary } = useShell();
+  const { notes, topics } = workspace;
+  const chain = useMemo(() => areaChain(notes, topics, root.id)?.chain, [notes, topics, root.id]);
+  const timeline = useMemo(() => chain ? null : areaTimeline(notes, topics, root.id), [chain, notes, topics, root.id]);
+  const galleries = useMemo(() => timeline ? galleryTopics(notes, topics, root.id) : [], [timeline, notes, topics, root.id]);
   // Opened on a folder, the Gebiet starts with that folder's gallery.
-  const [tab, setTab] = useState(() => focusId ? [focusId, ...getTopicAncestors(workspace.topics, focusId).map(topic => topic.id)].find(id => galleries.some(topic => topic.id === id)) ?? "" : "");
-  const gallery = galleries.find(topic => topic.id === tab);
-  return <section className={found ? "area-view" : "area-view atlas-board"} aria-label={root.title}>
-    <div className="k-head">
-      <button type="button" className="area-back" aria-label="Landkarte" title="Landkarte" onClick={onMap}><ChevronLeft size={20} aria-hidden="true" /></button>
-      <h1>{root.title}</h1>
-      <div className="k-actions">
-        <Button variant="outline" onClick={onList} aria-label="Alle Einträge" title="Alle Einträge"><BookOpen size={18} /><span>Alle Einträge</span></Button>
-        <Button variant="outline" size="icon" onClick={onNewNote} aria-label="Neue Notiz" title="Neue Notiz"><Plus size={18} /></Button>
-      </div>
-    </div>
-    {galleries.length > 0 && <div className="area-tabs" role="group" aria-label="Ansicht">
-      <button type="button" aria-pressed={!gallery} onClick={() => setTab("")}>Zeitstrahl</button>
-      {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={event => { setTab(topic.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}>{topic.title}</button>)}
+  const galleryFor = (id: string) => [id, ...getTopicAncestors(topics, id).map(topic => topic.id)].find(topicId => galleries.some(topic => topic.id === topicId)) ?? "";
+  const [galleryId, setGalleryId] = useState(() => galleryFor(focusId));
+  const [shownFocus, setShownFocus] = useState(focusId);
+  if (focusId !== shownFocus) { setShownFocus(focusId); setGalleryId(galleryFor(focusId)); }
+  const gallery = galleries.find(topic => topic.id === galleryId);
+  const entries = useMemo(() => notes.filter(note => !note.archived && rootTopicId(topics, note.topicId) === root.id).length, [notes, topics, root.id]);
+  const { cards, due } = status.ofTopic(root.id);
+  const hasTests = useMemo(() => [...subjectAreas(workspace).values()].includes(root.id), [workspace, root.id]);
+  const scripts = (workspace.scripts ?? []).filter(script => script.status === "ready" && rootTopicId(topics, script.topicId) === root.id);
+  const tabs: AreaTab[] = ["entries", ...(cards || hasTests ? ["practice" as const] : []), ...(scripts.length ? ["script" as const] : [])];
+  const shown = tabs.includes(tab) ? tab : "entries";
+  return <section className={"area-view" + (shown === "entries" && timeline ? " atlas-board" : "")} aria-label={root.title}>
+    <PageHead title={root.title} short={shortTitle(root.title)} back={{ label: "Zurück", onClick: () => leave({ view: "home" }) }} account={false}>
+      <Button variant="outline" size="icon" onClick={onNewNote} aria-label="Neue Notiz" title="Neue Notiz"><Plus aria-hidden="true" /></Button>
+    </PageHead>
+    {/* A timeline needs the height; without other parts of the Gebiet the line would only repeat a number. */}
+    {(tabs.length > 1 || !timeline) && <div className="sb-area-line">
+      {tabs.length > 1 && <nav className="sb-tabs" aria-label="Bereich des Gebiets">{tabs.map(id => <ViewLink key={id} to={{ view: "area", topicId: focusId, tab: id }} replace aria-current={id === shown ? "page" : undefined}>{TAB_LABELS[id]}</ViewLink>)}</nav>}
+      <p><button type="button" className="sb-text-link" onClick={() => openLibrary({ areaId: root.id })}><b>{formatNumber(entries)}</b> {entries === 1 ? "Eintrag" : "Einträge"}</button>{cards > 0 && <> · <b>{formatNumber(cards)}</b> {cards === 1 ? "Karte" : "Karten"}</>}{due > 0 && <> · <b>{formatNumber(due)}</b> fällig</>}</p>
     </div>}
-    {found ? <ChainView chain={found.chain} focusTopicId={focusId} /> : gallery ? <Gallery key={gallery.id} topic={gallery} /> : timeline ? <TimelineView key={root.id} timeline={timeline} standalone /> : <LogicTree key={root.id + focusId} rootId={root.id} focusId={focusId} />}
+    {shown === "practice" ? <AreaPractice area={root} now={now} saving={saving} onAction={onAction} />
+      : shown === "script" ? <AreaScript scripts={scripts} onRead={onRead} />
+      : chain ? <ChainView chain={chain} focusTopicId={focusId} />
+      : timeline ? <>
+        {galleries.length > 0 && <div className="area-tabs" role="group" aria-label="Ansicht">
+          <button type="button" aria-pressed={!gallery} onClick={() => setGalleryId("")}>Zeitstrahl</button>
+          {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={event => { setGalleryId(topic.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}>{topic.title}</button>)}
+        </div>}
+        {gallery ? <Gallery key={gallery.id} topic={gallery} /> : <TimelineView timeline={timeline} standalone />}
+      </> : <EntryTree root={root} focusId={focusId} now={now} />}
   </section>;
 }

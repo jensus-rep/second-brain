@@ -74,7 +74,7 @@
 .vocab-keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .vocab-keys > button { width: 44px; height: 44px; border-radius: 12px; background: var(--k-soft); font-size: 1.1875rem; }
 .vocab-verdict { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-weight: 600; color: #a04a00; }
-.vocab-verdict[data-correct="true"] { color: #0b776c; }
+.vocab-verdict[data-correct="true"] { color: var(--good); }
 .vocab-solution { margin: 0; font-size: clamp(1.75rem, 7vw, 2.625rem); font-weight: 600; line-height: 1.16; letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere; }
 .vocab-solution u { text-decoration-color: #a04a00; text-decoration-thickness: 3px; text-underline-offset: 5px; }
 .vocab-meaning { margin: 10px 0 0; font-size: 1.25rem; }
