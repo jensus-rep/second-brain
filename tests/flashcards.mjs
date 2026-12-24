@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { referenceAnswerComparison } from "../lib/brain/answer-comparison.ts";
 import { brainBody, isBrainSave, storedRow } from "./brain-request.mjs";
 import { openView, ownAnswer } from "./navigation.mjs";
+import { settled } from "./settled.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Flashcard tests may only change localhost.");
@@ -34,6 +35,7 @@ await page.route(origin + "/api/tutor/compare", async route => {
 });
 
 async function snapshot() {
+  await settled(page);
   const response = await page.request.get(origin + "/api/brain");
   assert.equal(response.status(), 200);
   return response.json();

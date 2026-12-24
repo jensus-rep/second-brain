@@ -9,7 +9,8 @@ import type { Note, Topic } from "@/lib/brain/model";
 import { getTopicPathLabel } from "@/lib/brain/topics";
 import { GlossaryContext, type GlossaryApi } from "./glossary-context";
 import { Markdown } from "./markdown";
-import { Diagram, Figure } from "./visual";
+import { Diagram } from "./diagram";
+import { Figure } from "./visual";
 
 type Visit = { noteId: string; term: string };
 const MAX_RELATED = 8;

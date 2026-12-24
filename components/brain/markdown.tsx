@@ -2,7 +2,8 @@
 import { Children, isValidElement, memo, useMemo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Diagram, Figure } from "./visual";
+import { Diagram } from "./diagram";
+import { Figure } from "./visual";
 import { GlossaryTerm, rehypeGlossary, useGlossary } from "./glossary-context";
 import { isPrivateImage } from "@/lib/brain/media";
 import { GLOSSARY_TAG } from "@/lib/brain/glossary";

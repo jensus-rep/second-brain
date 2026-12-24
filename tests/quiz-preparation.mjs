@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { openView } from "./navigation.mjs";
+import { settled } from "./settled.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Preparation tests may only mutate localhost.");
@@ -18,6 +19,7 @@ const otherConcept = "Entscheidungsrahmen";
 let initial;
 
 async function snapshot() {
+  await settled(page);
   const response = await page.request.get(origin + "/api/brain");
   assert.equal(response.status(), 200, "Authenticated local snapshot");
   return response.json();
@@ -141,7 +143,7 @@ try {
   await click(`Lerninhalt öffnen: ${notes[0].title}`, preparation);
   let reader = page.getByRole("dialog", { name: notes[0].title, exact: true });
   await expect(reader).toBeVisible();
-  await expect(reader.locator(".diagram-zoom img")).toBeVisible();
+  await expect(reader.locator(".diagram-zoom .drawing")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(reader).toHaveCount(0);
   await click("Lerneinheit üben", preparation);
@@ -154,8 +156,8 @@ try {
   await answer(run.questions[0], [run.questions[0].correctOptionIds[0]], run.id, 1);
   await expect(page.getByRole("heading", { name: "Nicht ganz richtig", exact: true })).toBeVisible();
   const material = page.getByRole("region", { name: "Passender Lerninhalt", exact: true });
-  await expect(material.locator(".diagram-zoom img")).toBeVisible();
-  await expect.poll(() => material.locator(".diagram-zoom img").evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect(material.locator(".diagram-zoom .drawing")).toBeVisible();
+  await expect.poll(() => material.locator(".diagram-zoom .drawing").evaluate(image => image.getBoundingClientRect().width > 0)).toBe(true);
   await expect(material.locator(".markdown-table-scroll table")).toHaveCount(1);
   await expect(material.locator("table tbody tr")).toHaveCount(3);
   await mobileFits("Practice feedback with diagram and comparison");

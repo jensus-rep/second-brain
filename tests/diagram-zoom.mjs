@@ -17,7 +17,9 @@ try {
     await editor.getByRole("tab", { name: "Vorschau", exact: true }).click();
     const trigger = editor.getByRole("button", { name: "Diagramm vergrößern", exact: true });
     await expect(trigger).toBeVisible({ timeout: 60000 });
-    const previewWidth = await trigger.locator("img").evaluate(img => img.getBoundingClientRect().width);
+    const previewWidth = await trigger.locator(".drawing").evaluate(img => img.getBoundingClientRect().width);
+    // The full size of a drawing is 1.6 times its size in the text.
+    const naturalWidth = await trigger.locator(".drawing").evaluate(img => img.viewBox.baseVal.width * 1.6);
     await trigger.click({ timeout: 60000 });
     const dialog = page.getByRole("dialog", { name: "Diagramm", exact: true });
     await expect.poll(async () => {
@@ -30,7 +32,7 @@ try {
     await expect.poll(() => image.evaluate(img => img.getBoundingClientRect().width)).toBeGreaterThan(0);
     const openingZoom = await dialog.locator("output").innerText();
     assert.ok(parseInt(openingZoom, 10) <= 150, "SVG diagrams open at no more than 150 %");
-    assert.ok(await image.evaluate(img => img.getBoundingClientRect().width <= img.naturalWidth + 1), "Opening never exceeds the intrinsic size");
+    assert.ok(await image.evaluate((img, natural) => img.getBoundingClientRect().width <= natural + 1, naturalWidth), "Opening never exceeds the intrinsic size");
     assert.ok(await image.evaluate(img => img.getBoundingClientRect().width) > previewWidth, "Opening actually enlarges the diagram beyond the preview");
     await dialog.getByRole("button", { name: "Diagramm einpassen" }).click();
     const cdp = await page.context().newCDPSession(page);
@@ -48,7 +50,7 @@ try {
     const enlarge = dialog.getByRole("button", { name: "Diagramm weiter vergrößern" });
     while (await enlarge.isEnabled()) await enlarge.click();
     assert.ok(parseInt(await dialog.locator("output").innerText(), 10) >= 600);
-    assert.ok(await image.evaluate(img => img.getBoundingClientRect().width >= img.naturalWidth * 4 - 1), "Zoom can reach four times intrinsic size even for large diagrams");
+    assert.ok(await image.evaluate((img, natural) => img.getBoundingClientRect().width >= natural * 4 - 1, naturalWidth), "Zoom can reach four times intrinsic size even for large diagrams");
     const bounds = await region.evaluate(el => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }));
     assert.ok(bounds.x > 0 || bounds.y > 0, "Zoom creates a scrollable image");
     for (const direction of [-1, 1]) {
@@ -59,7 +61,7 @@ try {
         await touch("touchEnd", []);
       }
       const edge = await region.evaluate(el => {
-        const image = el.querySelector("img").getBoundingClientRect(), rect = el.getBoundingClientRect();
+        const image = el.querySelector(".drawing").getBoundingClientRect(), rect = el.getBoundingClientRect();
         return { left: el.scrollLeft, top: el.scrollTop, maxX: el.scrollWidth - el.clientWidth, maxY: el.scrollHeight - el.clientHeight, imageLeft: image.left - rect.left, imageRight: image.right - rect.right, imageTop: image.top - rect.top, imageBottom: image.bottom - rect.bottom };
       });
       if (direction === -1) {
@@ -74,12 +76,12 @@ try {
     await expect(dialog.locator("output")).toHaveText("100 %");
     assert.equal(await region.evaluate(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight), false, "Reset fits the whole diagram");
     await dialog.getByRole("button", { name: "Originalgröße anzeigen" }).click();
-    await expect.poll(() => image.evaluate(img => Math.abs(img.getBoundingClientRect().width - img.naturalWidth))).toBeLessThan(1);
+    await expect.poll(() => image.evaluate((img, natural) => Math.abs(img.getBoundingClientRect().width - natural), naturalWidth)).toBeLessThan(1);
     const originalZoom = await dialog.locator("output").innerText();
     const originalWidth = await image.evaluate(img => img.getBoundingClientRect().width);
     const rotated = viewport.width < viewport.height ? { width: 844, height: 390 } : { width: 390, height: 844 };
     await page.setViewportSize(rotated);
-    await expect.poll(() => image.evaluate(img => Math.abs(img.getBoundingClientRect().width - img.naturalWidth))).toBeLessThan(1);
+    await expect.poll(() => image.evaluate((img, natural) => Math.abs(img.getBoundingClientRect().width - natural), naturalWidth)).toBeLessThan(1);
     assert.ok(Math.abs(await image.evaluate(img => img.getBoundingClientRect().width) - originalWidth) < 1, "Rotation preserves readable image scale");
     await page.setViewportSize(viewport);
     await expect(dialog.locator("output")).toHaveText(originalZoom);

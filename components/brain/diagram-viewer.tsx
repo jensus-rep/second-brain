@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Minus, Plus, RotateCcw, Scan } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { Drawing } from "@/lib/brain/diagram-marks";
+import { DrawingImage } from "./drawing-image";
 
 type Point = { x: number; y: number };
 
@@ -10,7 +12,24 @@ type Point = { x: number; y: number };
 // diagrams and large uploads alike), so every figure opens at most at 150 %.
 const OPEN_ZOOM = 1.5;
 
-export function DiagramViewer({ src, alt = "Diagramm" }: { src: string; alt?: string }) {
+/** Escape closes the enlarged view only, not the dialog below it. */
+export function useLightboxEscape(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); close(); }
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [open, close]);
+}
+
+// A drawing already has a readable size in the text, so its full size here is larger.
+const DRAWING_SCALE = 1.6;
+
+export function DiagramViewer({ src, drawing: opened, alt = "Diagramm" }: { src?: string; drawing?: Drawing; alt?: string }) {
+  // Turning the phone redraws the picture in the text; the open view keeps the one it started with.
+  const [drawing] = useState(opened);
   const viewportRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -55,20 +74,22 @@ export function DiagramViewer({ src, alt = "Diagramm" }: { src: string; alt?: st
 
   const measure = useCallback(() => {
     const viewport = viewportRef.current, image = imageRef.current;
-    if (!viewport?.clientWidth || !viewport.clientHeight || !image?.naturalWidth || !image.naturalHeight) return;
-    const fit = Math.min(viewport.clientWidth / image.naturalWidth, viewport.clientHeight / image.naturalHeight, 1);
-    const nextSize = { width: image.naturalWidth * fit, height: image.naturalHeight * fit, naturalWidth: image.naturalWidth };
+    const naturalWidth = drawing ? drawing.width * DRAWING_SCALE : image?.naturalWidth, naturalHeight = drawing ? drawing.height * DRAWING_SCALE : image?.naturalHeight;
+    if (!viewport?.clientWidth || !viewport.clientHeight || !naturalWidth || !naturalHeight) return;
+    const fit = Math.min(viewport.clientWidth / naturalWidth, viewport.clientHeight / naturalHeight, 1);
+    const nextSize = { width: naturalWidth * fit, height: naturalHeight * fit, naturalWidth };
     if (nextSize.width === sizeRef.current.width && nextSize.height === sizeRef.current.height) return;
     // Original size can also equal 100% of the fitted view. Track the user's
     // fit choice separately so rotating back to portrait keeps labels readable.
     const openZoom = Math.min(1 / fit, OPEN_ZOOM);
     const nextZoom = !sizeRef.current.width ? openZoom : fitted.current ? 1 : zoomRef.current * sizeRef.current.width / nextSize.width;
     changeZoom(nextZoom, undefined, undefined, nextSize, true);
-  }, [changeZoom]);
+  }, [changeZoom, drawing]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
+    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(viewport);
     return () => observer.disconnect();
@@ -122,7 +143,8 @@ export function DiagramViewer({ src, alt = "Diagramm" }: { src: string; alt?: st
       }}
       onPointerMove={pointerMove} onPointerUp={releasePointer} onPointerCancel={releasePointer} onLostPointerCapture={releasePointer}>
       <div className="diagram-canvas" style={{ width: size.width * zoom, height: size.height * zoom }}>
-        <img ref={imageRef} src={src} alt={alt} draggable={false} onLoad={measure} style={{ width: size.width ? size.width * zoom : undefined, height: size.height ? size.height * zoom : undefined }} />
+        {drawing ? <DrawingImage drawing={drawing} width={size.width * zoom} height={size.height * zoom} />
+          : <img ref={imageRef} src={src} alt={alt} draggable={false} onLoad={measure} style={{ width: size.width ? size.width * zoom : undefined, height: size.height ? size.height * zoom : undefined }} />}
       </div>
     </div>
   </div>;

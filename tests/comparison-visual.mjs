@@ -40,20 +40,12 @@ try {
   await expect(reader.locator(".comparison-card")).toHaveCount(0);
   await expect(reader.getByRole("img", { name: "Diagramm", exact: true })).toHaveCount(3, { timeout: 60000 });
   await expect(reader.locator(".diagram-error")).toHaveCount(0);
-  assert.deepEqual(await reader.locator('.diagram-figure img').evaluateAll(images => images.flatMap(image => {
-    const source = decodeURIComponent(image.src.slice(image.src.indexOf(",") + 1));
-    const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
-    const svg = document.importNode(parsed.documentElement, true);
-    svg.style.cssText = "position:fixed;left:-10000px;top:0;opacity:0;pointer-events:none";
-    document.body.appendChild(svg);
-    try {
-      const view = svg.viewBox.baseVal;
-      const content = svg.getBBox();
-      const clipped = content.x < view.x - 1 || content.y < view.y - 1
-        || content.x + content.width > view.x + view.width + 1
-        || content.y + content.height > view.y + view.height + 1;
-      return clipped ? [svg.id] : [];
-    } finally { svg.remove(); }
+  assert.deepEqual(await reader.locator(".diagram-figure .drawing").evaluateAll(drawings => drawings.flatMap(svg => {
+    const view = svg.viewBox.baseVal, content = svg.getBBox();
+    const clipped = content.x < view.x - 1 || content.y < view.y - 1
+      || content.x + content.width > view.x + view.width + 1
+      || content.y + content.height > view.y + view.height + 1;
+    return clipped ? [svg.textContent] : [];
   })), [], "Reduced motion preserves all diagram nodes inside the SVG viewBox");
   await expect(reader.getByRole("link", { name: "Quelle", exact: true })).toHaveAttribute("href", "https://example.org/wissen");
   await expect(reader.locator("table strong")).toHaveText("Sammeln");

@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isBrainSave } from "./brain-request.mjs";
 import { openView } from "./navigation.mjs";
+import { settled } from "./settled.mjs";
 
 // Walks the round of the day end to end: cards, reading, questions and thinking. All writes go to a verified loopback SQLite store.
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
@@ -20,6 +21,7 @@ const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 
 async function snapshot() {
+  await settled(page);
   const response = await page.request.get(api);
   assert.equal(response.status(), 200);
   return response.json();

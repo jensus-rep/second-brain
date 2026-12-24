@@ -50,7 +50,13 @@ try {
     const reader = page.getByRole("dialog", { name: note.title, exact: true });
     await expect(reader).toBeVisible();
     for (const image of await reader.locator(".figure-zoom img, .diagram-zoom img").all()) await loaded(image);
-    await expect(reader.locator(".diagram-zoom img")).toHaveCount(3, { timeout: 60000 });
+    // The flowchart and the mind map are drawings of the app; the sequence diagram still comes from Mermaid.
+    await expect(reader.locator(".diagram-zoom .drawing")).toHaveCount(2, { timeout: 60000 });
+    await expect(reader.locator(".diagram-zoom img")).toHaveCount(1, { timeout: 60000 });
+    for (const drawing of await reader.locator(".diagram-zoom .drawing").all()) {
+      const size = await drawing.evaluate(svg => ({ shown: svg.getBoundingClientRect().width, own: svg.viewBox.baseVal.width, text: Math.min(...[...svg.querySelectorAll("text")].map(text => text.getBoundingClientRect().height)) }));
+      assert.ok(size.shown > 0 && Math.abs(size.shown - size.own) < 1.5 && size.text > 14, `Drawings keep their readable size: ${JSON.stringify(size)}`);
+    }
     for (const diagram of await reader.locator(".diagram-zoom img").all()) {
       const dimensions = await diagram.evaluate(img => {
         const svg = new DOMParser().parseFromString(decodeURIComponent(img.src.split(",")[1]), "image/svg+xml").documentElement;
@@ -64,7 +70,7 @@ try {
     if (width === 390) await page.screenshot({ path: `.sites-runtime/qa/mobile-${engine.name()}-reader.png`, animations: "disabled" });
     await reader.locator(".diagram-zoom").first().click();
     const lightbox = page.locator(".diagram-lightbox");
-    await loaded(lightbox.locator("img"));
+    await expect(lightbox.locator(".drawing")).toBeVisible();
     await fits(lightbox);
     if (width === 390) await page.screenshot({ path: `.sites-runtime/qa/mobile-${engine.name()}-diagram.png`, animations: "disabled" });
     const viewport = lightbox.locator(".diagram-viewport");
@@ -111,7 +117,7 @@ try {
     const editorBounds = await editor.boundingBox();
     assert.ok(editorBounds.x >= 0 && editorBounds.x + editorBounds.width <= width + 1);
     await editor.getByRole("tab", { name: "Vorschau", exact: true }).click();
-    await loaded(editor.locator(".diagram-zoom img").first());
+    await expect(editor.locator(".diagram-zoom .drawing").first()).toBeVisible();
     await fits(editor); await fits(editor.locator(".markdown-preview"));
     await editor.getByRole("button", { name: "Abbrechen", exact: true }).click();
     await reader.getByRole("button", { name: "Schließen", exact: true }).click();

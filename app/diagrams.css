@@ -1,0 +1,15 @@
+/* Own drawings: black lines on white and one accent, straight on the page without a frame. Colours live in drawing-image.tsx. */
+.diagram-figure[data-own="true"] { margin: 32px 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.drawing-frame { width: 100%; min-height: 90px; font-family: var(--font-sans); }
+.diagram-zoom:has(> .drawing) { width: 100%; border-radius: 16px; }
+.drawing { display: block; max-width: 100%; margin-inline: auto; overflow: visible; }
+.diagram-zoom > .drawing { height: auto; }
+.diagram-canvas > .drawing { max-width: none; margin: 0; font-family: var(--font-sans); user-select: none; }
+.diagram-viewport:has(.drawing) { background: #fff; }
+/* A tap on the drawing enlarges it; the sign would cover text on small screens. */
+.diagram-zoom:has(> .drawing) .expand-label { top: 0; right: 0; bottom: auto; border: 0; border-radius: 12px; background: #fff; opacity: 0; transition: opacity .15s; }
+@media (hover: hover) { .diagram-zoom:has(> .drawing):hover .expand-label { opacity: 1; } }
+.diagram-zoom:focus-visible .expand-label { opacity: 1; }
+.quiz-learning-note .diagram-figure[data-own="true"], .term-preview-visual .diagram-figure[data-own="true"] { margin: 12px 0; }
+/* On grey ground a drawing keeps a white sheet, so the labels on its lines show no patches. */
+:is(.quiz-learning-material, .quiz-explanation, .markdown-preview) .diagram-figure[data-own="true"] { padding: 16px; border-radius: 16px; background: #fff; }

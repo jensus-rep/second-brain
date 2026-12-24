@@ -63,7 +63,8 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 | Notiz-, Themen- und Lernpfad-Editoren | components/brain/editors.tsx |
 | Sicherer Markdown-Renderer | components/brain/markdown.tsx |
 | Leseansicht | components/brain/note-reader.tsx |
-| Abbildungen, Diagramme, Uploads | components/brain/visual.tsx, media-toolbar.tsx, app/api/media/ |
+| Abbildungen, Uploads | components/brain/visual.tsx, media-toolbar.tsx, app/api/media/ |
+| Diagramme: Quelle lesen, Form wählen, zeichnen | lib/brain/diagram-graph.ts, diagram-drawing.ts, diagram-flow.ts, diagram-signs.ts, diagram-scenes.ts, components/brain/diagram.tsx |
 | Lernkarten und Lernansicht | components/brain/flashcards.tsx |
 | Sprachkarten: Format, Übungsarten, Prüfung der Eingabe | lib/brain/vocabulary.ts, components/brain/vocabulary-card.tsx, use-speech.ts |
 | Begriffsvorschau in Lernkarten | lib/brain/glossary.ts, components/brain/term-preview.tsx, glossary-context.tsx |
@@ -292,7 +293,7 @@ Das Format ist in lib/brain/model.ts beschrieben. Ein Import ersetzt den gesamte
 
 Der Markdown-Renderer verwendet react-markdown und remark-gfm: Überschriften, Listen, Tabellen, Zitate, Code, Links und private Bilder. Tabellen werden als Tabellen angezeigt und können bei Bedarf horizontal gescrollt werden; die gespeicherten Inhalte bleiben erhalten. Bilder über „Bild einfügen“ hochladen; Bildunterschriften stehen im Markdown-Titel. Externe Bilder werden nicht automatisch abgerufen. HTML wird nicht ausgeführt.
 
-„Diagramm einfügen“ legt eine editierbare Mermaid-Vorlage an. Unterstützt sind klassische flowchart/graph-Diagramme, sequenceDiagram und mindmap. HTML, Konfigurationsdirektiven, externe Ressourcen und Bildformen sind ausgeschlossen. Das Ergebnis wird mit DOMPurify bereinigt und als isoliertes SVG-Bild angezeigt.
+„Diagramm einfügen“ legt eine editierbare Mermaid-Vorlage an. Unterstützt sind klassische flowchart/graph-Diagramme, sequenceDiagram und mindmap. HTML, Konfigurationsdirektiven, externe Ressourcen und Bildformen sind ausgeschlossen. Ablaufdiagramme und Mindmaps zeichnet die App selbst (`lib/brain/diagram-*.ts`, `components/brain/diagram.tsx`): schwarze Linien auf Weiß und eine Akzentfarbe. Der Akzent füllt die Stelle, an der das Lesen beginnt, und färbt Linien, die zurückführen. Die Form ergibt sich aus der Quelle: Schrittfolge, Kreislauf, Auswahl, Themenkacheln mit Zeichen oder Verzweigung. Jede Zeichnung wird für die vorhandene Breite berechnet, deshalb bleibt die Schrift auch auf dem Handy lesbar. Ein paar Sprachdiagramme erscheinen als Szene oder Satzbausteine (`diagram-scenes.ts`, erkannt an ihren Schritten). Sequenzdiagramme und Schreibweisen, die die App nicht liest, übernimmt weiterhin Mermaid; dieses Ergebnis wird mit DOMPurify bereinigt und als isoliertes SVG-Bild angezeigt. `tests/diagram-drawing.test.mjs` prüft Form, Ränder, Überlappungen und Vollständigkeit der Texte.
 
 Interaktive Lernformen stehen wie Diagramme als Codeblock im Markdown: `kette`, `entscheidung`, `zuordnen`, `satzbau`, `simulation` oder `zeitstrahl`, der Inhalt ist JSON nach `lib/brain/content-blocks.ts`. Eine `kette`, deren Stationen mit `thema` auf Unterthemen verweisen, macht das Gebiet ihrer Notiz zur Prozesskette. Ohne Kette zeigt ein Gebiet mit `zeitstrahl`-Blöcken alle Blöcke seiner Notizen als einen Zeitstrahl: Jede Notiz bringt ihre Regionen mit, `reihenfolge` und `verbindungen` stehen am besten in der Einstiegsnotiz. Fehlerhafte Blöcke zeigen den Fehler und den Quelltext.
 

@@ -44,10 +44,8 @@ try {
   await dialog.getByRole("tab", { name: "Vorschau", exact: true }).click();
   await expect(dialog.getByRole("img", { name: "Vom Gedanken zur Anwendung", exact: true })).toBeVisible({ timeout: 60000 });
   await expect(dialog.getByRole("img", { name: "Diagramm", exact: true })).toBeVisible({ timeout: 60000 });
-  assert.equal(await dialog.getByRole("img", { name: "Diagramm", exact: true }).evaluate(img => img.complete && img.naturalWidth > 0), true);
-  const diagramSource = await dialog.getByRole("img", { name: "Diagramm", exact: true }).getAttribute("src");
-  assert.match(decodeURIComponent(diagramSource.split(",")[1]), /<text[\s>]/);
-  assert.match(decodeURIComponent(diagramSource.split(",")[1]), /Gedanke/);
+  await expect(dialog.locator(".drawing text").first()).toHaveText("1");
+  await expect(dialog.locator(".drawing text", { hasText: "Gedanke" })).toBeVisible();
   await dialog.getByRole("button", { name: "Vom Gedanken zur Anwendung vergrößern" }).click();
   await page.getByRole("dialog", { name: "Vom Gedanken zur Anwendung", exact: true }).waitFor();
   await page.keyboard.press("Escape");
