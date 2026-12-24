@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { DAILY_PACKAGE_DECK, emptyWorkspace, quizRunSchema, reviewCard, workspaceSchema } from "../lib/brain/model.ts";
 import { recordCardReview } from "../lib/brain/learning-tutor.ts";
 import { recommendLearning, resumableFlashcardSession } from "../lib/brain/learning-resume.ts";
+import { projectManagementLearning } from "../lib/brain/project-management-learning.ts";
+import { questionNoteIds } from "../lib/brain/quiz-content.ts";
 import { DAILY_NEW_CARDS, DAILY_PACKAGE_CARDS, DAILY_REVIEW_CARDS, NEW_CARDS_PER_DAY, dailyPackageStatus, dailySeries, markDailyReading, noteSections, proposeDailyPackage, settleDailyPackage, startDailyPackage, validateDailyPackageQuiz, withRoomForDailyRun } from "../lib/brain/daily-package.ts";
 
 const now = Date.parse("2026-11-08T08:00:00.000Z");
@@ -161,11 +163,46 @@ test("the series forgives a single missed day but not two", () => {
   assert.equal(dailySeries(log(["2026-11-05"]), "2026-11-08"), 0);
 });
 
-test("questions fall back from the note to its field to the weakest overall", () => {
-  const onlyB = fixture({ quizQuestions: [question("q5", ["n2"], "Fach B")], notes: [note("n1", "a1")], cards: [] });
-  assert.equal(proposeDailyPackage({ ...onlyB, cards: [] }, false, now).subject, "Fach B", "global fallback");
-  const unrelated = fixture({ quizQuestions: [question("q6", ["n3"], "Fach C"), question("q7", ["n2"], "Fach B")], notes: [note("n1", "a1", { title: "Quellen: A" }), note("n3", "a1", { content: "kurz" }), note("n2", "b")] });
-  assert.ok(proposeDailyPackage(unrelated, false, now).questionIds.length > 0);
+test("questions belong to the reading: its entry, then its folder, otherwise none", () => {
+  const topic = (id, parentId) => ({ id, title: id, description: "", color: "blue", parentId });
+  const topics = [topic("sprachen", null), topic("indonesisch", "sprachen"), topic("alltag", "indonesisch"), topic("franzoesisch", "sprachen")];
+  const notes = [note("a-lesen", "alltag"), note("b-ordner", "alltag"), note("c-kurs", "indonesisch"), note("d-frz", "franzoesisch"), note("e-frei", "sprachen")];
+  // The curriculum starts with "a-lesen"; the other entries only offer questions.
+  const propose = (quizQuestions, extra = {}) => proposeDailyPackage(fixture({ topics, notes, cards: [], quizQuestions, ...extra }), false, now);
+  const own = question("q-own", ["a-lesen"]), folder = question("q-folder", ["b-ordner"]), course = question("q-course", ["c-kurs"]), french = question("q-french", ["d-frz"], "Französisch");
+  assert.equal(propose([own]).reading.noteId, "a-lesen");
+  assert.deepEqual(propose([french, course, folder, own]).questionIds, ["q-own"]);
+  assert.deepEqual(propose([french, course, folder]).questionIds, ["q-folder"], "the nearest folder wins");
+  assert.deepEqual(propose([french, course]).questionIds, ["q-course"], "then the folder above");
+  assert.deepEqual([propose([french]).subject, propose([french]).questionIds], [null, []], "never from a sibling field");
+  assert.deepEqual(propose([question("q-loose", undefined)]).questionIds, [], "a question without a link fits no reading");
+  assert.deepEqual(propose([folder], { notes: notes.map(item => item.id === "b-ordner" ? { ...item, archived: true } : item) }).questionIds, [], "archived entries offer none");
+  const open = fixture({ topics, notes: [note("e-frei", "sprachen"), note("d-frz", "franzoesisch")], cards: [], quizQuestions: [french], noteReads: [{ noteId: "e-frei", section: "Erster Abschnitt", readAt: past }] });
+  assert.equal(proposeDailyPackage({ ...open, dailyPackage: undefined }, false, now).reading.noteId, "e-frei");
+  assert.deepEqual(proposeDailyPackage(open, false, now).questionIds, [], "an entry directly in a Gebiet has no folder");
+});
+
+test("questions on entries read or answered before come first in a folder", () => {
+  const notes = [note("n1", "a1", { title: "Alpha" }), note("n8", "a1", { title: "Beta" }), note("n9", "a1", { title: "Gamma" })];
+  const quizQuestions = [question("q1", ["n8"]), question("q2", ["n8"]), question("q3", ["n9"]), question("q4", ["n9"])];
+  const read = (noteId, section) => ({ noteId, section, readAt: past });
+  const data = fixture({ notes, cards: [], quizQuestions, noteReads: [read("n1", "Erster Abschnitt"), read("n9", "Erster Abschnitt"), read("n9", "Zweiter Abschnitt")] });
+  assert.equal(proposeDailyPackage(data, false, now).reading.noteId, "n1");
+  assert.deepEqual(proposeDailyPackage(data, false, now).questionIds, ["q3", "q4", "q1"]);
+});
+
+test("the audited link of a question survives a new wording", () => {
+  const [id, { noteIds: [noteId] }] = Object.entries(projectManagementLearning.questions)[0];
+  const reworded = question(id, undefined, projectManagementLearning.subject);
+  assert.deepEqual(questionNoteIds(reworded), projectManagementLearning.questions[id].noteIds);
+  assert.deepEqual(questionNoteIds({ ...reworded, noteIds: ["n1"] }), ["n1"], "an own link wins");
+  assert.deepEqual(questionNoteIds({ ...reworded, subject: "Anderes Fach" }), []);
+  const data = fixture({ notes: [note(noteId, "a1")], cards: [], quizQuestions: [reworded] });
+  assert.deepEqual(proposeDailyPackage(data, false, now).questionIds, [id]);
+});
+
+test("without any entry to read the weakest questions remain", () => {
+  assert.deepEqual(proposeDailyPackage(fixture({ notes: [], cards: [], quizQuestions: [question("q5", undefined, "Fach B")] }), false, now).questionIds, ["q5"]);
 });
 
 test("the shared round limit only ever gives up older daily rounds", () => {

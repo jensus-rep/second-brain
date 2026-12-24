@@ -4,9 +4,9 @@ import { activateFlashcardSession, flashcardSessionForCollection } from "./flash
 import { collectionItems, flashcardPriority, learningCollections } from "./learning-collections.ts";
 import type { LearningAction } from "./learning-resume.ts";
 import { tutorDate } from "./learning-tutor.ts";
-import { withLearningNotes } from "./quiz-content.ts";
+import { questionNoteIds } from "./quiz-content.ts";
 import { latestQuestionResults } from "./quiz-preparation.ts";
-import { getTopicAncestors } from "./topics.ts";
+import { getTopicAncestors, getTopicDescendantIds } from "./topics.ts";
 
 export const DAILY_REVIEW_CARDS = 5;
 export const DAILY_PACKAGE_CARDS = 8;
@@ -151,10 +151,6 @@ function chooseCards(workspace: Workspace, plan: ReadingPlan, reading: Reading |
   return { cardIds: [...review, ...added].map(card => card.id), newCards: added.length };
 }
 
-function linkedQuestions(workspace: Workspace) {
-  return workspace.quizQuestions.map(question => withLearningNotes(question, workspace.notes));
-}
-
 type Reading = { noteId: string; section: string; domain: string };
 type ReadingPlan = ReturnType<typeof readingPlan>;
 const NO_RANK = Number.MAX_SAFE_INTEGER;
@@ -238,31 +234,44 @@ export function withRoomForDailyRun(workspace: Workspace): Workspace {
   return oldest ? { ...workspace, quizRuns: workspace.quizRuns.filter(run => run.id !== oldest.id) } : workspace;
 }
 
-// Questions prove the section just read. Without linked ones, the weakest task
-// of the same field is used, then the weakest task overall.
-function chooseQuestions(workspace: Workspace, questions: QuizQuestion[], noteId: string | null) {
-  if (!questions.length || !hasRoomForRun(workspace)) return { subject: null, questionIds: [] };
-  const latest = latestQuestionResults(questions, workspace.quizRuns);
+// Questions belong to the reading: those on the same entry, otherwise those from the nearest
+// folder that has some. The Gebiet itself is too wide, a text in one language would bring tasks
+// in another. Without a match the package has no questions.
+function questionPool(workspace: Workspace, noteId: string | null): QuizQuestion[] {
+  const questions = workspace.quizQuestions;
+  if (!noteId) return questions;
+  const direct = questions.filter(question => questionNoteIds(question).includes(noteId));
+  if (direct.length) return direct;
+  const topicOf = new Map(workspace.notes.filter(note => !note.archived).map(note => [note.id, note.topicId]));
+  const topicId = topicOf.get(noteId);
+  const folders = topicId ? [...getTopicAncestors(workspace.topics, topicId).map(topic => topic.id), topicId].slice(1).reverse() : [];
+  for (const folder of folders) {
+    const scope = getTopicDescendantIds(workspace.topics, folder);
+    const near = questions.filter(question => questionNoteIds(question).some(id => scope.has(topicOf.get(id) ?? "")));
+    if (near.length) return near;
+  }
+  return [];
+}
+
+function chooseQuestions(workspace: Workspace, noteId: string | null) {
+  const pool = hasRoomForRun(workspace) ? questionPool(workspace, noteId) : [];
+  if (!pool.length) return { subject: null, questionIds: [] };
+  const latest = latestQuestionResults(pool, workspace.quizRuns);
+  // What was read or answered before comes first, then the weakest result.
+  const read = new Set([noteId, ...(workspace.noteReads ?? []).map(entry => entry.noteId)]);
+  const known = (question: QuizQuestion) => latest.has(question.id) || questionNoteIds(question).some(id => read.has(id));
   const rank = (question: QuizQuestion) => { const result = latest.get(question.id); return !result ? 1 : result.correct ? 2 : 0; };
-  const order = (a: QuizQuestion, b: QuizQuestion) => rank(a) - rank(b) ||
+  const order = (a: QuizQuestion, b: QuizQuestion) => Number(known(b)) - Number(known(a)) || rank(a) - rank(b) ||
     (latest.get(a.id)?.answeredAt ?? "").localeCompare(latest.get(b.id)?.answeredAt ?? "") || a.difficulty - b.difficulty || a.id.localeCompare(b.id);
-  const domainOfTopic = domains(workspace);
-  const noteById = new Map(workspace.notes.map(note => [note.id, note]));
-  const domain = noteId ? domainOfTopic(noteById.get(noteId)?.topicId ?? null) : null;
-  const direct = noteId ? questions.filter(question => question.noteIds?.includes(noteId)) : [];
-  const sameField = domain ? questions.filter(question => question.noteIds?.some(id => domainOfTopic(noteById.get(id)?.topicId ?? null) === domain)) : [];
-  const pool = direct.length ? direct : sameField.length ? sameField : questions;
-  const subject = [...pool].sort(order)[0].subject;
-  const direct_ = pool.filter(question => question.subject === subject).sort(order);
-  return { subject, questionIds: direct_.slice(0, DAILY_QUESTIONS).map(question => question.id) };
+  const sorted = [...pool].sort(order), subject = sorted[0].subject;
+  return { subject, questionIds: sorted.filter(question => question.subject === subject).slice(0, DAILY_QUESTIONS).map(question => question.id) };
 }
 
 export function proposeDailyPackage(workspace: Workspace, short: boolean, now: number, plan = readingPlan(workspace)): DailyProposal | null {
   const next = chooseReading(workspace, plan, now);
   const cards = chooseCards(workspace, plan, next, short, now);
-  const questions = linkedQuestions(workspace);
   const reading = short || !next ? null : { noteId: next.noteId, section: next.section };
-  const quiz = short ? { subject: null, questionIds: [] as string[] } : chooseQuestions(workspace, questions, reading?.noteId ?? null);
+  const quiz = short ? { subject: null, questionIds: [] as string[] } : chooseQuestions(workspace, reading?.noteId ?? null);
   if (!cards.cardIds.length && !reading && !quiz.questionIds.length) return null;
   const note = reading && workspace.notes.find(item => item.id === reading.noteId);
   const words = note ? noteSections(note).find(section => section.key === reading!.section)?.words ?? 0 : 0;

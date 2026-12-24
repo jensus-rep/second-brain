@@ -23,6 +23,14 @@ export function withLearningNotes(question: QuizQuestion, notes?: Note[]): QuizQ
   return { ...question, noteIds: available ? mapping.noteIds.filter(id => available.has(id)) : mapping.noteIds };
 }
 
+/**
+ * The notes a question belongs to. The audited link counts for the question itself, also after
+ * its wording was edited; only material that explains the answer stays bound to the exact wording.
+ */
+export function questionNoteIds(question: QuizQuestion): string[] {
+  return question.noteIds ?? (question.subject === projectManagementLearning.subject ? projectManagementLearning.questions[question.id]?.noteIds : undefined) ?? [];
+}
+
 // ZIP imports replace private media UUIDs. Keep every other part of a validated,
 // standalone image unchanged so captions, alt text and syntax must still agree.
 // This is matching metadata only and is never passed to the Markdown renderer.
