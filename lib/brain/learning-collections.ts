@@ -61,9 +61,20 @@ function fallbackId(prefix: string, value: string): string {
   return prefix + "-" + flashcardContentFingerprint({ question: value, answer: "" });
 }
 
+const PARTS = ["learningCollections", "notes", "topics", "quizQuestions", "paths"] as const;
+const assembled = new WeakMap<Flashcard[], { from: Workspace; collections: LearningCollection[] }>();
+/** All learning collections. They are put together anew only when one of the lists they come from was replaced. */
+export function learningCollections(workspace: Workspace): LearningCollection[] {
+  const known = assembled.get(workspace.cards);
+  if (known && PARTS.every(part => known.from[part] === workspace[part])) return known.collections;
+  const collections = assembleCollections(workspace);
+  assembled.set(workspace.cards, { from: { ...workspace }, collections });
+  return collections;
+}
+
 // Saved collections win over proposals with the same ID. Defaults do not alter
 // the workspace and never bring in missing items from another user's collection.
-export function learningCollections(workspace: Workspace): LearningCollection[] {
+function assembleCollections(workspace: Workspace): LearningCollection[] {
   const collections = [...(workspace.learningCollections ?? [])];
   const collectionIds = new Set(collections.map(collection => collection.id));
   for (const proposal of curatedLearningCollections.collections) {

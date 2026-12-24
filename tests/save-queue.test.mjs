@@ -130,3 +130,16 @@ test("a rejected batch cancels all of its operations", async () => {
   assert.deepEqual(await Promise.all(saves), [true, false, false]);
   assert.equal(queue.busy, false);
 });
+
+test("a write waits until the view was drawn and takes along what came in meanwhile", async () => {
+  const drawn = deferred(), sent = [];
+  const queue = createSaveQueue(async operation => { sent.push([operation]); return true; }, () => {}, async operations => { sent.push(operations); return operations.map(() => true); }, () => drawn.promise);
+  const first = queue.enqueue("first");
+  assert.equal(queue.busy, true, "from the tap on the queue is busy");
+  const second = queue.enqueue("second", { queue: true });
+  await Promise.resolve();
+  assert.deepEqual(sent, []);
+  drawn.resolve();
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.deepEqual([sent, queue.busy], [[["first", "second"]], false]);
+});

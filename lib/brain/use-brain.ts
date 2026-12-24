@@ -22,6 +22,14 @@ async function putWorkspace(body: string, compress: boolean, method: "PUT" | "PA
   });
 }
 
+/** Resolves once the browser has drawn what a tap changed. A hidden page draws nothing, there a moment is enough. */
+const afterPaint = () => new Promise<void>(resolve => {
+  const timer = setTimeout(resolve, 80);
+  requestAnimationFrame(() => { setTimeout(() => { clearTimeout(timer); resolve(); }, 0); });
+});
+/** Lets waiting taps through between two long pieces of work. */
+const breathe = () => new Promise<void>(resolve => { setTimeout(resolve, 0); });
+
 async function sha256Hex(bytes: Uint8Array) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -57,6 +65,7 @@ export function useBrain(cacheKey?: string) {
         // The previous state lets trimmed runs keep their wording when the bank changes.
         const raw = { ...compactQuizRuns(updated, previous.workspace), scripts: updated.scripts ?? [] };
         const workspace = keepUnchanged(previous.workspace, raw, workspaceSchema.parse(raw));
+        await breathe();
         const serialized = JSON.stringify(workspace);
         const bytes = new TextEncoder().encode(serialized);
         const tooLarge = workspaceSizeError(workspace, bytes.length);
@@ -105,7 +114,7 @@ export function useBrain(cacheKey?: string) {
     }
     return results;
   }, [cacheKey]);
-  const [saveQueue] = useState(() => createSaveQueue<SaveOperation>(async operation => (await operation.perform([operation]))[0], setSaving, operations => operations[0].perform(operations)));
+  const [saveQueue] = useState(() => createSaveQueue<SaveOperation>(async operation => (await operation.perform([operation]))[0], setSaving, operations => operations[0].perform(operations), afterPaint));
   const loaded = useRef<Promise<void> | null>(null);
   const load = useCallback((): Promise<void> => {
     if (saveQueue.busy || loadingInProgress.current) return loaded.current ?? Promise.resolve();
