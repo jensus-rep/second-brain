@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
 import type { CardStatus } from "@/lib/brain/card-status";
 import { formatNumber, plural } from "@/lib/brain/format";
-import { splitNoteTitle } from "@/lib/brain/glossary";
+import { noteVisuals, splitNoteTitle } from "@/lib/brain/glossary";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import { firstImage, noteExcerpt } from "@/lib/brain/media";
 import type { Note } from "@/lib/brain/model";
@@ -15,6 +15,7 @@ import { cardText } from "@/lib/brain/search-all";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { cn } from "@/lib/utils";
 import { useKnowledge } from "./knowledge-context";
+import { Markdown } from "./markdown";
 import { SideSheet } from "./side-sheet";
 
 /** Dark for secure cards, grey for cards being learned; the rest is new. */
@@ -50,6 +51,7 @@ export function EntryPreview({ note, sequence, cardId, inSheet }: { note: Note; 
   const { workspace, openNote, previewNote, studyNotes } = useKnowledge()!;
   const { head, subtitle } = splitNoteTitle(note.title);
   const image = firstImage(note.content);
+  const figure = useMemo(() => image ? undefined : noteVisuals(note.content).find(visual => visual.kind === "block"), [image, note.content]);
   const cards = workspace.cards.filter(card => card.noteId === note.id);
   const shown = inSheet ? cards : cards.slice(0, PREVIEW_CARDS), rest = cards.length - shown.length;
   const Title = inSheet ? SheetTitle : "h2";
@@ -64,6 +66,7 @@ export function EntryPreview({ note, sequence, cardId, inSheet }: { note: Note; 
       <Button onClick={() => openNote(note.id, sequence)}>Lesen <em>{readingMinutes(note.content)} Min.</em></Button>
       {cards.length > 0 && <Button variant="outline" onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
     </div>
+    {figure?.kind === "block" && <div className="sb-preview-figure"><Markdown content={figure.markdown} /></div>}
     {shown.length > 0 && <div className="sb-preview-cards">
       <h3>Karten</h3>
       {shown.map(card => { const { question, answer } = cardText(card), asked = card.id === cardId;

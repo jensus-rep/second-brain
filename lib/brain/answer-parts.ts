@@ -1,7 +1,7 @@
 export type AnswerParts = { core: string; visual: string; rest: string };
 
 const SHORT_REST = 320;
-const isVisual = (block: string) => /^(?:```mermaid\b|~~~mermaid\b|!\[)/.test(block) || /^\|.*\|[ \t]*\r?\n\|?[ \t]*:?-{2,}/.test(block);
+const isVisual = (block: string) => /^(?:(?:```|~~~)(?:mermaid|schaubild)\b|!\[)/.test(block) || /^\|.*\|[ \t]*\r?\n\|?[ \t]*:?-{2,}/.test(block);
 
 /** Blocks separated by blank lines; a fenced block stays in one piece. */
 function blocksOf(answer: string): string[] {

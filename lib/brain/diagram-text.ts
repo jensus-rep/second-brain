@@ -31,7 +31,7 @@ export function syllables(word: string): string[] {
   return parts;
 }
 
-const hyphenated = (word: string) => word.replace(/(\p{L}{2}[-/])(?=\p{L}{2})/gu, "$1\n").split("\n");
+const hyphenated = (word: string) => word.replace(/(\p{L}{2}[-/_])(?=\p{L}{2})/gu, "$1\n").split("\n");
 
 /** Prefers the joint of a compound, then the last syllable that still fits. */
 function splitWord(word: string, fits: (head: string) => boolean): string {

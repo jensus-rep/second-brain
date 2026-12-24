@@ -51,6 +51,7 @@ export function answerResponseFingerprint(response: string): string {
 export function referenceAnswer(answer: string, maxLength = 700): string {
   const limit = Math.max(40, Math.min(700, Math.floor(maxLength) || 700));
   const text = answer
+    .replace(/^```(?:mermaid|schaubild)\b[\s\S]*?^```/gm, " ")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/<\/?[a-z][^>]*>/gi, " ")

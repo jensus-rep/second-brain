@@ -4,7 +4,7 @@ import { balancedText, wrapText, type Measure } from "./diagram-text.ts";
 export type Step = { number: string; head: string; more: string };
 /** "1 Thema finden" brings its own number, "Gast · Bonjour." and "Input: Merkmale" have two levels. */
 export function readSteps(texts: string[], numbered: boolean): Step[] {
-  const own = texts.every((text, index) => new RegExp(`^${index + 1}[.)]?\\s+\\S`).test(text));
+  const own = texts.length > 1 && texts.every((text, index) => new RegExp(`^${index + 1}[.)]?\\s+\\S`).test(text));
   const steps = texts.map((text, index) => {
     const rest = own ? text.replace(/^\d+[.)]?\s+/, "") : text, parts = /^(.{1,40}?)(?::\s+| · )(.+)$/.exec(rest);
     return { number: own || numbered ? String(index + 1) : "", head: parts?.[1] ?? rest, more: parts?.[2] ?? "" };

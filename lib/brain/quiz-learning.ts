@@ -1,5 +1,6 @@
 import type { Note, QuizQuestion } from "./model.ts";
 import { isAllowedDiagram } from "./diagram.ts";
+import { parseBlock } from "./content-blocks.ts";
 import { isPrivateImage } from "./media.ts";
 
 export type LearningVisual = { id: string; markdown: string; kind: "image" | "diagram" | "comparison"; heading?: string };
@@ -150,6 +151,8 @@ export function noteLearningVisuals(content: string): LearningVisual[] {
         add("image", image);
       }
     } else if (block.kind === "code" && block.language === "mermaid" && isAllowedDiagram(block.source ?? "")) {
+      add("diagram", block.markdown, visualContext(blocks, index, block.markdown));
+    } else if (block.kind === "code" && block.language === "schaubild" && parseBlock("schaubild", block.source ?? "").ok) {
       add("diagram", block.markdown, visualContext(blocks, index, block.markdown));
     } else if (block.kind === "table" && block.markdown.length <= 6000 && block.markdown.split("\n").length <= 22
       && !htmlTag.test(block.markdown) && !/!\[/.test(block.markdown)) {

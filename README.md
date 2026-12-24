@@ -24,6 +24,7 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 - Skripte als eigener Inhaltstyp: Einführung, geordnete Markdown-Kapitel, Fachnotizen als Quellen, Bearbeitungsstand und gespeicherte Leseposition. Kapitel- und Gesamtansicht, Markdown-Export, Volltextsuche und Zuordnung zu Lernsammlungen.
 - JSON-Export und validierter Import mit ausdrücklicher Ersetzungsbestätigung.
 - Bilder (PNG, JPEG, WebP, GIF) mit Beschriftung, Kartenvorschau und vergrößerbarer Ansicht; private Speicherung in der Datenbank.
+- Schaubilder in 17 Formen, die die App für jede Breite selbst zeichnet.
 - Sichere Mermaid-Ablaufdiagramme, Sequenzdiagramme und Mindmaps direkt im Markdown.
 - Markdown-Tabellen erscheinen als responsive SVG-Karten mit umbrechender Schrift. Eine aufklappbare Textansicht erhält Formatierungen und bedienbare Links; Notizen und Lernkarten nutzen dieselbe Darstellung.
 - Lernkarten mit Frage, aufdeckbarer Antwort und geplanten Wiederholungen; Bilder und Diagramme auf beiden Seiten. Fachbegriffe öffnen per Klick eine Begriffskarte mit Abbildung und Kurzbeschreibung.
@@ -144,6 +145,7 @@ npm run test:alphabet
 npm run test:daily-package
 npm run test:languages
 npm run test:zoom
+npm run test:figures
 ~~~
 
 Für den Browsertest muss der lokale Entwicklungsserver laufen und Google Chrome installiert sein. Alternativ die Browserkonfiguration in tests/browser.mjs auf einen verfügbaren Playwright-Browser ändern. Der Test lehnt externe Ziele ab und stellt den lokalen Ausgangsbestand nach seinem Lauf wieder her.
@@ -294,6 +296,8 @@ Das Format ist in lib/brain/model.ts beschrieben. Ein Import ersetzt den gesamte
 Der Markdown-Renderer verwendet react-markdown und remark-gfm: Überschriften, Listen, Tabellen, Zitate, Code, Links und private Bilder. Tabellen werden als Tabellen angezeigt und können bei Bedarf horizontal gescrollt werden; die gespeicherten Inhalte bleiben erhalten. Bilder über „Bild einfügen“ hochladen; Bildunterschriften stehen im Markdown-Titel. Externe Bilder werden nicht automatisch abgerufen. HTML wird nicht ausgeführt.
 
 „Diagramm einfügen“ legt eine editierbare Mermaid-Vorlage an. Unterstützt sind klassische flowchart/graph-Diagramme, sequenceDiagram und mindmap. HTML, Konfigurationsdirektiven, externe Ressourcen und Bildformen sind ausgeschlossen. Ablaufdiagramme und Mindmaps zeichnet die App selbst (`lib/brain/diagram-*.ts`, `components/brain/diagram.tsx`): schwarze Linien auf Weiß und eine Akzentfarbe. Der Akzent füllt die Stelle, an der das Lesen beginnt, und färbt Linien, die zurückführen. Die Form ergibt sich aus der Quelle: Schrittfolge, Kreislauf, Auswahl, Themenkacheln mit Zeichen oder Verzweigung. Jede Zeichnung wird für die vorhandene Breite berechnet, deshalb bleibt die Schrift auch auf dem Handy lesbar. Ein paar Sprachdiagramme erscheinen als Szene oder Satzbausteine (`diagram-scenes.ts`, erkannt an ihren Schritten). Sequenzdiagramme und Schreibweisen, die die App nicht liest, übernimmt weiterhin Mermaid; dieses Ergebnis wird mit DOMPurify bereinigt und als isoliertes SVG-Bild angezeigt. `tests/diagram-drawing.test.mjs` prüft Form, Ränder, Überlappungen und Vollständigkeit der Texte.
+
+Ein `schaubild` stellt Wissen in derselben Bildsprache dar: ein Codeblock mit JSON nach `lib/brain/figure-schema.ts`, den die App selbst zeichnet (`lib/brain/figure-*.ts`). `form` wählt die Darstellung, etwa `vergleich`, `stufen`, `schichten`, `raster`, `zeitachse`, `diagramm` oder das frei gezeichnete `bild`; `titel` steht darüber, `text` erklärt darunter die Kernaussage. In allen Beschriftungen trennt `Begriff | Erklärung` zwei Textebenen, ein vorangestelltes `* ` setzt den Akzent. Alle Formen mit Beispielen beschreibt [agents/grafik-agent.md](agents/grafik-agent.md); `tests/figure-drawing.test.mjs` prüft sie bei fünf Breiten.
 
 Interaktive Lernformen stehen wie Diagramme als Codeblock im Markdown: `kette`, `entscheidung`, `zuordnen`, `satzbau`, `simulation` oder `zeitstrahl`, der Inhalt ist JSON nach `lib/brain/content-blocks.ts`. Eine `kette`, deren Stationen mit `thema` auf Unterthemen verweisen, macht das Gebiet ihrer Notiz zur Prozesskette. Ohne Kette zeigt ein Gebiet mit `zeitstrahl`-Blöcken alle Blöcke seiner Notizen als einen Zeitstrahl: Jede Notiz bringt ihre Regionen mit, `reihenfolge` und `verbindungen` stehen am besten in der Einstiegsnotiz. Fehlerhafte Blöcke zeigen den Fehler und den Quelltext.
 

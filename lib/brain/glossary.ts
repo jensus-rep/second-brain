@@ -11,7 +11,8 @@ export type GlossaryMatch = { start: number; end: number; text: string; term: st
 export type NoteVisual =
   | { kind: "image"; src: string; alt: string; caption: string; heading: string }
   | { kind: "diagram"; source: string; heading: string }
-  | { kind: "table"; markdown: string; heading: string };
+  | { kind: "table"; markdown: string; heading: string }
+  | { kind: "block"; markdown: string; heading: string };
 export type NoteSection = { heading: string; text: string };
 
 // Words that name a whole field rather than one concept. They are only skipped
@@ -242,6 +243,7 @@ export function noteVisuals(content: string): NoteVisual[] {
       const body: string[] = [];
       for (i++; i < lines.length && !lines[i].trim().startsWith(fence[1]); i++) body.push(lines[i]);
       if (fence[2] === "mermaid" && body.join("").trim()) visuals.push({ kind: "diagram", source: body.join("\n").trim(), heading });
+      if (fence[2] === "schaubild" && body.join("").trim()) visuals.push({ kind: "block", markdown: ["```schaubild", ...body, "```"].join("\n"), heading });
       continue;
     }
     const title = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);

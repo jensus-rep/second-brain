@@ -225,7 +225,7 @@ function drawRanks(graph: DiagramGraph, width: number, measure: Measure): Drawin
   const free = (vertex: Vertex, side: 1 | -1) => side === 1 ? layers[vertex.rank].at(-1) === vertex : layers[vertex.rank][0] === vertex;
   const returns: Back[] = [...back].map(edge => {
     const from = vertices.get(edge.from)!, to = vertices.get(edge.to)!, open = (side: 1 | -1) => Number(free(from, side)) + Number(free(to, side)), side = open(-1) > open(1) ? -1 : 1;
-    return { edge, from, to, side, label: edge.label ? wrapText(edge.label, Math.min(92, Math.max(64, width * .2)), LABEL, 400, measure) : null, column: 0, fromSide: free(from, side), toSide: free(to, side) };
+    return { edge, from, to, side, label: edge.label ? wrapText(edge.label, Math.min(92, Math.max(80, width * .2)), LABEL, 400, measure) : null, column: 0, fromSide: free(from, side), toSide: free(to, side) };
   });
   const margin = { [-1]: 0, [1]: 0 };
   for (const item of [...returns].sort((a, b) => (a.from.rank - a.to.rank) - (b.from.rank - b.to.rank))) {

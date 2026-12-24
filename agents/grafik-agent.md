@@ -25,11 +25,12 @@ Die Projektkonventionen in [AGENTS.md](../AGENTS.md) gelten für alle Arbeiten. 
 | Prozess, Entscheidung, Ursache und Wirkung | Mermaid-Flussdiagramm mit beschrifteten Beziehungen; meist von oben nach unten |
 | Zusammenspiel von Personen, Rollen oder Systemen | Mermaid-Sequenzdiagramm |
 | Begriffsstruktur und Überblick über Teilgebiete | Mermaid-Mindmap oder gegliedertes Flussdiagramm |
-| Unterschiede, Kriterien, Vor- und Nachteile | Übersichtlich gegliederte Markdown-Tabelle; bei komplexen Zusammenhängen eine eigenständige Grafik |
-| Räumlicher Zusammenhang, anschauliches Beispiel, visuelle Eselsbrücke | Hochgeladene Illustration oder beschriftete Abbildung |
-| Messwerte, Verteilungen oder Entwicklung über die Zeit | Aus belegten Daten erzeugtes Diagramm als hochgeladenes Bild, mit Achsen, Einheiten und Quelle |
+| Unterschiede, Kriterien, Vor- und Nachteile | `schaubild` mit `vergleich`, `matrix`, `raster` oder `waage`; viel Text in einer Markdown-Tabelle |
+| Aufbau, Rangfolge, Entwicklung | `schaubild` mit `stufen`, `schichten`, `saeulen`, `ringe`, `zeitachse` oder `wirkung` |
+| Räumlicher Zusammenhang, anschauliches Beispiel, visuelle Eselsbrücke | `schaubild` mit `bild`; hochgeladene Bilder für Porträts und Szenen |
+| Messwerte, Verteilungen oder Entwicklung über die Zeit | `schaubild` mit `diagramm` oder `spuren` aus belegten Daten, mit Achsen, Einheiten und Quelle |
 
-Nutze vorhandene aussagekräftige Abbildungen und SVG-Diagramme vorrangig für die visuelle Erklärung. Ergänze editierbare Mermaid-Diagramme oder passende Illustrationen, wenn sie einen Zusammenhang besser verständlich machen; nutze für KI-generierte Bilder die verfügbare Bildgenerierung. Tabellen eignen sich für knappe Vergleiche. Vermeide dekorative Piktogramme und wiederholte Karten oder Grafiken ohne zusätzlichen Erkenntnisgewinn. Erzeuge quantitative Diagramme mit geeigneten Plot-Werkzeugen aus nachvollziehbaren Daten. Prüfe bei generierten Bildern insbesondere Beschriftungen, Symbole und fachliche Details.
+Nutze für neue Darstellungen zuerst ein `schaubild`: Die App zeichnet es in der gemeinsamen Bildsprache, es bleibt auf dem Handy lesbar und lässt sich als Text ändern. Ergänze Mermaid-Diagramme für Abläufe; nutze für KI-generierte Bilder die verfügbare Bildgenerierung. Tabellen eignen sich für knappe Vergleiche. Vermeide dekorative Piktogramme und wiederholte Karten oder Grafiken ohne zusätzlichen Erkenntnisgewinn. Prüfe bei generierten Bildern insbesondere Beschriftungen, Symbole und fachliche Details.
 
 ## Gestaltung und didaktische Qualität
 
@@ -52,6 +53,47 @@ Lies vor der Bearbeitung die aktuellen Grenzen in [lib/brain/model.ts](../lib/br
 - Erlaubte Uploadformate sind PNG, JPEG, WebP und GIF, maximal 8 MiB, 24 Megapixel und 12.000 Pixel je Achse. Lade extern recherchierte oder lokal erzeugte Bilder zuerst hoch. Externe Bildlinks, lokale Dateipfade, Data-URLs und rohe SVG-Dateien funktionieren als Notizbilder nicht.
 - HTML wird aus Notizen nicht ausgeführt. Füge keine Skripte oder HTML-/SVG-Injektionen ein. Die App erzeugt SVG selbst aus unterstütztem Mermaid und Markdown-Tabellen.
 - Halte die Modell- und Speichergrenzen ein. Füge keine eigenen Grafik-Metadatenfelder zum Workspace hinzu; Prüfprotokolle bleiben separate Arbeitsdateien.
+
+### Schaubilder
+
+Ein Codeblock mit der Sprache `schaubild` enthält JSON. Maßgeblich ist [lib/brain/figure-schema.ts](../lib/brain/figure-schema.ts); ein fehlerhafter Block zeigt in der App den Fehler statt des Bildes.
+
+- Jede Form kennt `titel` (die Aussage in wenigen Wörtern) und `text` (ein bis drei Sätze Erklärung unter dem Bild).
+- Eine Beschriftung ist `"Begriff"` oder `"Begriff | Erklärung"`. Ein vorangestelltes `"* "` setzt den Akzent: dort beginnt das Lesen oder steht das eine, worauf es ankommt. Höchstens ein Akzent je Bild ist die Regel.
+- Lange zusammengesetzte Wörter in schmalen Feldern kürzen: Ein Wort sollte auf dem Handy in eine Zeile passen.
+
+| Form | Zeigt | Wichtigste Felder |
+| --- | --- | --- |
+| `vergleich` | zwei bis vier Seiten nebeneinander | `seiten: [{titel, punkte}]`, `mitte: "oder"` |
+| `stufen` | Aufstieg oder Entwicklung | `stufen: [...]` |
+| `schichten` | Aufbau übereinander | `schichten: [...]`, `gestalt: "block"`, `"pyramide"`, `"trichter"` oder `"sanduhr"`, `wasserlinie: 1` (Eisberg) |
+| `saeulen` | Teile, die etwas tragen | `dach`, `saeulen: [...]`, `sockel` |
+| `ringe` | innen nach außen | `ringe: [...]` |
+| `schnittmenge` | Gemeinsames von zwei oder drei Kreisen | `kreise: [...]`, `mitte`, `legende` |
+| `waage` | Abwägung | `paare: [[links, rechts]]`, `schwerer` |
+| `spektrum` | Lage zwischen zwei Enden | `von`, `bis`, `punkte: [{bei: 0–100, name}]` |
+| `matrix` | vier Felder aus zwei Achsen | `x`, `y`, `felder` (vier: oben links, oben rechts, unten links, unten rechts) |
+| `raster` | Werte in Zeilen und Spalten, Formeln | `spalten`, `zeilen: [{titel, felder}]`; Spalten und Zeilentitel dürfen fehlen |
+| `zeitachse` | Ereignisse der Reihe nach | `punkte: [{zeit, name}]` |
+| `wirkung` | Ursachen, Kern, Folgen | `ursachen`, `kern`, `folgen` |
+| `diagramm` | Kurven, Punkte oder Balken auf 0 bis 100 | `x`, `y`, `linien`, `punkte`, `balken`, `marken`, `legende` |
+| `gleichung` | Rechnung mit erklärten Teilen | `zeilen: [["* 9,5 \| Erwartung", "=", …]]` |
+| `spuren` | gleichzeitige Vorgänge | `von`, `bis`, `spuren: [{titel, balken: [{von, bis, name}]}]` |
+| `ablauf` | Mermaid-Ablauf mit Titel und Erklärung | `quelle: "flowchart TD\n …"` |
+| `bild` | freie Zeichnung auf einem 360 breiten Feld | `hoehe`, `teile: ["kreis 180 90 40 akzent", …]`, `legende` |
+
+Teile eines `bild`: `kreis x y r`, `kasten x y breite höhe [radius]`, `linie` und `pfeil` mit Punktpaaren, `bogen x1 y1 cx cy x2 y2`, `pfad` mit SVG-Pfad, `mensch x y höhe`, `nummer x y n`, `text x y links|mitte|rechts größe [fett] Wort`. Dahinter stehen bei Bedarf `akzent`, `tinte`, `linie`, `akzentlinie`, `flaeche`, `gestrichelt`, `dick` oder `fein`. Text im Bild mindestens in Größe 14.
+
+````markdown
+```schaubild
+{
+  "form": "stufen",
+  "titel": "Aus Daten wird Wissen",
+  "stufen": ["Daten | rohe Werte", "Information | geordnet", "* Wissen | verstanden und genutzt"],
+  "text": "Erst die Einordnung macht aus Werten etwas, das eine Entscheidung trägt."
+}
+```
+````
 
 Beispiel für eine Darstellung mit unmittelbarer Erklärung:
 

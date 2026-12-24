@@ -11,6 +11,7 @@
   --bad-soft: #fdeceb;
   --flame: #ea580c;
   --flame-soft: #fff7ed;
+  --accent-line: #ff6b35;
   --hue-teal: #0c8478;
   --hue-blue: #2557e8;
   --hue-violet: #8a2be2;
@@ -179,21 +180,21 @@ button.chain-entry:hover b { text-decoration: underline; text-underline-offset: 
 .loop-tip { fill: var(--k-strong); }
 .loop-agent, .target-center { fill: var(--foreground); }
 .loop-world { fill: #fff; stroke: var(--foreground); stroke-width: 2; }
-.loop-action { fill: var(--hue-blue); }
-.loop-reward { fill: var(--hue-teal); }
+.loop-action { fill: var(--foreground); }
+.loop-reward { fill: var(--accent-line); }
 .loop-reward.is-empty { fill: var(--k-muted); }
 .bandit-bars > div { display: grid; grid-template-columns: 84px minmax(0, 1fr) 70px; align-items: center; gap: 14px; padding: 8px 0; }
 .bandit-bars b { font-weight: 600; }
 .bandit-bars span:last-child { color: var(--k-muted); font-size: .875rem; text-align: right; font-variant-numeric: tabular-nums; }
 .bandit-bar { position: relative; height: 28px; overflow: hidden; border-radius: 9px; background: #fff; }
-.bandit-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--hue-blue); transition: width .2s; }
-.is-total .bandit-bar i { background: var(--hue-teal); }
+.bandit-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--foreground); transition: width .2s; }
+.is-total .bandit-bar i { background: var(--accent-line); }
 .bandit-range { display: block; margin: 16px 0; font-weight: 600; }
 .bandit-range > span { float: right; color: var(--k-muted); font-size: .875rem; font-weight: 500; }
 .bandit-range input { width: 100%; height: 44px; accent-color: var(--foreground); }
 .target .block-choices { margin-top: 20px; }
 .target-ring { fill: #fff; stroke: var(--k-strong); stroke-width: 2; }
-.target-hit { fill: var(--hue-blue); stroke: #fff; stroke-width: 3; transition: transform .45s; }
+.target-hit { fill: var(--accent-line); stroke: var(--foreground); stroke-width: 2; transition: transform .45s; }
 @container (max-width: 640px) {
   .decision-grid, .bandit, .target { grid-template-columns: minmax(0, 1fr); }
   .sorting-grid { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 8px; }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Expand, Network } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { isAllowedDiagram } from "@/lib/brain/diagram";
@@ -7,15 +7,29 @@ import { drawDiagram } from "@/lib/brain/diagram-drawing";
 import { diagramForm } from "@/lib/brain/diagram-graph";
 import type { Drawing } from "@/lib/brain/diagram-marks";
 import type { Measure } from "@/lib/brain/diagram-text";
+import { drawFigure } from "@/lib/brain/figure-drawing";
+import type { Figure } from "@/lib/brain/figure-schema";
 import { DiagramViewer, useLightboxEscape } from "./diagram-viewer";
 import { DrawingImage } from "./drawing-image";
 
 /** The app draws its diagrams itself; Mermaid only loads for the kinds the app cannot draw. */
 export function Diagram({ source }: { source: string }) {
   const form = useMemo(() => isAllowedDiagram(source) ? diagramForm(source) : null, [source]);
-  return form ? <OwnDiagram form={form} /> : <MermaidDiagram key={source} source={source} />;
+  const draw = useCallback<Draw>((width, measure) => drawDiagram(form!, width, measure), [form]);
+  return form ? <figure className="diagram-figure" data-own="true"><Drawn draw={draw} label="Diagramm" /></figure> : <MermaidDiagram key={source} source={source} />;
 }
 
+/** Knowledge as a picture: a headline, the drawing and what it says. */
+export function FigureBlock({ figure }: { figure: Figure }) {
+  const draw = useCallback<Draw>((width, measure) => drawFigure(figure, width, measure), [figure]);
+  return <figure className="diagram-figure" data-own="true">
+    {figure.titel && <p className="drawing-title">{figure.titel}</p>}
+    <Drawn draw={draw} label={figure.titel ?? "Schaubild"} />
+    {figure.text && <figcaption>{figure.text}</figcaption>}
+  </figure>;
+}
+
+type Draw = (width: number, measure: Measure) => Drawing;
 const widths = new Map<string, number>();
 let canvas: CanvasRenderingContext2D | null = null;
 /** Measures with the font of the page; the widths repeat a lot between diagrams. */
@@ -33,7 +47,7 @@ function measureIn(family: string): Measure {
   };
 }
 
-function OwnDiagram({ form }: { form: NonNullable<ReturnType<typeof diagramForm>> }) {
+function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   useLayoutEffect(() => {
@@ -44,7 +58,7 @@ function OwnDiagram({ form }: { form: NonNullable<ReturnType<typeof diagramForm>
       const width = Math.floor(frame.clientWidth);
       if (!active || !width || (width === drawn && !again)) return;
       drawn = width;
-      setDrawing(drawDiagram(form, width, measureIn(getComputedStyle(frame).fontFamily)));
+      setDrawing(drawAt(width, measureIn(getComputedStyle(frame).fontFamily)));
     };
     draw();
     // Text measured before the font has arrived would not fit its boxes.
@@ -54,21 +68,19 @@ function OwnDiagram({ form }: { form: NonNullable<ReturnType<typeof diagramForm>
     const observer = new ResizeObserver(() => draw());
     observer.observe(frame);
     return () => { active = false; observer.disconnect(); };
-  }, [form]);
-  return <figure className="diagram-figure" data-own="true">
-    <div ref={frameRef} className="drawing-frame">
-      {drawing && <Zoomable preview={<DrawingImage drawing={drawing} width={drawing.width} />} viewer={<DiagramViewer drawing={drawing} />} />}
-    </div>
-  </figure>;
+  }, [drawAt]);
+  return <div ref={frameRef} className="drawing-frame">
+    {drawing && <Zoomable title={label} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} />} viewer={<DiagramViewer drawing={drawing} />} />}
+  </div>;
 }
 
-function Zoomable({ preview, viewer }: { preview: ReactNode; viewer: ReactNode }) {
+function Zoomable({ preview, viewer, title = "Diagramm" }: { preview: ReactNode; viewer: ReactNode; title?: string }) {
   const [open, setOpen] = useState(false);
   const zoomRef = useRef<HTMLButtonElement>(null);
   useLightboxEscape(open, () => setOpen(false));
   return <>
-    <button ref={zoomRef} type="button" className="diagram-zoom" aria-label="Diagramm vergrößern" onClick={() => setOpen(true)}>{preview}<span className="expand-label"><Expand size={16} /></span></button>
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="lightbox diagram-lightbox zoom-lightbox" onCloseAutoFocus={event => { event.preventDefault(); zoomRef.current?.focus(); }}><DialogTitle className="zoom-lightbox-title">Diagramm</DialogTitle><DialogDescription className="sr-only">Mit zwei Fingern oder den Zoomtasten vergrößern und durch Ziehen verschieben. Mit Escape schließen.</DialogDescription>{viewer}</DialogContent></Dialog>
+    <button ref={zoomRef} type="button" className="diagram-zoom" aria-label={title + " vergrößern"} onClick={() => setOpen(true)}>{preview}<span className="expand-label"><Expand size={16} /></span></button>
+    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="lightbox diagram-lightbox zoom-lightbox" onCloseAutoFocus={event => { event.preventDefault(); zoomRef.current?.focus(); }}><DialogTitle className="zoom-lightbox-title">{title}</DialogTitle><DialogDescription className="sr-only">Mit zwei Fingern oder den Zoomtasten vergrößern und durch Ziehen verschieben. Mit Escape schließen.</DialogDescription>{viewer}</DialogContent></Dialog>
   </>;
 }
 

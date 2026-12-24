@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { decisionState, parseBlock, type BlockKind, type Decision, type Sentences, type Simulation, type Sorting, type TimelineBlock } from "@/lib/brain/content-blocks";
+import type { Figure } from "@/lib/brain/figure-schema";
 import { ChainView } from "./chain";
+import { FigureBlock } from "./diagram";
 import { TimelineInNote } from "./timeline";
 
 /** Renders one interactive block from a note. Broken blocks stay visible as text instead of breaking the entry. */
 export function LearningBlock({ kind, source }: { kind: BlockKind; source: string }) {
   const parsed = useMemo(() => parseBlock(kind, source), [kind, source]);
   if (!parsed.ok) return <div className="learning-block-error" role="note"><p>{parsed.error}</p><pre>{source}</pre></div>;
+  if (kind === "schaubild") return <FigureBlock figure={parsed.data as Figure} />;
   return <div className={"learning-block is-" + kind}>
     {kind === "kette" ? <ChainView chain={parsed.data as Extract<typeof parsed.data, { stationen: unknown }>} />
       : kind === "entscheidung" ? <DecisionBlock data={parsed.data as Decision} />
@@ -130,7 +133,7 @@ function BanditSimulation({ data }: { data: Extract<Simulation, { art: "bandit" 
       <rect x="55" y="152" width="190" height="96" rx="22" className="loop-agent" /><rect x="395" y="152" width="190" height="96" rx="22" className="loop-world" />
       <text x="150" y="207" className="is-inverse">Agent</text><text x="490" y="207">Umgebung</text>
       <rect x="245" y="50" width="150" height="50" rx="25" className="loop-action" /><text x="320" y="82" className="is-inverse">{action}</text>
-      <rect x="225" y="300" width="190" height="50" rx="25" className={"loop-reward" + (state.last >= 0 && !state.reward ? " is-empty" : "")} /><text x="320" y="332" className="is-inverse">{state.last >= 0 && !state.reward ? "nichts" : "Belohnung"}</text>
+      <rect x="225" y="300" width="190" height="50" rx="25" className={"loop-reward" + (state.last >= 0 && !state.reward ? " is-empty" : "")} /><text x="320" y="332" className={state.last >= 0 && !state.reward ? "is-inverse" : undefined}>{state.last >= 0 && !state.reward ? "nichts" : "Belohnung"}</text>
       <text x="320" y="207" className="loop-note">{state.last < 0 ? "" : state.explored ? "ausprobiert" : "genutzt"}</text>
     </svg>
     <div>

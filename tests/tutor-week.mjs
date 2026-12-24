@@ -67,8 +67,9 @@ async function uiSave(action, predicate) {
     return current.revision > before.revision && predicate(current.workspace);
   }).toBe(true);
   await expect(page.locator(".save-state")).toHaveText("Gespeichert");
-  const current = await snapshot();
-  await verifyLocal(current);
+  // Starting a unit saves twice; the second save may land between the two reads.
+  let current;
+  await expect(async () => { current = await snapshot(); await verifyLocal(current); }).toPass({ timeout: 10000 });
   return current.workspace;
 }
 
