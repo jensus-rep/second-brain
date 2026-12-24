@@ -44,6 +44,50 @@
 .thinking-library-group li p { margin-top: 4px; color: var(--foreground-soft); font-size: 13px; line-height: 1.55; }
 .thinking-tool-example { color: var(--muted-foreground) !important; font-size: 12.5px !important; font-variant-numeric: tabular-nums; }
 
+/* Alphabet mit Stellen */
+.alphabet-card { margin: 0 0 26px; padding: 18px 20px 20px; background: #fff; border: 1px solid var(--border); border-radius: 16px; }
+.alphabet-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.alphabet-card h2 { font-size: 18px; font-weight: 650; }
+.alphabet-card header p { color: var(--muted-foreground); font-size: 13px; }
+.alphabet-card [data-slot="button"] { min-height: 44px; }
+.alphabet-letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.alphabet-letters li { display: grid; justify-items: center; padding: 6px 0 5px; border: 1px solid var(--border); border-radius: 10px; line-height: 1.25; }
+.alphabet-letters strong { font-size: 17px; font-weight: 500; }
+.alphabet-letters span { color: var(--muted-foreground); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.alphabet-letters .is-anchor { border: 2px solid var(--primary); padding: 5px 0 4px; }
+.alphabet-letters .is-anchor strong { font-weight: 750; }
+.alphabet-letters .is-anchor span { color: var(--foreground); font-weight: 650; }
+.alphabet-letters [data-strength="1"] { background: color-mix(in srgb, var(--good) 9%, #fff); }
+.alphabet-letters [data-strength="2"] { background: color-mix(in srgb, var(--good) 20%, #fff); }
+.alphabet-letters [data-strength="3"] { color: #fff; background: var(--good); }
+.alphabet-letters [data-strength="3"] span { color: #fff; }
+.alphabet-round, .alphabet-result { display: grid; gap: 18px; max-width: 520px; margin: 0 auto; }
+.alphabet-round header { display: flex; align-items: center; gap: 14px; }
+.alphabet-round header [data-slot="progress"] { flex: 1; height: 5px; }
+.alphabet-round header [data-slot="button"] { min-height: 44px; }
+.alphabet-question { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 12px; padding: 22px 16px 14px; text-align: center; background: #fff; border: 1px solid var(--border); border-radius: 20px; }
+.alphabet-question h2, .alphabet-question output { font-size: clamp(4rem, 22vw, 6.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.alphabet-question output { color: var(--border-strong); }
+.alphabet-question p { grid-column: 1 / -1; min-height: 26px; color: var(--foreground-soft); font-size: 16px; }
+.alphabet-question.is-right { background: var(--good-soft); border-color: var(--good); }
+.alphabet-question.is-right output { color: var(--good); }
+.alphabet-question.is-wrong { background: var(--bad-soft); border-color: var(--bad); }
+.alphabet-question.is-wrong output { color: var(--bad); }
+.alphabet-keys { display: grid; align-content: start; gap: 7px; min-height: 237px; touch-action: manipulation; }
+.alphabet-keys > div { display: flex; justify-content: center; gap: 6px; }
+.alphabet-keys button { min-height: 54px; }
+.alphabet-keys > div button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 20px; font-weight: 600; background: #fff; border: 1px solid var(--border-strong); border-radius: 11px; }
+.alphabet-keys.is-letters > div button { max-width: 48px; }
+.alphabet-keys > div button:active { background: var(--surface-muted); }
+.alphabet-keys > div button.is-quiet { display: grid; place-items: center; max-width: none; color: var(--foreground-soft); font-size: 15px; font-weight: 500; background: none; border-color: transparent; }
+.alphabet-result h2 { font-size: 28px; font-weight: 700; line-height: 1.2; }
+.alphabet-result dl { display: grid; margin: 0; }
+.alphabet-result dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.alphabet-result dt { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); white-space: nowrap; }
+.alphabet-result dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.alphabet-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.alphabet-actions [data-slot="button"] { flex: 1; min-height: 50px; }
+
 /* Aufgabe */
 .thinking-task { padding: 22px 24px; background: #fff; border: 1px solid var(--border); border-radius: 18px; }
 .thinking-task-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

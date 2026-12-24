@@ -13,6 +13,7 @@ import { FAMILY_INFO, answerText, type ChoiceOption, type ThinkingTask } from "@
 import { BRANCHES, THINKING_TOOLS, toolById, type ThinkingBranch } from "@/lib/brain/thinking-tools";
 import { ROUND_TASKS, SOCIAL_ROUND_TASKS, abandonThinkingRound, answerThinkingTask, branchLevel, currentTask, startThinkingRound, thinkingToday, withPendingThinking, type PendingThinkingStep, type ThinkingAnswer, type ThinkingOutcome } from "@/lib/brain/thinking";
 import { learningStreak, milestones, type Milestone } from "@/lib/brain/progress";
+import { AlphabetCard, AlphabetRound } from "./alphabet";
 import { FigureSvg } from "./thinking-figure";
 
 // Event handlers read the clock; keeping the call outside the component keeps render pure.
@@ -297,12 +298,14 @@ export function ThinkingTraining({ workspace: confirmed, save, saving, now, onBa
 }) {
   const [focus, setFocus] = useState<ThinkingFocus>("mix");
   const [timed, setTimed] = useState(false);
+  const [spelling, setSpelling] = useState(false);
   const { workspace, active, summary, attempt, start, resume, answer, pause, finished } = useThinkingPlay(confirmed, save);
   const today = thinkingToday(workspace, now);
   const round = today.openRound;
-  useEffect(() => { onStudyChange(active || !!summary); }, [active, summary, onStudyChange]);
+  useEffect(() => { onStudyChange(active || !!summary || spelling); }, [active, summary, spelling, onStudyChange]);
   useEffect(() => () => onStudyChange(false), [onStudyChange]);
 
+  if (spelling) return <div className="thinking-view"><AlphabetRound workspace={workspace} save={save} onClose={() => setSpelling(false)} /></div>;
   if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} onAgain={() => start(focus, timed)} onBack={onBack} /></div>;
   if (active) return <div className="thinking-view"><TaskView key={attempt} workspace={workspace} onAnswer={answer} onPause={pause} onFinished={finished} /></div>;
   const total = focus === "sozial" ? SOCIAL_ROUND_TASKS : ROUND_TASKS;
@@ -325,6 +328,7 @@ export function ThinkingTraining({ workspace: confirmed, save, saving, now, onBa
       </div>
     </section>
     <section className="thinking-branches" aria-label="Deine Stufen">{BRANCHES.map(branch => <BranchCard key={branch.id} workspace={workspace} branch={branch.id} />)}</section>
+    <AlphabetCard items={workspace.alphabet} onStart={() => setSpelling(true)} />
     <ToolLibrary workspace={workspace} />
   </div>;
 }

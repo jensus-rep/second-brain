@@ -139,6 +139,7 @@ npm run test:comparisons
 npm run test:mobile
 npm run test:vocabulary
 npm run test:thinking
+npm run test:alphabet
 npm run test:daily-package
 npm run test:languages
 npm run test:zoom
@@ -308,6 +309,8 @@ Eine Denkrunde ist die letzte Station der Tagesrunde; unter „Denktraining“ s
 Jede Disziplin hat eine Stufe von 1 bis 10. In den ersten fünf Aufgaben einer Disziplin hebt jede saubere Antwort die Stufe um eins (Einstufung), danach braucht es zwei saubere Antworten in Folge; eine falsche Antwort senkt sie um eins. Antworten mit Hinweis zählen als gelöst, heben die Stufe aber nicht. Mit Zeitlimit zählt eine abgelaufene Aufgabe als falsch.
 
 Gespeichert wird nur `thinking` im Arbeitsraum: Stufen, Tageswerte, die letzten 300 Ergebnisse, entdeckte Werkzeuge und die offene Runde. Serie, Bereichsstufen und Meilensteine (`lib/brain/progress.ts`) werden daraus und aus Tagespaketen und Karten berechnet. Ein Lerntag ist ein abgeschlossenes Tagespaket, eine abgeschlossene Sprachrunde oder eine abgeschlossene Denkrunde; bis zu zwei einzelne Ruhetage pro Woche unterbrechen die Serie nicht, zwei Tage in Folge schon.
+
+„Alphabet mit Stellen“ im Denktraining übt, zu jedem Buchstaben sofort seine Stelle zu wissen und umgekehrt (`lib/brain/alphabet.ts`). Eine Runde hat zehn Fragen je Richtung und dauert etwa eine Minute. Zuerst kommen die festen Punkte E 5, J 10, O 15, T 20 und Y 25, dann ihre Nachbarn, dann der Rest. Es zählt nur die erste Antwort einer Runde und nur bis drei Sekunden als gewusst; „sitzt“ verlangt beide Richtungen und einen zweiten Tag. Gespeichert wird einmal am Ende oder beim Verlassen unter `alphabet` im Arbeitsraum. `npm run test:alphabet` spielt Runden per Touch und Tastatur.
 
 ## Lernen mit Karten
 
