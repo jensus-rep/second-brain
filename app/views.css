@@ -60,6 +60,21 @@
 .sb-area-list a > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
 .sb-area-list strong { font-size: 1.0625rem; letter-spacing: -.015em; }
 .sb-area-list span span { color: var(--k-muted); white-space: nowrap; }
+.sb-courses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; margin: 0; padding: 0; list-style: none; }
+.sb-courses > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 13px 18px; padding: 16px 0 20px; border-top: 1px solid var(--k-line); }
+.sb-courses a { min-height: 44px; color: var(--foreground); overflow-wrap: anywhere; }
+.sb-courses a > * { display: block; }
+.sb-courses strong { font-size: 1.0625rem; letter-spacing: -.015em; }
+.sb-courses a span { color: var(--k-muted); }
+.sb-courses > li > :is(.sb-share, .sb-stage-bars) { grid-column: 1 / -1; }
+.sb-courses .sb-stage-bars { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px 24px; padding-top: 6px; }
+.sb-stage-bars { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.sb-stage-bars li { display: grid; align-content: space-between; gap: 8px; min-width: 0; }
+.sb-stage-bars li > :first-child { color: var(--k-muted); font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.sb-stage-bars li > :last-child { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 3px; }
+.sb-stage-bars i { height: 6px; border-radius: 9px; background: var(--k-line); }
+.sb-stage-bars .is-begun { background: var(--k-mid); }
+.sb-stage-bars .is-done { background: var(--foreground); }
 .sb-progress { display: grid; gap: 34px; }
 .sb-progress .sb-series-days { margin-bottom: 20px; }
 .sb-progress h3 { margin-bottom: 14px; font-size: 1.0625rem; font-weight: 600; }
@@ -106,7 +121,9 @@
 .sb-finish h1 { font-size: clamp(1.75rem, 3.3vw, 2.5rem); font-weight: 600; line-height: 1.1; letter-spacing: -.035em; text-wrap: balance; }
 .sb-finish > p { color: var(--k-muted); font-size: 1.0625rem; }
 .sb-finish-mark { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: var(--flame); color: #fff; animation: sb-pop .35s cubic-bezier(.2, 1.4, .4, 1); }
+.sb-finish-mark.is-language { background: var(--foreground); }
 .sb-finish-mark svg { width: 44px; height: 44px; }
+.sb-finish > :is(.sb-share, .sb-stage-bars) { width: min(480px, 100%); margin-bottom: 14px; }
 .sb-finish .sb-week { width: min(340px, 100%); margin: 8px 0; }
 .sb-finish dl { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 20px; width: min(480px, 100%); margin: 0; }
 .sb-finish dl > div { display: grid; align-content: start; }
@@ -132,6 +149,35 @@
 .sb-tabs a { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px; border-radius: 999px; color: var(--k-muted); font-weight: 500; }
 .sb-tabs a[aria-current] { background: #fff; box-shadow: 0 1px 3px #0000001f; color: var(--foreground); font-weight: 600; }
 .atlas-board > .sb-area-line { flex: none; margin-bottom: 14px; }
+
+/* A language: its next round, how far its sentences are, and the way in stages. A circle is the tick of its step. */
+.sb-course h2 { margin: 44px 0 8px; font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
+.sb-course .sb-round-card { display: flex; flex-direction: column; justify-content: space-between; }
+.sb-course .sb-round-card h2 { margin: 0 0 28px; font-size: 1.5rem; letter-spacing: -.025em; text-wrap: balance; overflow-wrap: anywhere; }
+.sb-course .sb-round-card h2 small { display: block; margin-bottom: 4px; font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
+.sb-course-state { display: flex; flex-direction: column; justify-content: space-between; gap: 26px; padding: 26px; border: 1px solid var(--k-line); border-radius: 28px; }
+.sb-course-state p { margin-bottom: 16px; }
+.sb-course-state p strong { margin-right: 4px; font-size: 2.5rem; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.sb-course-state .sb-legend { column-gap: 14px; }
+.sb-course-state .is-due { margin-left: auto; }
+.sb-course-state .sb-legend i { margin-right: 6px; }
+.sb-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 44px; }
+.sb-stages h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.sb-stages h2 small { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+.sb-way { margin: 0 0 0 -9px; padding: 0; list-style: none; }
+.sb-way li { position: relative; display: flex; }
+.sb-way li + li::before { content: ""; position: absolute; top: -50%; left: 21px; height: 100%; border-left: 2px solid var(--k-line); }
+.sb-way li > :first-child { position: relative; z-index: 1; display: grid; flex: none; place-items: center; width: 44px; }
+.sb-way i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--k-strong); border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px #fff; }
+.sb-way i svg { width: 15px; height: 15px; stroke-width: 3; }
+.sb-way .is-done i { border-color: var(--foreground); background: var(--foreground); color: #fff; }
+.sb-way .is-current i { border: 8px solid var(--foreground); }
+.sb-way li > :last-child { display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; min-height: 62px; padding: 9px 0 9px 7px; text-align: left; }
+.sb-way li > :last-child > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sb-way li > :last-child > small { flex: none; font-variant-numeric: tabular-nums; }
+.sb-way strong { display: block; font-weight: 500; line-height: 1.35; }
+.sb-way .is-current strong { font-weight: 600; }
+.sb-way span small { display: block; margin-top: 3px; line-height: 1.4; }
 
 /* Its entries as folder, entry and preview side by side; on phones the open folder unfolds in place. */
 .sb-tree { display: grid; grid-template-columns: 290px minmax(0, 1fr) 360px; grid-template-rows: repeat(var(--folders), auto) 1fr; column-gap: 44px; }
@@ -214,6 +260,7 @@
   .sb-series { flex-direction: row; align-items: center; gap: 40px; }
   .sb-series > * { flex: 1; }
   .sb-area-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sb-course-state { padding: 22px 26px; }
   .sb-tree { grid-template-columns: 270px minmax(0, 1fr); }
   .sb-rows { column-gap: 36px; }
 }
@@ -245,7 +292,11 @@
   .sb-series .sb-week > span { gap: 0; font-size: 0; }
   .sb-series .sb-week i { width: 14px; height: 14px; }
   .sb-series .sb-goal { display: none; }
-  .sb-area-list { grid-template-columns: minmax(0, 1fr); }
+  .sb-area-list, .sb-courses { grid-template-columns: minmax(0, 1fr); }
+  .sb-course h2 { margin-top: 32px; }
+  .sb-course .sb-round-card h2 { margin-bottom: 14px; font-size: 1.375rem; }
+  .sb-course-state { padding: 18px 20px; border-radius: 24px; }
+  .sb-course-state .sb-stage-bars { display: none; }
   .sb-area-list a { padding: 15px 0 17px; }
   .sb-finish dl { gap: 10px; }
   .sb-finish dt { font-size: .8125rem; }

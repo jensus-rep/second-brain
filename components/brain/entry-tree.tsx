@@ -4,10 +4,12 @@ import { Fragment, useMemo, useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMedia } from "@/hooks/use-media";
+import { areaScope } from "@/lib/brain/area-practice";
 import { studyRound, sumStatus, type StudyRound } from "@/lib/brain/card-status";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import type { Note, Topic, Workspace } from "@/lib/brain/model";
+import type { Route } from "@/lib/brain/routes";
 import { flattenTopics, getTopicAncestors, getTopicDescendantIds } from "@/lib/brain/topics";
 import { CardBar, CardCount, EntryPreview } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
@@ -15,9 +17,10 @@ import { useShell } from "./shell";
 
 type Folder = { id: string; title: string; notes: Note[]; groups: { title: string; notes: Note[] }[] };
 
-/** The folders of a Gebiet with everything below them, and at the end the entries that lie directly in it. */
-function foldersOf({ notes, topics }: Pick<Workspace, "notes" | "topics">, root: Topic): Folder[] {
-  const active = notes.filter(note => !note.archived);
+/** The folders of a Gebiet with everything below them, and at the end the entries that lie directly in it. Languages have their own page. */
+function foldersOf(workspace: Pick<Workspace, "notes" | "topics" | "cards">, root: Topic): Folder[] {
+  const { notes, topics } = workspace, shown = areaScope(workspace, root.id);
+  const active = notes.filter(note => !note.archived && shown.has(note.topicId ?? ""));
   const inOrder = (topicId: string) => active.filter(note => note.topicId === topicId)
     .sort((a, b) => Number(b.tags.includes("einstieg")) - Number(a.tags.includes("einstieg")) || a.title.localeCompare(b.title, "de", { numeric: true }));
   const all = flattenTopics(topics).map(entry => entry.topic);
@@ -61,12 +64,12 @@ function Branch({ folder, now, wide, selectedId, onSelect }: { folder: Folder; n
 }
 
 /** A Gebiet as folder, entry and preview side by side; on phones the open folder unfolds in place. */
-export function EntryTree({ root, focusId, now }: { root: Topic; focusId: string; now: number }) {
+export function EntryTree({ root, focusId, tab, now }: { root: Topic; focusId: string; tab: Route["tab"]; now: number }) {
   const { workspace, status } = useKnowledge()!;
   const { go } = useShell();
-  const { notes, topics } = workspace;
+  const { notes, topics, cards: allCards } = workspace;
   const wide = useMedia("(width >= 1240px)");
-  const folders = useMemo(() => foldersOf({ notes, topics }, root), [notes, topics, root]);
+  const folders = useMemo(() => foldersOf({ notes, topics, cards: allCards }, root), [notes, topics, allCards, root]);
   const folderFor = (id: string) => id === root.id ? undefined : folders.find(folder => folder.id === id || getTopicAncestors(topics, id).some(topic => topic.id === folder.id));
   const [openId, setOpenId] = useState<string | undefined>(() => (folderFor(focusId) ?? folders[0])?.id);
   const [selectedId, setSelectedId] = useState<string>();
@@ -80,7 +83,7 @@ export function EntryTree({ root, focusId, now }: { root: Topic; focusId: string
     // Only the accordion on phones can be closed completely.
     if (id === openId) { if (window.matchMedia("(width < 840px)").matches) setOpenId(undefined); return; }
     setOpenId(id); setShownFocus(id);
-    go({ view: "area", topicId: id }, { replace: true });
+    go({ view: "area", topicId: id, tab }, { replace: true });
   }
   return <div className="sb-tree" style={{ "--folders": folders.length } as CSSProperties}>
     {folders.map(folder => { const cards = sumStatus(folder.notes.map(note => status.ofNote(note.id))), isOpen = folder === open;

@@ -8,7 +8,8 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 
 - Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten.
 - Eine Seite je Gebiet mit „Einträge“, „Üben“ und „Skript“. Die Einträge erscheinen bei fester Reihenfolge als Prozesskette, mit Zeitangaben als Zeitstrahl, sonst als Ordner mit Vorschau.
-- „Heute“: Karten, Lesen, Fragen und Denken als eine Runde mit einem Startknopf, zu einem Gebiet oder gemischt. Eine unterbrochene Runde geht an derselben Stelle weiter, auch auf einem anderen Gerät.
+- „Heute“: Karten, Lesen, Fragen und Denken als eine Runde mit einem Startknopf. Die Gebiete im Fokus wechseln sich ab; für einen Tag lässt sich ein anderes oder „Gemischt“ wählen. Eine unterbrochene Runde geht an derselben Stelle weiter, auch auf einem anderen Gerät.
+- Sprachkurse: Jede Sprache hat ihren eigenen Lernweg in Stufen, mit kurzen Runden aus Lesen, Sätzen, Fragen und Aufgabe und einem Fortschritt, der sich aufbaut.
 - Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau, Simulation und Zeitstrahl.
 - Zeitstrahl: Weltregionen nebeneinander auf einer Zeitachse, mit Epochen, Ereignissen, Verbindungen zwischen Regionen und einer Linie für „gleichzeitig“. Auf dem Handy läuft die Zeit senkrecht, zwei Regionen nebeneinander.
 - Notizen erstellen, bearbeiten, favorisieren, archivieren und wiederherstellen.
@@ -47,14 +48,16 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 | --- | --- |
 | Typen und Datenvalidierung | lib/brain/model.ts |
 | Suche über Gebiete, Einträge, Karten und Skripte | lib/brain/search-all.ts, components/brain/search-dialog.tsx |
-| Tagespaket und Tagesrunde | lib/brain/daily-package.ts, lib/brain/daily-round.ts, components/brain/today-view.tsx, daily-round.tsx, round-questions.tsx, use-daily-round.ts |
+| Tagespaket, Fokus und Tagesrunde | lib/brain/daily-package.ts, daily-round.ts, components/brain/today-view.tsx, topic-choice.tsx, daily-round.tsx |
+| Sprachen und ihr Kurs | lib/brain/languages.ts, language-course.ts, components/brain/language-course.tsx, language-round.tsx |
+| Gemeinsames der Runden: Stationen, Karten, Fragen, Abschnitte | lib/brain/rounds.ts, note-sections.ts, components/brain/round-parts.tsx, round-questions.tsx, use-rounds.ts |
 | Skripte, Quellenstände, Leseposition und Lesefassung | lib/brain/scripts.ts, components/brain/scripts.tsx, app/scripts.css |
 | Themenhierarchie, Themenpfade und aufklappbare Struktur | lib/brain/topics.ts, components/brain/topic-tree.tsx |
 | Editierbare Startinhalte für neue Sammlungen | lib/brain/seed.ts |
 | Datenbankzugriff | lib/brain/storage.ts, lib/server/store*.ts |
 | Anmeldung und Sessions | lib/server/auth.ts, app/login/, app/api/auth/ |
 | Authentifizierte GET-/PUT-Schnittstelle | app/api/brain/route.ts |
-| Clientseitiges Laden und Speichern | lib/brain/use-brain.ts |
+| Clientseitiges Laden und Speichern | lib/brain/use-brain.ts, save-queue.ts |
 | Rahmen: Navigation, Adressen, Kopfzeile, Handy-Leiste, Kontomenü | components/brain/brain-app.tsx, shell.tsx, use-navigation.ts, lib/brain/routes.ts |
 | Startseite, Gebietsseiten und Bibliothek | components/brain/knowledge-landscape.tsx, area-view.tsx, entry-tree.tsx, area-practice.tsx, area-script.tsx, library-view.tsx |
 | Notiz-, Themen- und Lernpfad-Editoren | components/brain/editors.tsx |
@@ -78,7 +81,7 @@ React 19, TypeScript, Next.js 16 (eigenständiger Node-Server) und Tailwind. Die
 
 In Produktion liegen Konten, Sammlungen und Bilder in Azure SQL (Tabellen `newhope_users`, `newhope_workspaces`, `newhope_workspace_parts`, `newhope_media`; sie werden beim ersten Start angelegt). Die Tabellen `second_brain_*` der Vorgänger-App bleiben unberührt. Lokal verwendet die App eine SQLite-Datei unter `.data/`.
 
-Eine Sammlung ist ein versioniertes Dokument und wird atomar gespeichert. Dadurch bleiben Verknüpfungen, Lernpfade und Fortschritte beim Speichern konsistent. Die Update-Abfrage prüft Eigentümer und Revision. Skripte und Testläufe liegen als eigene Datensätze neben der Sammlung (`lib/brain/workspace-parts.ts`), gehören aber zur selben Revision: Eine Speicherung schreibt nur die Datensätze, die sich geändert haben. Bestehende Sammlungen werden bei der ersten Speicherung umgestellt. Ab 32 KB lädt die App die Sammlung gzip-komprimiert hoch; der Server erkennt komprimierte Daten am Inhalt, begrenzt auch die entpackte Größe und nimmt von Zugangsschlüssel-Clients weiterhin unkomprimiertes JSON an. Änderungen, die sich hinter einer laufenden Speicherung anstauen, werden gemeinsam in einer Revision gespeichert; jede behält ihr eigenes Ergebnis. Reicht der Platz einmal nicht, bekommt ein weiterer Bereich über die Liste `WORKSPACE_PARTS` einen eigenen Datensatz.
+Eine Sammlung ist ein versioniertes Dokument und wird atomar gespeichert. Dadurch bleiben Verknüpfungen, Lernpfade und Fortschritte beim Speichern konsistent. Die Update-Abfrage prüft Eigentümer und Revision. Skripte und Testläufe liegen als eigene Datensätze neben der Sammlung (`lib/brain/workspace-parts.ts`), gehören aber zur selben Revision: Eine Speicherung schreibt nur die Datensätze, die sich geändert haben. Bestehende Sammlungen werden bei der ersten Speicherung umgestellt. Ab 32 KB lädt die App die Sammlung gzip-komprimiert hoch; der Server erkennt komprimierte Daten am Inhalt, begrenzt auch die entpackte Größe und nimmt von Zugangsschlüssel-Clients weiterhin unkomprimiertes JSON an. Änderungen, die sich hinter einer laufenden Speicherung anstauen, werden gemeinsam in einer Revision gespeichert; jede behält ihr eigenes Ergebnis. Eine Speicherung beginnt erst, wenn die Ansicht nach dem Tippen gezeichnet ist. Reicht der Platz einmal nicht, bekommt ein weiterer Bereich über die Liste `WORKSPACE_PARTS` einen eigenen Datensatz.
 
 Eine App-Version von vor der Aufteilung kann eine umgestellte Sammlung nicht lesen und meldet einen Fehler, statt Skripte oder Testläufe zu verlieren. Wer auf eine solche Version zurückgeht, sichert vorher als ZIP oder JSON und spielt die Sicherung danach mit der aktuellen Revision als vollständige Sammlung ein (`PUT /api/brain`).
 
@@ -86,7 +89,7 @@ Eine App-Version von vor der Aufteilung kann eine umgestellte Sammlung nicht les
 
 Drei Bereiche führen durch die App: „Start“ (Wissenslandkarte), „Heute“ (Tagesrunde) und „Bibliothek“ (alle Einträge); dazu kommt die Suche. Alles zu einem Gebiet steht auf seiner Seite. Die Werkzeuge zum Pflegen der Sammlung liegen im Kontomenü: Tutor, Denktraining, „Karten verwalten“, „Tests und Verlauf“, „Skripte verwalten“, „Eigene Sammlungen“, Lernpfade, „Themen ordnen“, Verbindungen, „Import und Sicherung“ und Zugangsschlüssel.
 
-Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#gebiet=<id>&ueben`, `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel erscheint die Vorschau neben den Ordnern statt als Blatt darüber.
+Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#runde`, `#gebiet=<id>&ueben`, `#runde=<id>` (Runde einer Sprache), `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel erscheint die Vorschau neben den Ordnern statt als Blatt darüber.
 
 „Üben“ zeigt den Kartenstand des Gebiets und startet Wiederholungen, neue Karten, Tests und Prüfungssimulationen der zugehörigen Fachthemen. „Sicher“ ist eine Karte ab sieben Tagen Abstand, „fällig“ nur eine bereits wiederholte.
 
@@ -94,9 +97,17 @@ Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#gebiet=<
 
 Die Runde unter „Heute“ besteht aus einem Tagespaket (Karten, ein Abschnitt zum Lesen, Fragen) und einer Denkrunde. Ein Paket hat höchstens acht Karten: zuerst fällige des Gebiets, dann neue. Pro Tag kommen höchstens sechs neue dazu. Gelesen wird ein Abschnitt von etwa drei Minuten, ein begonnener Eintrag wird zuerst zu Ende gelesen. „Nur 3 Karten“ ist die kurze Fassung.
 
-Das Paket lernt in einem Gebiet: Solange keines gewählt wurde, folgt es dem gespeicherten Lernfokus. Oben rechts lässt sich das Gebiet wechseln oder „Gemischt“ wählen (`dailyTopic`). Reichen die Karten des Gebiets nicht, füllen fällige Karten aus anderen Gebieten auf.
+Ein Paket lernt in einem Gebiet. Welche Gebiete dran sind, bestimmt der Fokus (`dailyFocus`): Nach jedem abgeschlossenen Paket kommt das nächste an die Reihe. Oben rechts unter „Thema für heute“ nimmt ein Schalter ein Gebiet in den Fokus oder heraus; ein Tipp auf den Namen wählt es nur für diesen Tag, „Gemischt“ ebenso (`dailyTopic`). Solange kein Fokus gespeichert ist, gilt das Gebiet des Lernfokus. Reichen die Karten des Gebiets nicht, füllen fällige Karten aus den anderen Gebieten im Fokus auf. Was nicht im Fokus steht, bleibt draußen und lässt sich auf seiner Seite weiter üben. Sprachen gehören nie in ein Tagespaket.
 
 Fragen gehören immer zum Gelesenen: erst die mit dem Eintrag verknüpften, sonst die aus dem nächstgelegenen Ordner mit Fragen. Gibt es keine, entfällt die Station. Alle Schritte erscheinen sofort und werden in Reihenfolge im Hintergrund gespeichert; ein nicht gespeicherter Schritt verschwindet wieder.
+
+## Sprachkurs
+
+Eine Sprache erkennt die App an ihren Vokabelkarten: Der Ordner, der sie enthält, bekommt eine Seite mit „Kurs“, „Einträge“ und „Üben“. Die Lernpfade der Sprache sind die Stufen des Kurses, ihre Schritte der Weg. Ein Schritt ist ein Eintrag mit seinem Text, seinen Sätzen, seinen Fragen und der Aufgabe des Lernpfads; Einträge außerhalb der Lernpfade folgen am Ende.
+
+Eine Runde (`languageRounds`) nimmt davon ein Stück von wenigen Minuten: höchstens fünf neue Sätze und einen passenden Teil des Textes, davor die fälligen Sätze. Sind mehr als 15 fällig, wird zuerst nur wiederholt, höchstens 20 je Runde. Fragen und Aufgabe kommen in der letzten Runde eines Schritts. „Später“ verschiebt eine Aufgabe, sie bleibt dann auf dem Weg stehen. Eine Aufgabe, die eine Stufe abschließt, kommt direkt nach dem Schritt davor. Schritte lassen sich auch von Hand abhaken (`completedStepIds`).
+
+Je Sprache ist höchstens eine Runde offen. Nach zwölf Stunden wird der Rest neu geplant; Gelerntes bleibt. Der Fortschritt zählt gelernte Sätze, davon sichere, und die geschafften Schritte je Stufe.
 
 ## Lokal entwickeln
 
@@ -128,6 +139,8 @@ npm run test:comparisons
 npm run test:mobile
 npm run test:vocabulary
 npm run test:thinking
+npm run test:daily-package
+npm run test:languages
 npm run test:zoom
 ~~~
 
@@ -142,6 +155,8 @@ Die Testprüfung ergänzt gespeicherte Multiple-Choice-Runden, Antwortkombinatio
 Die Vorbereitungsprüfung ergänzt Themenabdeckung, kurze und vollständige Übungsrunden, dauerhaft gespeicherten Fortschritt, passende Lernvisualisierungen und Notiznavigation. Sie prüft außerdem Ergebnisanimationen, reduzierte Bewegung und die Breite bei 320 und 390 Pixeln. Alle datenändernden Tests laufen nacheinander ausschließlich auf localhost.
 
 Die Sammlungsprüfung testet Umfang und Quellenzuordnung, gemeinsame Auswahl in Lernkarten und Tests, drei Prioritätsstufen, exakt gefilterte fällige Karten, Speichern und Neuladen, eigene Sammlungen und konsistente Verweise beim Kartenlöschen. `BRAIN_TEST_URL` muss auf localhost zeigen; `BRAIN_TEST_SQLITE_PATH` benennt die tatsächliche lokale SQLite-Datei. Vor jeder Testdatenänderung wird geprüft, dass API und diese Datei denselben Ausgangsbestand enthalten. Screenshots prüfen auch 320 und 390 Pixel Breite; anschließend wird der Ausgangsbestand wiederhergestellt.
+
+Die Sprachprüfung (`test:languages`) prüft die Schalter für den Fokus, Tagespakete ohne Sprachen, Runden mit Lesen, Sätzen, Fragen und Aufgabe, schnelles Weiterlernen während einer laufenden Speicherung, Stufenabschluss, Adressen und die Breite bei 390 und 320 Pixeln.
 
 Die Wiedereinstiegsprüfung (`test:reentry`) prüft gespeicherte Kartenpositionen nach Pause und Neuladen, direkte Vorbereitungseinheiten, Speicherfehler und gezielte Wiederholung unsicherer Lernbereiche. Sie kontrolliert Auswertungslinks, vergleichbare Ergebnisse sowie kurze Tests mit verborgenen Lösungen bis zur Abgabe. Sie nutzt dieselben lokalen Umgebungsvariablen, prüft die SQLite-Datei vor Schreibvorgängen und stellt den Ausgangsbestand wieder her.
 
@@ -292,7 +307,7 @@ Eine Denkrunde ist die letzte Station der Tagesrunde; unter „Denktraining“ s
 
 Jede Disziplin hat eine Stufe von 1 bis 10. In den ersten fünf Aufgaben einer Disziplin hebt jede saubere Antwort die Stufe um eins (Einstufung), danach braucht es zwei saubere Antworten in Folge; eine falsche Antwort senkt sie um eins. Antworten mit Hinweis zählen als gelöst, heben die Stufe aber nicht. Mit Zeitlimit zählt eine abgelaufene Aufgabe als falsch.
 
-Gespeichert wird nur `thinking` im Arbeitsraum: Stufen, Tageswerte, die letzten 300 Ergebnisse, entdeckte Werkzeuge und die offene Runde. Serie, Bereichsstufen und Meilensteine (`lib/brain/progress.ts`) werden daraus und aus Tagespaketen und Karten berechnet. Ein Lerntag ist ein abgeschlossenes Tagespaket oder eine abgeschlossene Denkrunde; bis zu zwei einzelne Ruhetage pro Woche unterbrechen die Serie nicht, zwei Tage in Folge schon.
+Gespeichert wird nur `thinking` im Arbeitsraum: Stufen, Tageswerte, die letzten 300 Ergebnisse, entdeckte Werkzeuge und die offene Runde. Serie, Bereichsstufen und Meilensteine (`lib/brain/progress.ts`) werden daraus und aus Tagespaketen und Karten berechnet. Ein Lerntag ist ein abgeschlossenes Tagespaket, eine abgeschlossene Sprachrunde oder eine abgeschlossene Denkrunde; bis zu zwei einzelne Ruhetage pro Woche unterbrechen die Serie nicht, zwei Tage in Folge schon.
 
 ## Lernen mit Karten
 

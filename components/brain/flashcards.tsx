@@ -9,9 +9,9 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { DAILY_PACKAGE_DECK, newFlashcard, reviewCard, type Flashcard, type FlashcardSession, type Note, type Workspace } from "@/lib/brain/model";
+import { isRoundDeck, newFlashcard, reviewCard, type Flashcard, type FlashcardSession, type Note, type Workspace } from "@/lib/brain/model";
 import { recordCardReview } from "@/lib/brain/learning-tutor";
-import { settleDailyPackage } from "@/lib/brain/daily-package";
+import { settleRounds } from "@/lib/brain/language-course";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { addToLearningCollection, collectionItems, flashcardPriority, learningCollections, priorityDescriptions, priorityLabels, removeFlashcard } from "@/lib/brain/learning-collections";
 import { flattenTopics, getTopicDescendantIds, getTopicPathLabel } from "@/lib/brain/topics";
@@ -58,7 +58,8 @@ function nextSessionIndex(session: FlashcardSession, cards: Flashcard[], from = 
 }
 
 function sessionCards(workspace: Workspace, session: FlashcardSession) {
-  const collection = session.collectionId ? learningCollections(workspace).find(collection => collection.id === session.collectionId) : undefined;
+  // A round mixes cards of the whole collection.
+  const collection = session.collectionId && !isRoundDeck(session.collectionId) ? learningCollections(workspace).find(collection => collection.id === session.collectionId) : undefined;
   return collection ? collectionItems(workspace, collection).cards : workspace.cards;
 }
 
@@ -118,8 +119,8 @@ export function FlashcardEditor({ card, workspace, save, saving, onClose, collec
   </>;
 }
 
-/** The cards as one station of the daily round: `head` replaces the own top line, `onDone` follows the last rating at once. */
-export type CardStation = { head: (done: number, position: number, total: number, tools: ReactNode) => ReactNode; onDone: () => void };
+/** The cards as one station of a round: `head` replaces the own top line; the round goes on by itself after the last rating. */
+export type CardStation = { head: (done: number, position: number, total: number, tools: ReactNode) => ReactNode };
 /** The active round of a deck, if it can go on right where it stands. */
 function standingSession(workspace: Workspace, deck: string) {
   const session = workspace.flashcardSession;
@@ -134,8 +135,8 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   onExit?: () => void;
   collectionId?: string; onCollectionChange?: (id: string) => void; onOpenNote?: (id: string) => void; onBackToCollection?: () => void; onBackToTutor?: () => void; startRequest?: number; startMode?: "due" | "all"; startCardIds?: string[]; resumeRequest?: number; onResumeRequestConsumed?: () => void;
 }) {
-  // The daily round shows its card in the first frame; nothing has to be saved to go on with it.
-  const [standing] = useState(() => station ? standingSession(workspace, DAILY_PACKAGE_DECK) : null);
+  // A round shows its card in the first frame; nothing has to be saved to go on with it.
+  const [standing] = useState(() => station && collectionId ? standingSession(workspace, collectionId) : null);
   const [queue, setQueue] = useState<{ id: string; reviews: number; dueAt: string }[] | null>(standing?.queue ?? null);
   const [index, setIndex] = useState(standing?.index ?? 0);
   const [revealed, setRevealed] = useState(false);
@@ -174,7 +175,6 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const consumedStartRequest = useRef<number | undefined>(undefined);
   const consumedResumeRequest = useRef<number | undefined>(standing ? resumeRequest : undefined);
   const advancedTutorSession = useRef<string | null>(null);
-  const finishedStation = useRef<string | null>(null);
   const revealRef = useRef<HTMLButtonElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<HTMLElement>(null);
@@ -183,8 +183,10 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const presentedCard = useRef<string | null>(null);
   const notesById = useMemo(() => new Map(workspace.notes.map(note => [note.id, note])), [workspace.notes]);
-  const priorities = useMemo(() => new Map(workspace.cards.map(card => [card.id, flashcardPriority(card)])), [workspace.cards]);
-  const collections = useMemo(() => learningCollections(workspace).map(collection => ({ collection, cards: collectionItems(workspace, collection).cards })), [workspace]);
+  // While cards are studied the overview is hidden, so its lists and numbers wait. A round names decks and priority only in the menu of a card.
+  const overview = queue === null, classified = overview || menuOpen, named = !station || menuOpen;
+  const priorities = useMemo(() => new Map(classified ? workspace.cards.map(card => [card.id, flashcardPriority(card)]) : []), [workspace.cards, classified]);
+  const collections = useMemo(() => named ? learningCollections(workspace).map(collection => ({ collection, cards: collectionItems(workspace, collection).cards })) : [], [workspace, named]);
   const memberships = useMemo(() => {
     const result = new Map<string, string[]>();
     for (const { collection, cards } of collections) for (const card of cards) result.set(card.id, [...result.get(card.id) ?? [], collection.title]);
@@ -192,7 +194,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   }, [collections]);
   const selectedCollection = collections.find(item => item.collection.id === (collectionId ?? localCollectionId));
   const activeCollectionId = selectedCollection?.collection.id ?? "";
-  const collectionCards = selectedCollection?.cards ?? workspace.cards;
+  const collectionCards = overview ? selectedCollection?.cards ?? workspace.cards : [];
   const cardTopicIds = new Set(collectionCards.map(card => card.noteId ? notesById.get(card.noteId)?.topicId ?? null : null));
   const availableTopics = flattenTopics(workspace.topics).filter(({ topic }) => [...getTopicDescendantIds(workspace.topics, topic.id)].some(id => cardTopicIds.has(id)));
   const chosenTopic = topicSelection.collectionId === activeCollectionId ? topicSelection.value : "";
@@ -208,6 +210,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const visibleCards = topicCards.filter(card => {
     const priority = priorities.get(card.id) ?? null;
     if (priorityFilter !== "all" && (priorityFilter === "null" ? priority !== null : priority !== Number(priorityFilter))) return false;
+    if (!searchTerms.length) return true;
     const linked = card.noteId ? notesById.get(card.noteId) : undefined;
     const text = [card.question, card.answer, linked?.title ?? "", linked?.topicId ? getTopicPathLabel(workspace.topics, linked.topicId) : "", ...memberships.get(card.id) ?? []].join(" ").toLocaleLowerCase("de");
     return searchTerms.every(term => text.includes(term));
@@ -249,7 +252,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
   const pausedRemaining = pausedSession ? pausedSession.queue.slice(pausedSession.index).filter(entry => { const card = pausedCardsById.get(entry.id); return card && card.reviews === entry.reviews && card.dueAt === entry.dueAt; }).length : 0;
   const pausedTitle = pausedSession?.collectionId ? collections.find(item => item.collection.id === pausedSession.collectionId)?.collection.title ?? "Gespeicherte Lernrunde" : "Alle Lernkarten";
   const switchBusy = saving || pendingReview || pendingStart;
-  const deckOptions = [{ id: "", title: "Alle Lernkarten", description: "Der gesamte Lernkartenbestand", cards: workspace.cards }, ...collections.map(({ collection, cards }) => ({ id: collection.id, title: collection.title, description: collection.description, cards }))].map(deck => {
+  const deckOptions = station ? [] : [{ id: "", title: "Alle Lernkarten", description: "Der gesamte Lernkartenbestand", cards: workspace.cards }, ...collections.map(({ collection, cards }) => ({ id: collection.id, title: collection.title, description: collection.description, cards }))].map(deck => {
     const session = flashcardSessionForCollection(workspace, deck.id || null);
     const cards = new Map(deck.cards.map(card => [card.id, card]));
     return { id: deck.id, title: deck.title, description: deck.description, count: deck.cards.length,
@@ -320,7 +323,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
       const updated = resumed ? activateFlashcardSession(w, resumed) : { ...w,
         ...(w.pausedFlashcardSessions ? { pausedFlashcardSessions: w.pausedFlashcardSessions.filter(session => session.id !== stored.id) } : {}),
         ...(w.flashcardSession?.id === stored.id ? { flashcardSession: null } : {}) };
-      if (stored.collectionId === DAILY_PACKAGE_DECK) return updated;
+      if (isRoundDeck(stored.collectionId)) return updated;
       return { ...updated, learningFocus: { collectionId: targetCollectionId, subject: w.learningFocus?.collectionId === targetCollectionId ? w.learningFocus.subject : null, updatedAt: now } };
     }, "");
     if (ok && resumed) {
@@ -430,12 +433,6 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
     advancedTutorSession.current = guidedSession.id;
     onLearningAction(guided.action);
   }, [queue, card, pendingReview, saving, guidedSession, guided, onLearningAction]);
-  const cardsDone = !!queue && index >= queue.length;
-  useEffect(() => {
-    if (!station || !cardsDone || !studiedSessionId || finishedStation.current === studiedSessionId) return;
-    finishedStation.current = studiedSessionId;
-    station.onDone();
-  }, [station, cardsDone, studiedSessionId]);
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(timer); }, []);
   useLayoutEffect(() => {
     if (!currentCardKey) { presentedCard.current = null; return; }
@@ -509,7 +506,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
     const ok = await save(w => {
       if (!sameSession(w.flashcardSession, session)) throw new Error("Die Lernrunde wurde inzwischen geändert. Bitte lade den aktuellen Lernstand neu.");
       const skipped = { ...w, flashcardSession: advanced };
-      return session.collectionId === DAILY_PACKAGE_DECK ? settleDailyPackage(skipped) : skipped;
+      return isRoundDeck(session.collectionId) ? settleRounds(skipped) : skipped;
     }, "");
     if (ok) { setCurrentSession(advanced); setIndex(nextIndex); setRevealed(false); setResponse(""); setChoiceSelection(null); }
     setPendingReviews(count => count - 1);
@@ -545,7 +542,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
       const focusCollectionId = collections.some(item => item.collection.id === session.collectionId) ? session.collectionId : null;
       const recorded = recordCardReview(w, { collectionId: session.collectionId, known, cardId: card.id, sessionId: session.id, response: reviewResponse, ...(comparison ? { comparison } : {}) }, reviewTime);
       const reviewed = { ...recorded, cards: recorded.cards.map(c => c.id === card.id ? reviewCard(c, known, reviewTime) : c), flashcardSession: advanced };
-      if (session.collectionId === DAILY_PACKAGE_DECK) return settleDailyPackage(reviewed, reviewTime);
+      if (isRoundDeck(session.collectionId)) return settleRounds(reviewed, reviewTime);
       return { ...reviewed, learningFocus: { collectionId: focusCollectionId, subject: w.learningFocus?.collectionId === focusCollectionId ? w.learningFocus.subject : null, updatedAt } };
     }, "", { queue: true });
     if (!ok) {

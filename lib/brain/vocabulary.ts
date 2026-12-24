@@ -12,8 +12,9 @@ import { fencedBlocks } from "./content-blocks.ts";
  * The workspace schema stays unchanged, so an older open tab cannot strip the data.
  */
 const text = z.string().trim().min(1).max(300);
+export const languageSchema = z.enum(["id", "fr"]);
 export const vocabularySchema = z.object({
-  sprache: z.enum(["id", "fr"]),
+  sprache: languageSchema,
   satz: text,
   // Only needed where the meaning differs from the German prompt.
   bedeutung: text.optional(),
@@ -37,6 +38,14 @@ export function parseVocabulary(answer: string): Vocabulary | null {
     const result = vocabularySchema.safeParse(JSON.parse(block));
     return result.success ? result.data : null;
   } catch { return null; }
+}
+
+const parsed = new WeakMap<object, Vocabulary | null>();
+/** The vocabulary of a card, read once: lists ask for it on every change of the collection. */
+export function vocabularyOf(card: Pick<Flashcard, "answer">): Vocabulary | null {
+  let vocabulary = parsed.get(card);
+  if (vocabulary === undefined) parsed.set(card, vocabulary = parseVocabulary(card.answer));
+  return vocabulary;
 }
 
 export function formatVocabulary(vocabulary: Vocabulary): string {

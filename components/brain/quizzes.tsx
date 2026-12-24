@@ -25,7 +25,7 @@ import { ExamSimulationReport } from "./exam-simulation-report";
 import { QuizPreparation } from "./quiz-preparation";
 import { QuizLearningMaterial } from "./quiz-learning-material";
 import { LearningTransition } from "./learning-transition";
-import { settleDailyPackage } from "@/lib/brain/daily-package";
+import { settleRounds } from "@/lib/brain/language-course";
 
 type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean; onOpenNote?: (id: string) => void; onLearningAction?: (action: LearningAction) => void };
 export type QuizLaunchRequest = { id: string; subject: string; concept?: string; mode: "preparation" | "checkpoint" | "practice" | "exam-simulation"; collectionId?: string; questionCount?: number; minutes?: number; questionIds?: string[]; cardCheckpoint?: QuizRun["cardCheckpoint"]; tutorWeekCheckpoint?: QuizRun["tutorWeekCheckpoint"]; tutorWeekStartedOn?: string; tutorSessionId?: string };
@@ -37,7 +37,7 @@ function withQuizFocus(workspace: Workspace, run: QuizRun, updatedAt = new Date(
 }
 
 function settleFinishedRun(workspace: Workspace, run: QuizRun, finishedAt: string): Workspace {
-  return run.dailyPackageId ? settleDailyPackage(workspace, new Date(finishedAt)) : workspace;
+  return run.dailyPackageId ? settleRounds(workspace, new Date(finishedAt)) : workspace;
 }
 
 function matchingQuizCollection(workspace: Workspace, run: QuizRun, preferredCollectionId?: string) {
@@ -306,7 +306,7 @@ function QuizSession({ run, workspace, save, saving, onOpenNote, onExit, collect
   const reviewNumber = review ? run.questions.findIndex(q => q.id === review.id) + 1 : 0;
   const mobileEnd = <Button className="quiz-mobile-end" type="button" variant="outline" disabled={interactionBlocked} onClick={finishEarly} aria-label={run.mode === "exam" ? "Test abgeben" : "Runde vorzeitig beenden"}>{run.mode === "exam" ? "Test abgeben" : "Beenden"}</Button>;
   return <section className="quiz-session quiz-session-enter">
-    <div className="quiz-session-top"><strong>{run.dailyPackageId ? "Fragen des Tages" : run.tutorSessionId ? "Tutor-Kurztest" : run.preparationConcept ? "Vorbereitung" : run.mode === "exam" ? "Prüfungssimulation" : "Adaptiv üben"} · {run.subject}</strong><span>{answeredCount} von {run.questions.length} beantwortet{run.deadlineAt && " · " + (expired ? "Zeit abgelaufen" : Math.ceil((Date.parse(run.deadlineAt) - now) / 60000) + " Min. übrig")}</span></div>
+    <div className="quiz-session-top"><strong>{run.dailyPackageId ? "Fragen der Runde" : run.tutorSessionId ? "Tutor-Kurztest" : run.preparationConcept ? "Vorbereitung" : run.mode === "exam" ? "Prüfungssimulation" : "Adaptiv üben"} · {run.subject}</strong><span>{answeredCount} von {run.questions.length} beantwortet{run.deadlineAt && " · " + (expired ? "Zeit abgelaufen" : Math.ceil((Date.parse(run.deadlineAt) - now) / 60000) + " Min. übrig")}</span></div>
     {collectionName && <p className="small-note quiz-session-collection">Sammlung: {collectionName}</p>}
     <Progress value={answeredCount / run.questions.length * 100} aria-label="Testfortschritt" />
     {pendingAnswers.length > 0 && <div className="quiz-save-notice" role={saveFailed ? "alert" : "status"}>{saveFailed ? <><p>Deine Antworten konnten noch nicht gespeichert werden. Sie bleiben hier erhalten. Prüfe den Speicherhinweis und versuche es erneut.</p><div className="quiz-actions"><Button variant="outline" disabled={saving || retrying} onClick={() => void retryAnswers()}>{retrying ? "Antworten werden gespeichert …" : "Antworten erneut speichern"}</Button><Button variant="ghost" disabled={saving || retrying} onClick={discardPendingAnswers}>Offene Antworten verwerfen</Button></div></> : <p>{finishing ? "Deine letzten Antworten werden gespeichert. Danach erscheint die Auswertung." : "Antworten werden gespeichert. Du kannst direkt weiterüben."}</p>}</div>}
@@ -540,7 +540,7 @@ export function Quizzes({ workspace, save, saving, onStudyChange, onOpenNote, co
     function openTestOverview() { setSubject(result!.subject); onCollectionChange?.(resultCollection?.id ?? ""); setResultId(null); }
     return <div key={result.id} className="quizzes quiz-result-enter">
       <QuizResultSummary key={result.id} run={result} questions={shown} onReviewMistakes={() => { setMistakeReview({ runId: result.id, index: 0 }); requestAnimationFrame(() => reviewRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })); }} nextStep={result.dailyPackageId ? <>
-        <h3>Fragen aus deiner Tagesrunde</h3>
+        <h3>Fragen aus deiner Runde</h3>
         <p>Falsche Antworten kommen in einer späteren Runde wieder.</p>
         {onExit && <Button disabled={saving} onClick={onExit}>Zurück</Button>}
       </> : result.tutorSessionId ? <>

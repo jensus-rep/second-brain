@@ -3,11 +3,11 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { rootTopicId, rootTopics } from "@/lib/brain/areas";
 import type { CardStatus } from "@/lib/brain/card-status";
 import { formatNumber } from "@/lib/brain/format";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import { shortTitle } from "@/lib/brain/knowledge-map";
+import { areaTopicId, areaTopics } from "@/lib/brain/languages";
 import type { Note } from "@/lib/brain/model";
 import { CardCount, EntryThumb } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
@@ -46,11 +46,11 @@ export function LibraryView({ filter, onFilter, onNewNote, loading }: { filter: 
   const rows = useMemo(() => {
     const [, matches] = STATES[filter.state];
     return workspace.notes.filter(note => note.archived === (filter.state === "archive") && (!filter.tag || note.tags.includes(filter.tag)))
-      .map((note): Row => ({ note, status: status.ofNote(note.id), areaId: rootTopicId(workspace.topics, note.topicId) ?? UNASSIGNED }))
+      .map((note): Row => ({ note, status: status.ofNote(note.id), areaId: areaTopicId(workspace, note.topicId) ?? UNASSIGNED }))
       .filter(row => matches(row.note, row.status));
-  }, [workspace.notes, workspace.topics, status, filter.state, filter.tag]);
+  }, [workspace, status, filter.state, filter.tag]);
   const shown = useMemo(() => rows.filter(row => !filter.areaId || row.areaId === filter.areaId).sort(ORDERS[filter.order][1]), [rows, filter.areaId, filter.order]);
-  const titles = useMemo(() => new Map(rootTopics(workspace.topics).map(topic => [topic.id, shortTitle(topic.title)])), [workspace.topics]);
+  const titles = useMemo(() => new Map(areaTopics(workspace).map(topic => [topic.id, shortTitle(topic.title)])), [workspace]);
   const change = (update: Partial<LibraryFilter>) => { setCount(PORTION); onFilter({ ...filter, ...update }); };
   const unassigned = workspace.notes.some(note => !note.topicId);
   const areas = [["", "Alle"], ...titles, ...(unassigned ? [[UNASSIGNED, "Ohne Thema"]] : [])];

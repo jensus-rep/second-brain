@@ -8,13 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
-import { rootTopicId } from "@/lib/brain/areas";
+import { areaScope } from "@/lib/brain/area-practice";
 import { cardStatusIndex, studyRound } from "@/lib/brain/card-status";
 import { chronological, noteDates } from "@/lib/brain/content-blocks";
-import { roundTopic, type RoundStepId } from "@/lib/brain/daily-round";
+import { dailyTopics } from "@/lib/brain/daily-package";
+import { roundTopic } from "@/lib/brain/daily-round";
+import type { LanguageCourse } from "@/lib/brain/language-course";
+import { areaTopicId, languageAreas } from "@/lib/brain/languages";
 import { collectionItems, learningCollections } from "@/lib/brain/learning-collections";
 import { recommendLearning, type LearningAction } from "@/lib/brain/learning-resume";
 import { DAILY_PACKAGE_DECK, newFlashcard, type Flashcard, type LearningPath, type Note, type Topic, type Workspace } from "@/lib/brain/model";
+import type { RoundStepId } from "@/lib/brain/rounds";
 import type { BrainView, Route } from "@/lib/brain/routes";
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
 import { useBrain } from "@/lib/brain/use-brain";
@@ -31,13 +35,13 @@ import { AppHeader, BottomBar, ShellProvider, ToolHead, type ShellApi } from "./
 import { GlossaryProvider } from "./term-preview";
 import { TopicTree } from "./topic-tree";
 import { useAssistantTools } from "./use-assistant-tools";
-import { useDailyRound } from "./use-daily-round";
 import { useNavigation } from "./use-navigation";
+import { useDailyRound, useLanguages, useRoundSteps } from "./use-rounds";
 
 // Views that are not on the first screen load on demand and are fetched in the
 // background once the app is idle, so switching to them stays instant.
 const load = {
-  today: () => import("./today-view"), round: () => import("./daily-round"), area: () => import("./area-view"), search: () => import("./search-dialog"),
+  today: () => import("./today-view"), round: () => import("./daily-round"), language: () => import("./language-round"), area: () => import("./area-view"), search: () => import("./search-dialog"),
   reader: () => import("./note-reader"), cards: () => import("./flashcards"), quizzes: () => import("./quizzes"), thinking: () => import("./thinking"),
   scripts: () => import("./scripts"), tutor: () => import("./learning-tutor"), collections: () => import("./learning-collections"),
   paths: () => import("./learning-paths"), connections: () => import("./knowledge-connections"), editors: () => import("./editors"),
@@ -45,6 +49,7 @@ const load = {
 };
 const TodayView = dynamic(() => load.today().then(m => m.TodayView));
 const DailyRound = dynamic(() => load.round().then(m => m.DailyRound));
+const LanguageRound = dynamic(() => load.language().then(m => m.LanguageRound));
 const AreaView = dynamic(() => load.area().then(m => m.AreaView));
 const SearchDialog = dynamic(() => load.search().then(m => m.SearchDialog));
 const NoteReader = dynamic(() => load.reader().then(m => m.NoteReader));
@@ -237,7 +242,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
       case "open-collection": if (collection) go({ view: "collections", collectionId: collection }); else go({ view: "library" }); break;
       case "review-cards": startCards(action.collectionId, action.mode, action.cardIds); break;
       case "resume-cards": if (collection === DAILY_PACKAGE_DECK) go({ view: "round" }); else openTask("flashcards", { resume: nextRequest() }, collection); break;
-      case "resume-quiz": openTask("quizzes", {}, collection); break;
+      case "resume-quiz": if (!resumeRound(action.runId)) openTask("quizzes", {}, collection); break;
       case "exam-simulation": setTutorMode("exam"); startQuiz({ mode: "exam-simulation", subject: action.subject, questionCount: action.questionCount, minutes: action.minutes }); break;
       case "practice": startQuiz({ mode: "practice", subject: action.subject, questionCount: action.questionCount }); break;
       case "checkpoint": startQuiz({ mode: "checkpoint", subject: action.subject, questionCount: action.questionCount, questionIds: action.questionIds, cardCheckpoint: action.cardCheckpoint, tutorWeekCheckpoint: action.tutorWeekCheckpoint, tutorSessionId: action.tutorSessionId }); break;
@@ -251,10 +256,27 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const onQuizLaunched = useCallback(() => consumeLaunch({ quiz: undefined }), [consumeLaunch]);
   const onResultShown = useCallback(() => consumeLaunch({ result: undefined }), [consumeLaunch]);
 
-  // The round of the day
-  const daily = useDailyRound({ workspace: w, save, saving, now: clock, active: DAILY_VIEWS.has(view) && brain.revision >= 0 });
+  // The round of the day and the courses of the languages
+  const steps = useRoundSteps(w, save), ready = brain.revision >= 0;
+  const daily = useDailyRound(steps, clock, DAILY_VIEWS.has(view) && ready);
+  const languages = useLanguages(steps, clock, !ready ? null : view === "today" ? "all" : (view === "area" || view === "round") && route.topicId ? { topicId: route.topicId } : null);
+  // A round of a language stays open until it is left, also with its result.
+  const languageOpen = view === "round" ? languages.courses.find(course => course.topicId === route.topicId && course.latest) : undefined;
+  function startLanguage({ topicId, language, round }: LanguageCourse, step: RoundStepId | null = null) {
+    if (!round || !go({ view: "round", topicId }, { replace: view === "round" })) return;
+    if (!round.saved) languages.start(language);
+    setRoundStep(step);
+  }
+  /** A test that belongs to an open round goes on there. */
+  function resumeRound(runId: string): boolean {
+    const id = w.quizRuns.find(run => run.id === runId)?.dailyPackageId;
+    const language = id && w.languageRounds?.find(item => item.id === id && !item.completedAt)?.language, area = languageAreas(w).find(item => item.language === language);
+    if (!id || !area && w.dailyPackage?.id !== id) return false;
+    setRoundStep("quiz");
+    return go({ view: "round", topicId: area?.topicId }, { replace: view === "round" });
+  }
   // Without a package of today the round has nothing to go on with: a new day or a start that was not saved.
-  const roundOpen = view === "round" && !!daily && !(daily.status.stage === "ready" && daily.status.proposal);
+  const roundOpen = view === "round" && !route.topicId && !!daily && !(daily.status.stage === "ready" && daily.status.proposal);
   function startRound({ step = null, short = false }: { step?: RoundStepId | null; short?: boolean } = {}) {
     if (!daily || !go({ view: "round" }, { replace: view === "round" })) return;
     if ((daily.status.stage === "ready" || daily.round.finished) && daily.status.proposal) void daily.start(short);
@@ -277,8 +299,10 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     signOut() { if (answersOpen.current) toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde."); else void signOut(); }, transferDisabled: answersPending,
   };
   function searchActions(): SearchAction[] {
-    const archived = new Set(w.notes.filter(item => item.archived).map(item => item.id));
-    const due = studyRound(w.cards.filter(card => !(card.noteId && archived.has(card.noteId))), clock, "due");
+    // Due cards count where the packages learn; languages bring them back in their own rounds.
+    const topics = dailyTopics(w), focused = topics.filter(item => item.focused), scope = new Set((focused.length ? focused : topics).flatMap(item => [...areaScope(w, item.topic.id)]));
+    const notes = new Set(w.notes.filter(item => !item.archived && scope.has(item.topicId ?? "")).map(item => item.id));
+    const due = studyRound(w.cards.filter(card => notes.has(card.noteId ?? "")), clock, "due");
     return [
       { label: "Heute lernen", icon: CalendarCheck, run: () => go({ view: "today" }) },
       ...(due ? [{ label: "Fällige Karten wiederholen", icon: RotateCcw, run: () => studyCards(due.ids) }] : []),
@@ -290,26 +314,30 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
 
   // Navigation intent already describes the learning scene on its first render.
   // Child effects report later updates, such as pausing a card round.
-  const focused = roundOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
+  const focused = roundOpen || !!languageOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
     || view === "quizzes" && (studying || !!launch.quiz || !!launch.result || w.quizRuns.some(run => !run.finishedAt)) || view === "thinking" && studying;
   const createButton = (label: string, onClick: () => void) => <Button variant="outline" size="icon" aria-label={label} title={label} disabled={loading} onClick={onClick}><Plus aria-hidden="true" /></Button>;
 
   function today(): ReactNode {
     if (!daily) return null;
-    if (roundOpen) return <DailyRound daily={daily} firstStep={roundStep} revision={brain.revision} save={save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onExit={() => leave({ view: "today" })} />;
-    return <TodayView daily={daily} now={clock} onStart={startRound} onReviewStep={reviewStep}><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go({ view: "quizzes" })} /></TodayView>;
+    if (roundOpen) return <DailyRound daily={daily} firstStep={roundStep} revision={brain.revision} save={steps.save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onExit={() => leave({ view: "today" })} />;
+    return <TodayView daily={daily} courses={languages.courses} now={clock} onStart={startRound} onStartLanguage={startLanguage} onReviewStep={reviewStep}><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go({ view: "quizzes" })} /></TodayView>;
+  }
+  function area(): ReactNode {
+    const root = w.topics.find(topic => topic.id === areaTopicId(w, route.topicId));
+    return root ? <AreaView key={root.id} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
+      : <Empty><EmptyTitle>Dieses Gebiet gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "home" }, { replace: true })}>Zum Start</Button></Empty>;
   }
   function content(): ReactNode {
     switch (view) {
       case "home": return <KnowledgeLandscape workspace={w} onNewNote={() => newNote()}
         today={daily && (daily.status.stage !== "ready" || daily.status.proposal) ? { label: daily.round.finished ? "Für heute geschafft" : `Heute: ${roundTopic(w, daily.status)}`, done: daily.round.finished } : null} />;
-      case "today": case "round": return today();
+      case "today": return today();
+      // Without a round to go on with, the course of the language or Heute offers the next one.
+      case "round": return !route.topicId ? today() : languageOpen ? <LanguageRound course={languageOpen} languages={languages} firstStep={roundStep} revision={brain.revision} save={steps.save} saving={saving} onAction={onAction} onOpenNote={openNote}
+        onContinue={() => startLanguage(languageOpen)} onExit={() => leave({ view: "area", topicId: languageOpen.topicId })} /> : area();
       case "library": return <LibraryView filter={library} onFilter={setLibrary} loading={loading} onNewNote={() => newNote(library.areaId)} />;
-      case "area": {
-        const root = w.topics.find(topic => topic.id === rootTopicId(w.topics, route.topicId));
-        return root ? <AreaView key={root.id} root={root} focusId={route.topicId!} tab={route.tab ?? "entries"} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} />
-          : <Empty><EmptyTitle>Dieses Gebiet gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "home" }, { replace: true })}>Zum Start</Button></Empty>;
-      }
+      case "area": return area();
       case "scripts": return <Scripts workspace={w} save={save} saving={saving} selectedId={route.scriptId ?? null} startChapterId={route.chapterId} onSelect={openScript} onLeave={() => leave({ view: "scripts" })} onOpenNote={openNote} />;
       case "collections": return <LearningCollectionsOverview workspace={w} save={save} saving={saving} collectionId={route.collectionId ?? ""} onCollectionChange={id => { if (id) go({ view: "collections", collectionId: id }); else leave({ view: "collections" }); }} onOpenNote={openNote}
         onOpenCards={id => openOverview("flashcards", id)} onOpenQuizzes={id => openOverview("quizzes", id)} onStartCards={id => startCards(id, "due")} onOpenPath={pathId => go({ view: "paths", pathId })} onOpenScript={openScript} />;
@@ -347,7 +375,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   return <KnowledgeContext.Provider value={knowledge}><ShellProvider value={shell}><GlossaryProvider notes={w.notes} topics={w.topics} onOpenNote={openNote}><div className="atlas-shell">
     <AppHeader view={view} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : answersPending ? "Antworten offen" : "Gespeichert"} />
     <main className={"brain-main" + (focused ? " is-studying" : "")}>
-      <div key={view} className={"workspace-content" + (roundOpen ? " sb-round" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
+      <div key={view} className={"workspace-content" + (roundOpen || languageOpen ? " sb-round" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
         {!focused && toolHead()}
         {brain.error && <div className="error-banner" role="alert"><p>{brain.error}</p><Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void brain.load()}>Aktuellen Stand laden</Button></div>}
         {waiting ? <div className="sb-loading" aria-label="Wissenssammlung wird geladen">{[1, 2, 3].map(index => <Skeleton key={index} />)}</div> : content()}

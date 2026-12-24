@@ -37,7 +37,7 @@ export function SeriesCard({ workspace, now }: { workspace: Workspace; now: numb
         <section aria-label="Serie">
           <p className="sb-series-days"><Flame aria-hidden="true" /><strong>{streak.current}</strong><span>{days} in Serie · Rekord {streak.best}</span></p>
           <Week days={streak.week} />
-          <p className="sb-hint">Ein Tag zählt mit einer Runde aus „Heute“ oder einer Denkrunde. Diese Woche {streak.restLeft === 1 ? "ist" : "sind"} noch {plural(streak.restLeft, "Ruhetag", "Ruhetage")} frei.</p>
+          <p className="sb-hint">Ein Tag zählt mit einer Runde aus „Heute“, einer Sprachrunde oder einer Denkrunde. Diese Woche {streak.restLeft === 1 ? "ist" : "sind"} noch {plural(streak.restLeft, "Ruhetag", "Ruhetage")} frei.</p>
         </section>
         {next.length > 0 && <section aria-labelledby="sb-goals"><h3 id="sb-goals">Nächste Ziele</h3>{next.map(item => <NextMilestone key={item.id} item={item} prefix={false} />)}</section>}
         <section aria-labelledby="sb-areas"><h3 id="sb-areas">Bereiche</h3>

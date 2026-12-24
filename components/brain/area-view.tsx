@@ -3,14 +3,14 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { subjectAreas } from "@/lib/brain/area-practice";
-import { rootTopicId } from "@/lib/brain/areas";
+import { areaScope, areaStatus, subjectAreas } from "@/lib/brain/area-practice";
 import { areaChain, areaTimeline } from "@/lib/brain/content-blocks";
 import { formatNumber } from "@/lib/brain/format";
+import { areaTopicId } from "@/lib/brain/languages";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LearningAction } from "@/lib/brain/learning-resume";
 import type { Topic } from "@/lib/brain/model";
-import type { AreaTab } from "@/lib/brain/routes";
+import type { AreaTab, Route } from "@/lib/brain/routes";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { AreaPractice } from "./area-practice";
 import { AreaScript } from "./area-script";
@@ -18,18 +18,21 @@ import { ChainView } from "./chain";
 import { EntryTree } from "./entry-tree";
 import { Gallery, galleryTopics } from "./gallery";
 import { useKnowledge } from "./knowledge-context";
+import { CourseList, CourseView, type StartLanguage } from "./language-course";
 import { PageHead, useShell, ViewLink } from "./shell";
 import { TimelineView } from "./timeline";
+import type { LanguageState } from "./use-rounds";
 
-const TAB_LABELS: Record<AreaTab, string> = { entries: "Einträge", practice: "Üben", script: "Skript" };
+const TAB_LABELS: Record<AreaTab, string> = { course: "Kurs", entries: "Einträge", practice: "Üben", script: "Skript" };
 
 /**
- * One Gebiet with everything that belongs to it: its entries, practising them and its script.
+ * One Gebiet or one language with everything that belongs to it: its entries, practising them and its script.
+ * A language starts with its course, a Gebiet around languages with a way into each of them.
  * The entries are a chain where their order is fixed, a timeline with galleries where they have dates, otherwise folders.
  */
-export function AreaView({ root, focusId, tab, now, saving, onAction, onNewNote, onRead }: {
-  root: Topic; focusId: string; tab: AreaTab; now: number; saving: boolean;
-  onAction: (action: LearningAction) => void; onNewNote: () => void; onRead: (scriptId: string, chapterId?: string) => void;
+export function AreaView({ root, focusId, tab, languages, now, saving, onAction, onNewNote, onRead, onStartLanguage }: {
+  root: Topic; focusId: string; tab: Route["tab"]; languages: LanguageState; now: number; saving: boolean;
+  onAction: (action: LearningAction) => void; onNewNote: () => void; onRead: (scriptId: string, chapterId?: string) => void; onStartLanguage: StartLanguage;
 }) {
   const { workspace, status } = useKnowledge()!;
   const { leave, openLibrary } = useShell();
@@ -43,22 +46,26 @@ export function AreaView({ root, focusId, tab, now, saving, onAction, onNewNote,
   const [shownFocus, setShownFocus] = useState(focusId);
   if (focusId !== shownFocus) { setShownFocus(focusId); setGalleryId(galleryFor(focusId)); }
   const gallery = galleries.find(topic => topic.id === galleryId);
-  const entries = useMemo(() => notes.filter(note => !note.archived && rootTopicId(topics, note.topicId) === root.id).length, [notes, topics, root.id]);
-  const { cards, due } = status.ofTopic(root.id);
+  const entries = useMemo(() => { const scope = areaScope(workspace, root.id); return notes.filter(note => !note.archived && scope.has(note.topicId ?? "")).length; }, [workspace, notes, root.id]);
+  const { cards, due } = areaStatus(workspace, status, root.id);
+  const { courses } = languages, course = courses.find(item => item.topicId === root.id);
   const hasTests = useMemo(() => [...subjectAreas(workspace).values()].includes(root.id), [workspace, root.id]);
-  const scripts = (workspace.scripts ?? []).filter(script => script.status === "ready" && rootTopicId(topics, script.topicId) === root.id);
-  const tabs: AreaTab[] = ["entries", ...(cards || hasTests ? ["practice" as const] : []), ...(scripts.length ? ["script" as const] : [])];
-  const shown = tabs.includes(tab) ? tab : "entries";
+  const scripts = (workspace.scripts ?? []).filter(script => script.status === "ready" && areaTopicId(workspace, script.topicId) === root.id);
+  const tabs: AreaTab[] = [...(courses.length ? ["course" as const] : []), ...(entries || !courses.length ? ["entries" as const] : []), ...(cards || hasTests ? ["practice" as const] : []), ...(scripts.length ? ["script" as const] : [])];
+  const shown = tab && tabs.includes(tab) ? tab : tabs[0];
+  // The first tab needs no address of its own.
+  const addressOf = (id: AreaTab): Route["tab"] => id === "course" || id === tabs[0] ? undefined : id;
   return <section className={"area-view" + (shown === "entries" && timeline ? " atlas-board" : "")} aria-label={root.title}>
     <PageHead title={root.title} short={shortTitle(root.title)} back={{ label: "Zurück", onClick: () => leave({ view: "home" }) }} account={false}>
       <Button variant="outline" size="icon" onClick={onNewNote} aria-label="Neue Notiz" title="Neue Notiz"><Plus aria-hidden="true" /></Button>
     </PageHead>
     {/* A timeline needs the height; without other parts of the Gebiet the line would only repeat a number. */}
-    {(tabs.length > 1 || !timeline) && <div className="sb-area-line">
-      {tabs.length > 1 && <nav className="sb-tabs" aria-label="Bereich des Gebiets">{tabs.map(id => <ViewLink key={id} to={{ view: "area", topicId: focusId, tab: id }} replace aria-current={id === shown ? "page" : undefined}>{TAB_LABELS[id]}</ViewLink>)}</nav>}
+    {(tabs.length > 1 || !timeline) && entries > 0 && <div className="sb-area-line">
+      {tabs.length > 1 && <nav className="sb-tabs" aria-label="Bereich des Gebiets">{tabs.map(id => <ViewLink key={id} to={{ view: "area", topicId: focusId, tab: addressOf(id) }} replace aria-current={id === shown ? "page" : undefined}>{TAB_LABELS[id]}</ViewLink>)}</nav>}
       <p><button type="button" className="sb-text-link" onClick={() => openLibrary({ areaId: root.id })}><b>{formatNumber(entries)}</b> {entries === 1 ? "Eintrag" : "Einträge"}</button>{cards > 0 && <> · <b>{formatNumber(cards)}</b> {cards === 1 ? "Karte" : "Karten"}</>}{due > 0 && <> · <b>{formatNumber(due)}</b> fällig</>}</p>
     </div>}
-    {shown === "practice" ? <AreaPractice area={root} now={now} saving={saving} onAction={onAction} />
+    {shown === "course" ? course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} withStages onStart={onStartLanguage} />
+      : shown === "practice" ? <AreaPractice area={root} now={now} saving={saving} onAction={onAction} />
       : shown === "script" ? <AreaScript scripts={scripts} onRead={onRead} />
       : chain ? <ChainView chain={chain} focusTopicId={focusId} />
       : timeline ? <>
@@ -67,6 +74,6 @@ export function AreaView({ root, focusId, tab, now, saving, onAction, onNewNote,
           {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={event => { setGalleryId(topic.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}>{topic.title}</button>)}
         </div>}
         {gallery ? <Gallery key={gallery.id} topic={gallery} /> : <TimelineView timeline={timeline} standalone />}
-      </> : <EntryTree root={root} focusId={focusId} now={now} />}
+      </> : <EntryTree root={root} focusId={focusId} tab={addressOf("entries")} now={now} />}
   </section>;
 }

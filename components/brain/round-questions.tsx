@@ -7,7 +7,7 @@ import type { QuizQuestion, QuizRun } from "@/lib/brain/model";
 import { isCorrect } from "@/lib/brain/quiz";
 import { cn } from "@/lib/utils";
 
-/** The questions of the day, one at a time. A single right answer needs one tap, several are confirmed. */
+/** The questions of a round, one at a time. A single right answer needs one tap, several are confirmed. */
 export function RoundQuestions({ run, questions, head, onAnswer, onDone }: {
   run: QuizRun | null; questions: QuizQuestion[]; head: (done: number, position: number) => ReactNode;
   onAnswer: (questionId: string, optionIds: string[]) => void; onDone: () => void;

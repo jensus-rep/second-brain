@@ -20,7 +20,7 @@ const fixture = (extra = {}) => workspaceSchema.parse({
   notes: [note("n1", "Gütekriterien: Woran man Qualität erkennt", "stat"), note("n2", "Hypothesentest", "stat"), note("n3", "Scrum", "pm")],
   cards: [...Array.from({ length: 6 }, (_, index) => card(`f${index}`, "n1")), ...Array.from({ length: 4 }, (_, index) => card(`new${index}`, "n1", 0, past, 0)), card("p1", "n3")],
   quizQuestions: [question("q1", ["n1"]), question("q2", ["n1"]), question("q3", ["n1"])],
-  dailyTopic: { topicId: "fm", updatedAt: past }, ...extra,
+  dailyTopic: { topicId: "fm", updatedAt: at(0) }, ...extra,
 });
 const lines = round => round.steps.map(step => `${step.title}: ${step.detail} ${step.done}/${step.total}, ${step.minutes} Min.`);
 
@@ -51,7 +51,7 @@ test("the proposal already shows every station with its contents and minutes", (
 test("the details name where cards and questions come from", () => {
   const foreign = dailyRound(fixture({ cards: [card("p1", "n3"), card("p2", "n3")] }), now);
   assert.equal(foreign.steps[0].detail, "2 fällig aus anderen Gebieten");
-  assert.equal(dailyRound(fixture({ cards: [card("p1", "n3")], dailyTopic: { topicId: null, updatedAt: past } }), now).steps[0].detail, "1 fällig");
+  assert.equal(dailyRound(fixture({ cards: [card("p1", "n3")], dailyTopic: { topicId: null, updatedAt: at(0) } }), now).steps[0].detail, "1 fällig");
   assert.equal(dailyRound(fixture({ quizQuestions: [question("q1", ["n2"])] }), now).steps.find(step => step.id === "quiz").detail, "1 zu Statistik");
   assert.equal(dailyRound(fixture({ quizQuestions: [] }), now).steps.some(step => step.id === "quiz"), false, "no station without questions");
 });

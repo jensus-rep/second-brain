@@ -1,8 +1,8 @@
-import type { Workspace } from "./model.ts";
+import type { Topic, Workspace } from "./model.ts";
+import { areaTopicId } from "./languages.ts";
 import { tutorDate } from "./learning-tutor.ts";
 import { branchLevel, totalRounds } from "./thinking.ts";
 import { BRANCHES, THINKING_TOOLS } from "./thinking-tools.ts";
-import { getTopicAncestors } from "./topics.ts";
 
 // Gamification is derived from what is already stored: nothing here needs its own data.
 const dayMs = 86_400_000;
@@ -13,10 +13,10 @@ const weekOf = (day: number) => Math.floor((day + 3) / 7);
 export const REST_DAYS_PER_WEEK = 2;
 export const SECURE_INTERVAL_DAYS = 7;
 
-/** A learning day: a finished daily package or a finished thinking round. */
+/** A learning day: a finished daily package, language round or thinking round. */
 export function activeDates(workspace: Workspace): Set<string> {
   return new Set([
-    ...(workspace.dailyPackageDays ?? []).filter(day => day.completed > 0).map(day => day.date),
+    ...(workspace.dailyPackageDays ?? []).filter(day => day.completed > 0 || !!day.languages).map(day => day.date),
     ...(workspace.thinking?.days ?? []).filter(day => day.rounds > 0).map(day => day.date),
   ]);
 }
@@ -62,16 +62,18 @@ export function areaProgress(workspace: Workspace): AreaProgress[] {
     return { id: "denken-" + branch.id, title: branch.title, value: level, max: 10, detail: `Stufe ${level.toLocaleString("de-DE")} von 10`, kind: "thinking" as const };
   });
   const notes = new Map(workspace.notes.map(note => [note.id, note]));
-  const domains = new Map<string, { title: string; secure: number; total: number }>();
+  const domains = new Map<string, { title: string; secure: number; total: number }>(), areas = new Map<string, Topic | undefined>();
   for (const card of workspace.cards) {
     const topicId = card.noteId ? notes.get(card.noteId)?.topicId : null;
     if (!topicId) continue;
-    const root = getTopicAncestors(workspace.topics, topicId)[0] ?? workspace.topics.find(topic => topic.id === topicId);
-    if (!root) continue;
-    const entry = domains.get(root.id) ?? { title: root.title, secure: 0, total: 0 };
+    // Every language counts for itself, everything else for its Gebiet.
+    if (!areas.has(topicId)) { const id = areaTopicId(workspace, topicId); areas.set(topicId, workspace.topics.find(topic => topic.id === id)); }
+    const area = areas.get(topicId);
+    if (!area) continue;
+    const entry = domains.get(area.id) ?? { title: area.title, secure: 0, total: 0 };
     entry.total++;
     if (card.reviews > 0 && card.intervalDays >= SECURE_INTERVAL_DAYS) entry.secure++;
-    domains.set(root.id, entry);
+    domains.set(area.id, entry);
   }
   const knowledge = [...domains.entries()].filter(([, entry]) => entry.total >= 5).sort((a, b) => b[1].total - a[1].total).slice(0, 6)
     .map(([id, entry]) => ({ id, title: entry.title, value: entry.secure, max: entry.total, detail: `${entry.secure} von ${entry.total} Karten sicher`, kind: "knowledge" as const }));

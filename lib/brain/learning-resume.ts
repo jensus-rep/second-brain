@@ -1,5 +1,5 @@
 import type { Flashcard, FlashcardSession, LearningCollection, QuizQuestion, QuizRun, Workspace } from "./model.ts";
-import { DAILY_PACKAGE_DECK } from "./model.ts";
+import { isRoundDeck } from "./model.ts";
 import { collectionItems, learningCollections } from "./learning-collections.ts";
 import { latestQuestionResults, preparationAreas, selectAdaptivePreparationQuestions, type PreparationArea } from "./quiz-preparation.ts";
 import { withLearningNotes } from "./quiz-content.ts";
@@ -62,8 +62,8 @@ export function runMatchesLearningCollection(run: QuizRun, collection: LearningC
 
 export function resumableFlashcardSession(workspace: Workspace): { session: FlashcardSession; remaining: Flashcard[] } | null {
   const session = workspace.flashcardSession;
-  // A daily package has its own entry point and never interrupts the Tutor.
-  if (!session || session.collectionId === DAILY_PACKAGE_DECK || session.index >= session.queue.length) return null;
+  // The rounds of a day and of a language have their own entry points and never interrupt the Tutor.
+  if (!session || isRoundDeck(session.collectionId) || session.index >= session.queue.length) return null;
   const collection = session.collectionId ? learningCollections(workspace).find(item => item.id === session.collectionId) : null;
   // A deleted collection does not destroy its saved queue. Only original card
   // IDs with unchanged scheduling snapshots can be resumed in that case.

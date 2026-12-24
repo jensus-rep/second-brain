@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { answerComparisonSchema } from "./answer-comparison.ts";
+import { languageSchema, type Language } from "./vocabulary.ts";
 
 const id = z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
 const title = z.string().trim().min(1, "Bitte einen Titel eingeben.").max(160);
@@ -51,6 +52,7 @@ export const quizRunSchema = z.object({
   tutorWeekStartedOn: calendarDate.optional(),
   tutorWeekCheckpoint: z.object({ startedOn: calendarDate, stage: z.enum(["baseline", "midpoint", "final"]) }).optional(),
   tutorSessionId: id.optional(),
+  // The round it belongs to: a daily package or a language round.
   dailyPackageId: id.optional(),
   examSimulation: z.literal(true).optional(),
   deadlineAt: z.string().datetime().nullable(), finishedAt: z.string().datetime().nullable(),
@@ -62,7 +64,7 @@ export const quizRunSchema = z.object({
   }
   // Rounds saved by earlier versions of the daily package are exams; new ones answer right away.
   if (run.dailyPackageId && (run.questions.length > 3 || run.tutorSessionId || run.cardCheckpoint || run.tutorWeekCheckpoint || run.tutorWeekStartedOn || run.preparationConcept || run.examSimulation || run.questions.some(question => question.subject !== run.subject))) {
-    ctx.addIssue({ code: "custom", path: ["dailyPackageId"], message: "Die Fragen eines Tagespakets brauchen eine eigene Runde mit höchstens drei Aufgaben." });
+    ctx.addIssue({ code: "custom", path: ["dailyPackageId"], message: "Die Fragen einer Lernrunde brauchen einen eigenen Test mit höchstens drei Aufgaben." });
   }
   if (run.cardCheckpoint && (run.mode !== "exam" || Date.parse(run.cardCheckpoint.reviewedAt) > Date.parse(run.startedAt))) {
     ctx.addIssue({ code: "custom", path: ["cardCheckpoint"], message: "Ein Kartentest braucht einen Testmodus und bereits gespeicherte Bewertungen." });
@@ -112,11 +114,16 @@ export const tutorSessionSchema = z.object({
     ctx.addIssue({ code: "custom", message: "Die Aufgaben einer Tutor-Einheit müssen eindeutig sein." });
   }
 });
-// Cards of a daily package form their own round beside the saved decks, so a
-// package never replaces a paused round and never changes the learning focus.
+// Cards of a daily package or a language round form their own round beside the saved
+// decks, so they never replace a paused round and never change the learning focus.
 export const DAILY_PACKAGE_DECK = "daily-package";
+const LANGUAGE_DECK = "language-round-";
+export const languageDeck = (language: Language) => LANGUAGE_DECK + language;
+export const isRoundDeck = (deck: string | null | undefined) => deck === DAILY_PACKAGE_DECK || !!deck?.startsWith(LANGUAGE_DECK);
 export const dailyPackageSchema = z.object({
   id, date: calendarDate, number: z.number().int().min(1).max(100), short: z.boolean(),
+  // The Gebiet it learns in; null mixes several. Packages of earlier versions name none.
+  topicId: id.nullable().optional(),
   cardIds: z.array(id).max(10), newCards: z.number().int().min(0).max(10),
   reading: z.object({ noteId: id, section: z.string().max(200) }).nullable(),
   subject: title.nullable(), questionIds: z.array(id).max(3),
@@ -129,9 +136,24 @@ export const dailyPackageSchema = z.object({
     ctx.addIssue({ code: "custom", message: "Die Inhalte eines Tagespakets müssen eindeutig sein." });
   }
 });
-// The Gebiet the daily package learns in; null mixes all of them.
+// The Gebiet chosen for one day; null mixes them. Without a choice the packages take turns in the Gebiete of the focus.
 export const dailyTopicSchema = z.object({ topicId: id.nullable(), updatedAt: z.string().datetime() });
-export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0) });
+export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional() });
+/** One round of a language course: a part of one step, or only sentences to repeat. The last round of a step closes it. */
+export const languageRoundSchema = z.object({
+  id, language: languageSchema, noteId: id.nullable(), stepId: id.nullable(), last: z.boolean(),
+  sections: z.array(z.string().max(200)).max(100), cardIds: z.array(id).max(30), newCards: z.number().int().min(0).max(30),
+  subject: title.nullable(), questionIds: z.array(id).max(3),
+  startedAt: z.string().datetime(), readAt: z.string().datetime().nullable(), taskAt: z.string().datetime().nullable(), completedAt: z.string().datetime().nullable(),
+}).superRefine((round, ctx) => {
+  // The task that closes a stage can stand alone: it belongs to the last round of its step.
+  if (!round.cardIds.length && !round.sections.length && !round.questionIds.length && !(round.last && round.stepId) || round.sections.length && !round.noteId || round.questionIds.length && !round.subject || round.newCards > round.cardIds.length) {
+    ctx.addIssue({ code: "custom", message: "Eine Sprachrunde braucht Sätze, einen Text, passende Fragen oder eine Aufgabe." });
+  }
+  if ([round.sections, round.cardIds, round.questionIds].some(list => new Set<string>(list).size !== list.length)) {
+    ctx.addIssue({ code: "custom", message: "Die Inhalte einer Sprachrunde müssen eindeutig sein." });
+  }
+});
 export const noteReadSchema = z.object({ noteId: id, section: z.string().max(200), readAt: z.string().datetime() });
 export const tutorWeekSchema = z.object({
   startedOn: calendarDate, collectionId: id.nullable(), subject: title,
@@ -262,7 +284,11 @@ export const workspaceSchema = z.object({
   tutorWeek: tutorWeekSchema.optional(),
   dailyPackage: dailyPackageSchema.optional(),
   dailyTopic: dailyTopicSchema.optional(),
+  // The Gebiete the packages learn in, one after the other.
+  dailyFocus: z.array(id).max(100).optional(),
   dailyPackageDays: z.array(dailyPackageDaySchema).max(800).optional(),
+  // The latest round of every language.
+  languageRounds: z.array(languageRoundSchema).max(20).optional(),
   noteReads: z.array(noteReadSchema).max(1000).optional(),
   cardReviewDays: z.array(cardReviewDaySchema).max(3000).optional(),
   cardReviewEvents: z.array(cardReviewEventSchema).max(1500).optional(),
@@ -277,6 +303,8 @@ export const workspaceSchema = z.object({
   const cardSessions = [...(data.pausedFlashcardSessions ?? []), ...(data.flashcardSession ? [data.flashcardSession] : [])];
   if (new Set(cardSessions.map(session => session.id)).size !== cardSessions.length) issue("Gespeicherte Kartenrunden müssen eindeutige IDs haben.");
   if (new Set(cardSessions.map(session => session.collectionId)).size !== cardSessions.length) issue("Pro Lernsammlung darf nur eine Kartenrunde gespeichert sein.");
+  const roundLanguages = (data.languageRounds ?? []).map(round => round.language);
+  if (new Set(roundLanguages).size !== roundLanguages.length) issue("Pro Sprache wird nur die letzte Runde gespeichert.");
   const reviewKeys = (data.cardReviewDays ?? []).map(day => JSON.stringify([day.date, day.collectionId]));
   if (new Set(reviewKeys).size !== reviewKeys.length) issue("Kartenwiederholungen pro Tag und Lernsammlung müssen eindeutig sein.");
   const notes = new Set(data.notes.map(n => n.id));
@@ -363,6 +391,8 @@ export type TutorPlan = z.infer<typeof tutorPlanSchema>;
 export type TutorSession = z.infer<typeof tutorSessionSchema>;
 export type TutorWeek = z.infer<typeof tutorWeekSchema>;
 export type DailyPackage = z.infer<typeof dailyPackageSchema>;
+export type LearningDay = z.infer<typeof dailyPackageDaySchema>;
+export type LanguageRound = z.infer<typeof languageRoundSchema>;
 export type CardReviewDay = z.infer<typeof cardReviewDaySchema>;
 export type CardReviewEvent = z.infer<typeof cardReviewEventSchema>;
 export type TutorCheckpointDecision = z.infer<typeof tutorCheckpointDecisionSchema>;

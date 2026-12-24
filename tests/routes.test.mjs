@@ -11,13 +11,20 @@ test("every view is reached again through its own address", () => {
   assert.deepEqual(parseRoute(""), { view: "home" });
 });
 
-test("a Gebiet keeps its folder and its tab, older links open the entries", () => {
+test("a Gebiet keeps its folder and its tab, without a tab it opens on the first", () => {
   for (const tab of ["entries", "practice", "script"]) {
     const route = { view: "area", topicId: "ordner & mehr/ä", tab };
     assert.deepEqual(parseRoute(routeHash(route)), route);
   }
-  assert.deepEqual(parseRoute("#gebiet=swe-topic"), { view: "area", topicId: "swe-topic", tab: "entries" });
+  assert.deepEqual(parseRoute("#gebiet=swe-topic"), { view: "area", topicId: "swe-topic" });
+  assert.equal(routeHash({ view: "area", topicId: "swe-topic" }), "#gebiet=swe-topic");
+  assert.deepEqual(parseRoute("#gebiet=swe-topic&anderes"), { view: "area", topicId: "swe-topic" });
   assert.deepEqual(parseRoute("#script=script-a"), { view: "scripts", scriptId: "script-a" });
+});
+
+test("the round of a language has its own address beside the round of the day", () => {
+  assert.deepEqual(parseRoute(routeHash({ view: "round", topicId: "ordner & mehr/ä" })), { view: "round", topicId: "ordner & mehr/ä" });
+  assert.deepEqual([routeHash({ view: "round" }), parseRoute("#runde"), parseRoute("#runde=")], ["#runde", { view: "round" }, { view: "round" }]);
 });
 
 test("an open script, collection or path has its own address below its view", () => {

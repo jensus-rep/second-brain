@@ -1,13 +1,14 @@
 import type { LearningAction } from "./learning-resume.ts";
 import type { Flashcard, Workspace } from "./model.ts";
-import { DAILY_PACKAGE_DECK } from "./model.ts";
-import { rootTopicId } from "./areas.ts";
-import { cardStatus, studyRound, type CardStatus, type StudyRound } from "./card-status.ts";
+import { isRoundDeck } from "./model.ts";
+import { cardStatus, studyRound, type CardStatus, type CardStatusIndex, type StudyRound } from "./card-status.ts";
 import { EXAM_MAX_QUESTIONS, EXAM_TIME_LIMITS, examSimulationInsights } from "./exam-simulation.ts";
 import { resumableDeckSession } from "./flashcard-decks.ts";
+import { areaTopicId, languageAreas } from "./languages.ts";
 import { learningCollections } from "./learning-collections.ts";
 import { questionNoteIds } from "./quiz-content.ts";
 import { preparationAreas } from "./quiz-preparation.ts";
+import { getTopicDescendantIds } from "./topics.ts";
 
 const TEST_QUESTIONS = 10, MAX_RUNS = 200;
 
@@ -29,13 +30,27 @@ export type AreaPractice = {
   full: boolean;
 };
 
-/** The Gebiet that most linked entries of a subject belong to; without links the one that carries its name. */
-export function subjectAreas(workspace: Pick<Workspace, "notes" | "topics" | "quizQuestions">): Map<string, string> {
-  const rootOf = new Map<string, string | null>();
+/** The folders that are practised on the page of this one: everything below it, but languages only on their own pages. */
+export function areaScope(workspace: Pick<Workspace, "notes" | "topics" | "cards">, areaId: string): Set<string> {
+  const scope = getTopicDescendantIds(workspace.topics, areaId);
+  for (const { topicIds } of languageAreas(workspace)) if (!topicIds.has(areaId)) for (const id of topicIds) scope.delete(id);
+  return scope;
+}
+
+/** The cards of that page, taken from the numbers of its folders. */
+export function areaStatus(workspace: Pick<Workspace, "notes" | "topics" | "cards">, status: CardStatusIndex, areaId: string): CardStatus {
+  const below = getTopicDescendantIds(workspace.topics, areaId);
+  return languageAreas(workspace).filter(area => area.topicId !== areaId && below.has(area.topicId)).map(area => status.ofTopic(area.topicId))
+    .reduce((rest, part) => ({ cards: rest.cards - part.cards, fresh: rest.fresh - part.fresh, secure: rest.secure - part.secure, due: rest.due - part.due }), status.ofTopic(areaId));
+}
+
+/** The page that most linked entries of a subject belong to, a Gebiet or a language; without links the one that carries its name. */
+export function subjectAreas(workspace: Pick<Workspace, "notes" | "topics" | "cards" | "quizQuestions">): Map<string, string> {
+  const areaOf = new Map<string, string | null>();
   const area = (topicId: string | null | undefined) => {
     if (!topicId) return null;
-    if (!rootOf.has(topicId)) rootOf.set(topicId, rootTopicId(workspace.topics, topicId));
-    return rootOf.get(topicId)!;
+    if (!areaOf.has(topicId)) areaOf.set(topicId, areaTopicId(workspace, topicId));
+    return areaOf.get(topicId)!;
   };
   const noteArea = new Map(workspace.notes.map(note => [note.id, area(note.topicId)]));
   const votes = new Map<string, Map<string, number>>();
@@ -55,10 +70,10 @@ export function subjectAreas(workspace: Pick<Workspace, "notes" | "topics" | "qu
   return result;
 }
 
-/** The latest interrupted round whose open cards all belong to these cards. */
+/** The latest interrupted round of cards that all belong to these; rounds with other stations continue in their own view. */
 function pausedRound(workspace: Workspace, cards: Map<string, Flashcard>, now: number): AreaPractice["paused"] {
   const sessions = [workspace.flashcardSession, ...workspace.pausedFlashcardSessions ?? []]
-    .filter(session => !!session && session.collectionId !== DAILY_PACKAGE_DECK).map(session => session!)
+    .filter(session => !!session && !isRoundDeck(session.collectionId)).map(session => session!)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   for (const { collectionId } of sessions) {
     const session = resumableDeckSession(workspace, collectionId, new Date(now));
@@ -70,9 +85,9 @@ function pausedRound(workspace: Workspace, cards: Map<string, Flashcard>, now: n
   return null;
 }
 
-/** Everything there is to practise in one Gebiet: its cards, and tests, simulations and learning areas of its subjects. */
+/** Everything there is to practise in one Gebiet or one language: its cards, and tests, simulations and learning areas of its subjects. */
 export function areaPractice(workspace: Workspace, areaId: string, now: number): AreaPractice {
-  const notes = new Set(workspace.notes.filter(note => !note.archived && rootTopicId(workspace.topics, note.topicId) === areaId).map(note => note.id));
+  const scope = areaScope(workspace, areaId), notes = new Set(workspace.notes.filter(note => !note.archived && scope.has(note.topicId ?? "")).map(note => note.id));
   const cards = workspace.cards.filter(card => !!card.noteId && notes.has(card.noteId));
   const due = studyRound(cards, now, "due"), fresh = studyRound(cards, now, "new");
   const subjects = [...subjectAreas(workspace)].filter(([, id]) => id === areaId).map(([subject]) => subject);

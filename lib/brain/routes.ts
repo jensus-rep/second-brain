@@ -1,22 +1,25 @@
-export type AreaTab = "entries" | "practice" | "script";
+/** The parts of a Gebiet; a language starts with its course. */
+export type AreaTab = "course" | "entries" | "practice" | "script";
 export type BrainView = "home" | "today" | "round" | "area" | "library" | "flashcards" | "quizzes" | "thinking" | "tutor" | "scripts" | "collections" | "paths" | "topics" | "connections";
 /**
- * Where the learner is. A Gebiet may be opened on one of its folders; scripts, collections and
- * learning paths on one of theirs. The chapter only says where a script starts, it has no address.
+ * Where the learner is. A Gebiet may be opened on one of its folders and on one of its tabs, without
+ * one it shows the first; the round of a language names its folder. Scripts, collections and learning
+ * paths open on one of theirs. The chapter only says where a script starts, it has no address.
  */
-export type Route = { view: BrainView; topicId?: string; tab?: AreaTab; scriptId?: string; chapterId?: string; collectionId?: string; pathId?: string };
+export type Route = { view: BrainView; topicId?: string; tab?: Exclude<AreaTab, "course">; scriptId?: string; chapterId?: string; collectionId?: string; pathId?: string };
 
 const NAMES: Partial<Record<BrainView, string>> = {
   today: "heute", round: "runde", library: "bibliothek", flashcards: "karten", quizzes: "tests", thinking: "denktraining", tutor: "tutor",
   scripts: "skripte", collections: "sammlungen", paths: "lernpfade", topics: "themen", connections: "verbindungen",
 };
-const TABS: Record<AreaTab, string> = { entries: "", practice: "&ueben", script: "&skript" };
+const TABS = { entries: "eintraege", practice: "ueben", script: "skript" } satisfies Record<NonNullable<Route["tab"]>, string>;
 const ITEMS = [["scripts", "scriptId", "#script="], ["collections", "collectionId", "#sammlung="], ["paths", "pathId", "#lernpfad="]] as const;
 
 /** Every view has an address, so back, reload and a saved link lead to the same place. The start page has none. */
 export function routeHash(route: Route): string {
   const { view, topicId, tab } = route;
-  if (view === "area") return topicId ? "#gebiet=" + encodeURIComponent(topicId) + TABS[tab ?? "entries"] : "";
+  if (view === "area") return topicId ? "#gebiet=" + encodeURIComponent(topicId) + (tab ? "&" + TABS[tab] : "") : "";
+  if (view === "round" && topicId) return "#runde=" + encodeURIComponent(topicId);
   for (const [owner, key, prefix] of ITEMS) if (view === owner && route[key]) return prefix + encodeURIComponent(route[key]);
   const name = NAMES[view];
   return name ? "#" + name : "";
@@ -26,9 +29,10 @@ const decode = (value: string) => { try { return decodeURIComponent(value); } ca
 
 export function parseRoute(hash: string): Route {
   if (hash.startsWith("#gebiet=")) {
-    const [id, tab] = hash.slice(8).split("&"), topicId = decode(id);
-    return topicId ? { view: "area", topicId, tab: tab === "ueben" ? "practice" : tab === "skript" ? "script" : "entries" } : { view: "home" };
+    const [id, name] = hash.slice(8).split("&"), topicId = decode(id), tab = (Object.keys(TABS) as (keyof typeof TABS)[]).find(key => TABS[key] === name);
+    return topicId ? { view: "area", topicId, ...(tab && { tab }) } : { view: "home" };
   }
+  if (hash.startsWith("#runde=")) { const topicId = decode(hash.slice(7)); return topicId ? { view: "round", topicId } : { view: "round" }; }
   for (const [view, key, prefix] of ITEMS) if (hash.startsWith(prefix)) return { view, [key]: decode(hash.slice(prefix.length)) || undefined };
   const view = (Object.keys(NAMES) as BrainView[]).find(key => "#" + NAMES[key] === hash);
   return { view: view ?? "home" };

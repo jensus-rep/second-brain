@@ -5,7 +5,10 @@ import { recordCardReview } from "../lib/brain/learning-tutor.ts";
 import { recommendLearning, resumableFlashcardSession } from "../lib/brain/learning-resume.ts";
 import { projectManagementLearning } from "../lib/brain/project-management-learning.ts";
 import { questionNoteIds } from "../lib/brain/quiz-content.ts";
-import { DAILY_NEW_CARDS, DAILY_PACKAGE_CARDS, DAILY_REVIEW_CARDS, NEW_CARDS_PER_DAY, answerDailyQuestion, dailyPackageStatus, dailyQuestions, dailyTopicId, markDailyReading, noteSections, proposeDailyPackage, setDailyTopic, settleDailyPackage, startDailyPackage, withRoomForDailyRun, withoutDailyCards } from "../lib/brain/daily-package.ts";
+import { DAILY_NEW_CARDS, DAILY_PACKAGE_CARDS, DAILY_REVIEW_CARDS, NEW_CARDS_PER_DAY, answerDailyQuestion, dailyFocus, dailyPackageStatus, dailyTopicId, dailyTopics, markDailyReading, proposeDailyPackage, setDailyFocus, setDailyTopic, settleDailyPackage, startDailyPackage } from "../lib/brain/daily-package.ts";
+import { noteSections } from "../lib/brain/note-sections.ts";
+import { roundQuestions, withRoomForRun } from "../lib/brain/rounds.ts";
+import { formatVocabulary } from "../lib/brain/vocabulary.ts";
 
 const now = Date.parse("2026-11-08T08:00:00.000Z");
 const iso = new Date(now).toISOString();
@@ -195,16 +198,16 @@ test("the shared round limit only ever gives up older daily rounds", () => {
   const run = (id, extra = {}) => ({ id, subject: "Fach A", mode: "practice", startedAt: iso, deadlineAt: null, finishedAt: iso, questions: [question(`q-${id}`, ["n1"])], answers: [], ...extra });
   const full = Array.from({ length: 199 }, (_, index) => run(`r${index}`));
   const daily = run("oldest-daily", { mode: "exam", dailyPackageId: "x" });
-  assert.deepEqual(withRoomForDailyRun({ ...fixture(), quizRuns: [...full, daily] }).quizRuns.map(item => item.id), full.map(item => item.id));
+  assert.deepEqual(withRoomForRun({ ...fixture(), quizRuns: [...full, daily] }).quizRuns.map(item => item.id), full.map(item => item.id));
   const noDaily = { ...fixture(), quizRuns: [...full, run("r200")] };
-  assert.equal(withRoomForDailyRun(noDaily).quizRuns.length, 200);
+  assert.equal(withRoomForRun(noDaily).quizRuns.length, 200);
   assert.deepEqual(proposeDailyPackage(noDaily, false, now).questionIds, []);
 });
 
 test("the first answer opens the round of questions, the last one closes it and the package", () => {
   let data = markDailyReading(rateAll(startDailyPackage(fixture(), "pack-1", false, now)), "pack-1", new Date(now + 60_000));
   const ids = data.dailyPackage.questionIds;
-  assert.equal(dailyQuestions(data, data.dailyPackage).run, null, "nothing is stored before the first answer");
+  assert.equal(roundQuestions(data, data.dailyPackage).run, null, "nothing is stored before the first answer");
   data = answerDailyQuestion(data, "pack-1", "run-1", answer(ids[0], now + 70_000, "no"));
   assert.deepEqual([data.quizRuns.length, data.quizRuns[0].mode, data.quizRuns[0].dailyPackageId, data.quizRuns[0].finishedAt], [1, "practice", "pack-1", null]);
   assert.deepEqual(data.quizRuns[0].questions.map(item => item.id), ids);
@@ -236,12 +239,6 @@ test("steps shown ahead of their save change nothing once the saved state holds 
   const started = startDailyPackage(chosen, "pack-1", false, now);
   assert.equal(startDailyPackage(started, "pack-1", false, now), started);
   assert.equal(setDailyTopic(started, "a", topicAt), started, "choosing the topic does not reopen the package started after it");
-  // The last rating is still on its way: the package already goes on with the text.
-  const shown = withoutDailyCards(started, "pack-1");
-  assert.equal(dailyPackageStatus(shown, now).stage, "read");
-  assert.equal(withoutDailyCards(started, "pack-2"), started);
-  const short = withoutDailyCards(startDailyPackage(before, "short-1", true, now), "short-1", new Date(now + 1_000));
-  assert.equal(dailyPackageStatus(short, now + 1_000).stage, "done");
 });
 
 test("a mixed day stays in one field and rotates the next day", () => {
@@ -265,18 +262,19 @@ test("readings follow the script order and new cards follow the reading", () => 
 });
 
 const languages = [card("due-1", "n2"), card("due-2", "n2"), card("new-1", "n2", 0, past, 0), card("new-2", "n2", 0, past, 0), card("new-3", "n2", 0, past, 0), card("new-4", "n2", 0, past, 0)];
-const inB = { topicId: "b", updatedAt: past };
+const inB = { topicId: "b", updatedAt: iso };
 
-test("the topic of the day is the chosen Gebiet, otherwise the one of the learning focus", () => {
+test("the topic is the one chosen for today, otherwise the one of the learning focus", () => {
   const collection = { id: "exam", title: "Prüfung", description: "", noteIds: ["n1"], questionIds: [], cardIds: [], pathIds: [] };
   const focused = fixture({ learningCollections: [collection], learningFocus: { collectionId: "exam", subject: null, updatedAt: iso } });
-  assert.equal(dailyTopicId(fixture()), null, "without a focus everything is mixed");
-  assert.equal(dailyTopicId(focused), "a", "the Gebiet above the folder of its entries");
-  assert.equal(dailyTopicId({ ...focused, dailyTopic: inB }), "b");
-  assert.equal(dailyTopicId({ ...focused, dailyTopic: { topicId: null, updatedAt: past } }), null, "mixed is a choice, too");
-  assert.equal(dailyTopicId({ ...focused, dailyTopic: { topicId: "gone", updatedAt: past } }), "a", "a deleted Gebiet falls back");
+  assert.equal(dailyTopicId(fixture(), now), null, "without a focus everything is mixed");
+  assert.equal(dailyTopicId(focused, now), "a", "the Gebiet above the folder of its entries");
+  assert.equal(dailyTopicId({ ...focused, dailyTopic: inB }, now), "b");
+  assert.equal(dailyTopicId({ ...focused, dailyTopic: inB }, now + 86_400_000), "a", "the choice ends with the day");
+  assert.equal(dailyTopicId({ ...focused, dailyTopic: { topicId: null, updatedAt: iso } }, now), null, "mixed is a choice, too");
+  assert.equal(dailyTopicId({ ...focused, dailyTopic: { topicId: "gone", updatedAt: iso } }, now), "a", "a deleted Gebiet falls back");
   const started = startDailyPackage(focused, "pack-1", false, now);
-  assert.equal(dailyTopicId({ ...started, learningFocus: { collectionId: null, subject: null, updatedAt: iso } }), "a", "the first package keeps it when the focus moves on");
+  assert.equal(dailyTopicId({ ...started, learningFocus: { collectionId: null, subject: null, updatedAt: iso } }, now), "a", "the first package keeps it when the focus moves on");
 });
 
 test("a package of one Gebiet takes its cards and its reading first and fills up with due cards", () => {
@@ -321,4 +319,89 @@ test("a topic chosen after a finished day offers one more package", () => {
   const status = dailyPackageStatus(changed, now + 121_000);
   assert.deepEqual([status.stage, status.package, status.proposal.reading.noteId], ["ready", null, "n2"]);
   assert.equal(startDailyPackage(changed, "pack-2", false, now + 130_000).dailyPackage.number, 2);
+});
+
+// Three Gebiete with two entries each: a and b are in focus, c is finished.
+const three = [["a", "A"], ["b", "B"], ["c", "C"]].map(([id, title]) => ({ id, title, description: "", color: "blue", parentId: null }));
+function focusFixture(overrides = {}) {
+  const notes = ["a", "b", "c"].flatMap(id => [note(`${id}-1`, id), note(`${id}-2`, id)]);
+  const cards = ["a", "b", "c"].flatMap(id => Array.from({ length: 6 }, (_, index) => card(`${id}-due-${index}`, `${id}-1`)));
+  return fixture({ topics: three, notes, cards, quizQuestions: [], dailyFocus: ["a", "b"], ...overrides });
+}
+const finish = (data, time) => { const { id, reading } = data.dailyPackage; const rated = rateAll(data, time); return reading ? markDailyReading(rated, id, new Date(time + 60_000)) : rated; };
+
+test("packages take turns in the Gebiete of the focus and leave the others alone", () => {
+  const day = 86_400_000, gebiete = ids => [...new Set(ids.map(id => id[0]))].sort().join("");
+  let data = startDailyPackage(focusFixture(), "pack-1", false, now);
+  assert.equal(data.dailyPackage.topicId, "a");
+  assert.equal(data.dailyPackage.reading.noteId, "a-1");
+  assert.equal(gebiete(data.dailyPackage.cardIds), "ab", "due cards of the focus fill up, those of c never come");
+  assert.equal(dailyTopicId(data, now + day), "a", "an unfinished package leaves the turn with its Gebiet");
+  data = finish(data, now + 1_000);
+  assert.ok(data.dailyPackage.completedAt);
+  const status = dailyPackageStatus(data, now + 100_000);
+  assert.deepEqual([status.topicId, status.nextTopicId, status.proposal.reading.noteId], ["a", "b", "b-1"], "the finished package keeps its name, the next one moves on");
+  data = finish(startDailyPackage(data, "pack-2", false, now + day), now + day + 1_000);
+  assert.equal(data.dailyPackage.topicId, "b");
+  assert.equal(dailyTopicId(data, now + 2 * day), "a", "and back to the first");
+});
+
+test("one Gebiet chosen for today does not change the focus", () => {
+  const day = 86_400_000, data = finish(startDailyPackage(setDailyTopic(focusFixture(), "c", new Date(now)), "pack-1", false, now), now + 1_000);
+  assert.deepEqual([data.dailyPackage.topicId, data.dailyPackage.reading.noteId, data.dailyFocus], ["c", "c-1", ["a", "b"]]);
+  assert.equal(dailyTopicId(data, now + 100_000), "c", "for the rest of the day");
+  assert.equal(dailyTopicId(data, now + day), "a");
+  const mixed = proposeDailyPackage(setDailyTopic(focusFixture(), null, new Date(now)), false, now);
+  assert.deepEqual([...new Set(mixed.cardIds.map(id => id[0]))].sort(), ["a", "b"], "„Gemischt“ mixes the focus");
+  const alone = proposeDailyPackage(setDailyTopic(focusFixture({ dailyFocus: ["a"] }), null, new Date(now)), false, now);
+  assert.deepEqual([...new Set(alone.cardIds.map(id => id[0]))].sort(), ["a", "b", "c"], "one Gebiet alone is no mixture");
+});
+
+test("everything read in the focus is read again there instead of moving elsewhere", () => {
+  const read = (noteId, readAt) => ["Erster Abschnitt", "Zweiter Abschnitt"].map(section => ({ noteId, section, readAt }));
+  const older = new Date(now - 9 * 86_400_000).toISOString();
+  const both = [...read("a-1", past), ...read("a-2", past), ...read("b-1", past), ...read("b-2", older)];
+  assert.equal(proposeDailyPackage(focusFixture({ noteReads: read("a-1", past).concat(read("a-2", past)) }), false, now).reading.noteId, "b-1", "the other Gebiet of the focus first");
+  assert.equal(proposeDailyPackage(focusFixture({ noteReads: both }), false, now).reading.noteId, "b-2", "then what was read longest ago");
+});
+
+test("the focus is chosen with one switch per Gebiet", () => {
+  const data = focusFixture();
+  assert.deepEqual(dailyTopics(data).map(item => [item.topic.id, item.focused]), [["a", true], ["b", true], ["c", false]]);
+  const more = setDailyFocus(data, "c", true);
+  assert.deepEqual(more.dailyFocus, ["a", "b", "c"]);
+  assert.equal(setDailyFocus(more, "c", true), more, "switching on twice changes nothing");
+  assert.deepEqual(setDailyFocus(more, "a", false).dailyFocus, ["b", "c"]);
+  assert.throws(() => setDailyFocus(data, "gone", true), /gibt es nicht mehr/);
+  const none = setDailyFocus(setDailyFocus(data, "a", false), "b", false);
+  assert.deepEqual([none.dailyFocus, dailyTopicId(none, now)], [[], null], "without a focus everything is mixed");
+  assert.deepEqual(dailyFocus({ ...data, dailyFocus: ["gone", "b", "b"] }), ["b"], "a deleted Gebiet drops out");
+  assert.doesNotThrow(() => workspaceSchema.parse(more));
+  // Taken out of the focus, an open package can still be finished.
+  const open = startDailyPackage(data, "pack-1", false, now), without = setDailyFocus(open, "a", false);
+  assert.deepEqual([dailyPackageStatus(without, now).stage, dailyPackageStatus(without, now).topicId], ["cards", "a"]);
+  assert.equal(dailyTopicId(finish(without, now + 1_000), now + 100_000), "b");
+});
+
+test("languages stay out of the packages", () => {
+  const topics = [...three, { id: "sprachen", title: "Sprachen", description: "", color: "green", parentId: null }, { id: "id-topic", title: "Indonesisch", description: "", color: "green", parentId: "sprachen" }];
+  const word = (id, reviews, dueAt = past) => ({ ...card(id, "id-1", reviews, dueAt), answer: formatVocabulary({ sprache: "id", satz: `Kata ${id}` }) });
+  const base = focusFixture(), notes = [...base.notes, note("id-1", "id-topic")];
+  const data = { ...base, topics, notes, cards: [...base.cards, word("w-due", 2), word("w-new", 0)], quizQuestions: [question("q-id", ["id-1"], "Indonesisch"), question("q-a", ["a-1"])], dailyFocus: [], dailyTopic: { topicId: null, updatedAt: iso } };
+  const mixed = proposeDailyPackage(data, false, now);
+  assert.ok(!mixed.cardIds.some(id => id.startsWith("w-")) && !mixed.reading.noteId.startsWith("id-"));
+  assert.deepEqual(dailyTopics(data).map(item => item.topic.id), ["a", "b", "c"]);
+  assert.deepEqual(dailyFocus({ ...data, dailyFocus: ["sprachen", "a"] }), ["a"]);
+  assert.equal(dailyTopicId({ ...data, dailyFocus: ["a"], dailyTopic: { topicId: "sprachen", updatedAt: iso } }, now), "a");
+  assert.equal(proposeDailyPackage({ ...data, notes: notes.filter(item => item.id === "id-1"), cards: [word("w-due", 2)], quizQuestions: [question("q-id", ["id-1"], "Indonesisch")] }, false, now), null, "not even when nothing else is left");
+  const collection = { id: "kurs", title: "Indonesisch", description: "", noteIds: ["id-1"], questionIds: [], cardIds: [], pathIds: [] };
+  assert.deepEqual(dailyFocus({ ...data, dailyFocus: undefined, learningCollections: [collection], learningFocus: { collectionId: "kurs", subject: null, updatedAt: iso } }), []);
+});
+
+test("a package of an earlier version belongs to the Gebiet of its reading", () => {
+  const started = startDailyPackage(focusFixture({ dailyFocus: ["b", "a"] }), "pack-1", false, now), { topicId, ...item } = started.dailyPackage;
+  assert.equal(topicId, "b");
+  const older = workspaceSchema.parse({ ...started, dailyPackage: item });
+  assert.equal(dailyPackageStatus(older, now).topicId, "b");
+  assert.equal(dailyTopicId({ ...older, dailyPackage: { ...item, completedAt: iso } }, now), "a");
 });
