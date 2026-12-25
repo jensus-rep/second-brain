@@ -72,6 +72,7 @@ try {
   await expect(chain.locator(".chain-station")).toHaveCount(2);
   await chain.locator(".chain-legend").waitFor();
   await expect(chain.locator(".chain-entry[aria-pressed=true]")).toContainText(fixture.notes[0].title.split(":")[0]);
+  await expect(chain.locator(".chain-node[aria-current=location]"), "The chain marks the station of the shown entry").toHaveCount(1);
   await expect(page.getByRole("region", { name: "Eintrag", exact: true }).getByRole("article", { name: fixture.notes[0].title, exact: true })).toBeVisible();
   await chain.getByRole("button", { name: "Frage", exact: true }).first().click();
   await expect(page.getByText("Der rote Faden", { exact: true })).toBeVisible();

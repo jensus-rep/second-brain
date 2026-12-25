@@ -25,6 +25,17 @@ export function stationNotes({ notes, topics }: Pick<Workspace, "notes" | "topic
   return [...listed, ...scope ? notes.filter(note => !note.archived && note.topicId && scope.has(note.topicId) && !listed.includes(note)) : []];
 }
 
+/** Where an entry stands in the chain: its station, on parallel ways also the way. */
+function placeOf(workspace: Workspace, chain: Chain, noteId: string): string[] {
+  const holds = (station: ChainStation) => stationNotes(workspace, station).some(note => note.id === noteId);
+  for (const station of chain.stationen) {
+    const path = station.wege?.find(holds);
+    if (path) return [station.id, path.id];
+    if (!station.wege?.length && holds(station)) return [station.id];
+  }
+  return [];
+}
+
 export function ChainView({ chain, focusTopicId, noteId, selectedId, onSelect }: {
   chain: Chain; focusTopicId?: string; noteId?: string;
   /** The entry that is shown beside the chain. */
@@ -40,14 +51,8 @@ export function ChainView({ chain, focusTopicId, noteId, selectedId, onSelect }:
   })));
   // The station of the shown entry unfolds, also when reading on leads into the next one.
   const [shownId, setShownId] = useState<string>();
-  if (selectedId !== shownId) {
-    setShownId(selectedId);
-    const holds = (station: ChainStation) => !!knowledge && stationNotes(knowledge.workspace, station).some(note => note.id === selectedId);
-    for (const station of chain.stationen) {
-      const path = station.wege?.find(holds);
-      if (path || (!station.wege?.length && holds(station))) { setOpen(current => new Set([...current, station.id, ...(path ? [path.id] : [])])); break; }
-    }
-  }
+  const place = knowledge && selectedId ? placeOf(knowledge.workspace, chain, selectedId) : [];
+  if (selectedId !== shownId) { setShownId(selectedId); setOpen(current => new Set([...current, ...place])); }
   const columns = chain.spalten ?? ["Voraussetzung", "Station", "Ergebnis"];
   const used = TERM_TYPES.filter(type => chain.begriffe.some(term => term.typ === type));
 
@@ -65,11 +70,11 @@ export function ChainView({ chain, focusTopicId, noteId, selectedId, onSelect }:
     const cards = knowledge ? knowledge.workspace.cards.filter(card => card.noteId && noteIds.has(card.noteId)).length : 0;
     const questions = knowledge ? knowledge.workspace.quizQuestions.filter(question => question.noteIds?.some(id => noteIds.has(id))).length : 0;
     const expandable = !!station.wege?.length || notes.length > 0 || !!station.details?.length;
-    const expanded = open.has(station.id);
+    const expanded = open.has(station.id), here = place.includes(station.id) ? "location" : undefined;
     const body = <><span className="chain-number">{station.id}</span><span className="chain-title">{station.titel}</span>{expandable ? <ChevronDown size={18} aria-hidden="true" className="chain-caret" /> : <span />}{station.regel && <span className="chain-rule">{station.regel}</span>}{station.offen && <span className="chain-open"><b aria-hidden="true">?</b>{station.offen}</span>}</>;
     return <div className="chain-station" key={station.id}>
       <div className="chain-side is-left">{station.links && <span className="chain-item chain-text">{station.links}</span>}{station.eingabe?.map(name => chip(name, station, false))}</div>
-      {expandable ? <button type="button" className="chain-node" aria-expanded={expanded} onClick={() => toggle(station.id)}>{body}</button> : <div className="chain-node">{body}</div>}
+      {expandable ? <button type="button" className="chain-node" aria-current={here} aria-expanded={expanded} onClick={() => toggle(station.id)}>{body}</button> : <div className="chain-node">{body}</div>}
       <div className="chain-side is-right">{station.rechts && <span className="chain-item chain-text">{station.rechts}</span>}{station.ergebnis?.map(name => chip(name, station, true))}</div>
       {expanded && !station.wege?.length && <div className="chain-panel">
         {station.details?.map(detail => <div className="chain-entry" key={detail.titel}><b>{detail.titel}</b><p>{detail.text}</p></div>)}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMedia } from "@/hooks/use-media";
@@ -15,6 +15,7 @@ import { EntryPane } from "./entry-pane";
 import { CardBar, CardCount } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { useShell } from "./shell";
+import { usePlace } from "./use-place";
 
 type Folder = { id: string; title: string; notes: Note[]; groups: { title: string; notes: Note[] }[] };
 
@@ -41,13 +42,13 @@ const roundLabel = ({ kind, ids, available }: StudyRound) => kind === "due"
   ? available > ids.length ? `${ids.length} von ${formatNumber(available)} fälligen üben` : `${ids.length} fällige üben`
   : kind === "new" ? `${ids.length} neue üben` : `${plural(ids.length, "Karte", "Karten")} üben`;
 
-function Branch({ folder, now, wide, selectedId, onSelect }: { folder: Folder; now: number; wide: boolean; selectedId?: string; onSelect: (id: string) => void }) {
+function Branch({ folder, now, wide, selectedId, onSelect, listRef }: { listRef: RefObject<HTMLDivElement | null>; folder: Folder; now: number; wide: boolean; selectedId?: string; onSelect: (id: string) => void }) {
   const { workspace, status, previewNote, studyCards } = useKnowledge()!;
   const round = useMemo(() => {
     const ids = new Set(folder.notes.map(note => note.id));
     return studyRound(workspace.cards.filter(card => !!card.noteId && ids.has(card.noteId)), now);
   }, [folder, workspace.cards, now]);
-  return <div className="sb-branch" id="sb-branch" role="region" aria-label={folder.title}><div>
+  return <div className="sb-branch" id="sb-branch" role="region" aria-label={folder.title}><div ref={listRef}>
     <div className="sb-branch-head">
       <p>{plural(folder.notes.length, "Eintrag", "Einträge")}</p>
       {round && <Button variant="outline" onClick={() => studyCards(round.ids)}>{roundLabel(round)}</Button>}
@@ -79,7 +80,8 @@ export function EntryTree({ root, focusId, tab, now }: { root: Topic; focusId: s
   if (focusId !== shownFocus) { setShownFocus(focusId); setOpenId((folderFor(focusId) ?? folders[0])?.id); }
   const open = folders.find(folder => folder.id === openId);
   const at = open ? Math.max(0, open.notes.findIndex(note => note.id === selectedId)) : 0, entry = open?.notes[at], next = open?.notes[at + 1];
-  const treeRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null), listRef = useRef<HTMLDivElement>(null);
+  usePlace(listRef, entry?.id, wide);
   /** Another entry starts at its beginning, however far the last one was read. */
   function toTop() { if (wide && treeRef.current!.getBoundingClientRect().top < 0) treeRef.current!.scrollIntoView({ block: "start", behavior: "instant" }); }
   function select(id: string) { setSelectedId(id); toTop(); }
@@ -94,7 +96,7 @@ export function EntryTree({ root, focusId, tab, now }: { root: Topic; focusId: s
       <span><strong>{folder.title}</strong><small>{folder.notes.length}</small><ChevronDown size={18} aria-hidden="true" /></span>
       {cards.cards > 0 && <CardBar status={cards} />}
     </button>; };
-  const branch = open && <Branch folder={open} now={now} wide={wide} selectedId={entry?.id} onSelect={select} />;
+  const branch = open && <Branch listRef={listRef} folder={open} now={now} wide={wide} selectedId={entry?.id} onSelect={select} />;
   if (wide) return <div ref={treeRef} className="sb-tree is-wide">
     <div className="sb-rail"><div>{folders.map(button)}</div></div>
     {branch}

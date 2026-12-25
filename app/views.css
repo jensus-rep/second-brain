@@ -208,6 +208,7 @@
 .sb-entry > small b { color: var(--foreground); }
 .sb-entry[aria-pressed="true"] { background: var(--k-soft); }
 .sb-tree.is-wide { grid-template: minmax(calc(100dvh - var(--atlas-header-height) - 130px), auto) / clamp(236px, 15vw, 330px) clamp(290px, 21vw, 460px) minmax(0, 1fr); gap: 0; margin-top: -4px; }
+.is-wide .sb-entry[aria-pressed="true"] { box-shadow: inset 4px 0 var(--accent-line); }
 .sb-tree.is-wide > :is(.sb-rail, .sb-branch) { grid-area: auto; min-width: 0; border-right: 1px solid var(--k-line); }
 .is-wide > :is(.sb-rail, .sb-branch) > div { position: sticky; top: var(--atlas-header-height); max-height: calc(100dvh - var(--atlas-header-height)); padding: 4px 16px 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--k-line) transparent; }
 .is-wide > .sb-rail > div { padding-left: 0; }
@@ -218,7 +219,9 @@
 .chain-rail .chain-entry.chain-entry { padding: 9px 12px; border: 0; border-radius: 12px; }
 .chain-rail .chain-entry p { margin: 0; color: var(--k-muted); font-size: .875rem; }
 .chain-rail .chain-panel { padding-inline: 8px; }
-.chain-rail .chain-entry[aria-pressed="true"] { background: #fff; }
+.chain-rail .chain-entry[aria-pressed="true"] { background: #fff; box-shadow: inset 4px 0 var(--accent-line); }
+.chain-rail .chain-node[aria-current] { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line); }
+.chain-rail .chain-node[aria-current] .chain-number { background: var(--accent-line); color: var(--foreground); }
 
 /* The chosen entry beside its list. Text stays at a readable length, figures may use more; contents and cards move to the side once there is room. */
 .sb-pane { min-width: 0; container-type: inline-size; }
