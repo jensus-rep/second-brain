@@ -25,8 +25,24 @@
 .sb-select select { appearance: none; width: 100%; min-height: 44px; padding: 0 40px 0 16px; border: 1.5px solid var(--k-line); border-radius: 999px; background: #fff; font-size: 1rem; font-weight: 500; text-overflow: ellipsis; }
 .sb-select svg { position: absolute; top: 50%; right: 14px; translate: 0 -50%; pointer-events: none; }
 .sb-empty { padding: 60px 0; color: var(--k-muted); font-size: 1.0625rem; text-align: center; }
-.sb-loading { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
-.sb-loading > * { height: 14rem; border-radius: 20px; }
+
+/* Loading. Only transform and opacity move, so the picture keeps running while the browser is busy with the data. */
+.sb-start { display: grid; justify-items: center; align-content: center; gap: 34px; min-height: min(70vh, 640px); }
+.sb-start-mark { position: relative; width: 92px; height: 92px; }
+.sb-start-mark svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: sb-half 1.8s cubic-bezier(.5, 0, .2, 1) infinite alternate; }
+.sb-start-mark svg.is-second { --away: 13px; }
+.sb-line { position: relative; width: 180px; height: 4px; border-radius: 9px; background: var(--k-line); overflow: hidden; }
+.sb-line i { position: absolute; inset: 0; width: 40%; border-radius: inherit; background: #ff6b35; animation: sb-run 1.25s cubic-bezier(.45, 0, .55, 1) infinite; will-change: transform; }
+.sb-refresh.sb-refresh { position: fixed; z-index: 60; inset: 0 0 auto; width: 100%; height: 3px; border-radius: 0; background: none; opacity: 0; animation: sb-appear .2s .4s forwards; }
+.sb-view-loading { display: grid; place-items: center; min-height: 40vh; opacity: 0; animation: sb-appear .2s .25s forwards; }
+@keyframes sb-half { 0%, 12% { transform: translateX(var(--away, -13px)); opacity: .35; } 70%, 100% { transform: none; opacity: 1; } }
+@keyframes sb-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes sb-appear { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sb-start-mark svg { animation: none; }
+  .sb-line i { width: 100%; animation: sb-breathe 1.6s ease-in-out infinite alternate; animation-duration: 1.6s !important; }
+}
+@keyframes sb-breathe { from { opacity: .25; } to { opacity: 1; } }
 
 /* How far cards are: dark is secure, grey is in progress, the rest is new. */
 .sb-share { display: flex; gap: 2px; width: 100%; height: 6px; border-radius: 9px; background: var(--k-line); overflow: hidden; }

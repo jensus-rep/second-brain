@@ -68,6 +68,15 @@ export async function getApiUser(request: Request): Promise<SessionUser | null> 
   return user;
 }
 
+/**
+ * The signed session alone, without asking the database. Enough for a page that carries no data of its own:
+ * it appears at once, and every data route still checks the account.
+ */
+export async function requireSession(returnTo: string): Promise<string> {
+  const userId = readToken((await cookies()).get(COOKIE)?.value);
+  return userId && (userId !== DEV_USER.userId || devAutoLogin()) ? userId : (await requireUser(returnTo)).userId;
+}
+
 export async function requireUser(returnTo: string): Promise<SessionUser> {
   const user = await getSessionUser();
   if (user) return user;

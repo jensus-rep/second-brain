@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { emptyWorkspace, workspaceSchema, type Snapshot, type Workspace } from "./model";
 import { compactQuizRuns } from "./quiz";
 import { resend } from "./resend";
+import { checkedWithSameRules, SCHEMA_HEADER, SCHEMA_STAMP } from "./schema-stamp";
 import { createSaveQueue, type SaveOptions } from "./save-queue";
 import { keepUnchanged, workspaceChanges } from "./workspace-delta";
 import { workspaceSizeError } from "./workspace-parts";
@@ -51,6 +52,9 @@ async function sha256Hex(bytes: Uint8Array) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
+
+/** Checking the whole collection takes a phone about a second, so data already checked with the same rules is taken as it is. */
+const readWorkspace = (workspace: Workspace, stamp: string | null | undefined) => checkedWithSameRules(stamp) ? workspace : workspaceSchema.parse(workspace);
 
 /** `cacheKey` identifies the signed-in owner for the local copy that makes the app open at once. */
 export function useBrain(cacheKey?: string) {
@@ -127,7 +131,7 @@ export function useBrain(cacheKey?: string) {
         // acknowledgement avoids downloading and parsing the collection again.
         const next = { workspace: data.workspace ? workspaceSchema.parse(data.workspace) : workspace, revision: data.revision };
         current.current = next; setSnapshot(next); setError("");
-        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text: savedText });
+        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text: savedText, schema: SCHEMA_STAMP });
         results.fill(true, 0, applied);
         const message = operations.slice(0, applied).map(operation => operation.message).filter(Boolean).at(-1);
         if (message) toast.success(message);
@@ -153,22 +157,24 @@ export function useBrain(cacheKey?: string) {
           const cached = await readCachedWorkspace(cacheKey);
           if (cached && current.current.revision < 0) {
             try {
-              const next = { workspace: workspaceSchema.parse((JSON.parse(cached.text) as Snapshot).workspace), revision: cached.revision };
+              const next = { workspace: readWorkspace((JSON.parse(cached.text) as Snapshot).workspace, cached.schema), revision: cached.revision };
               current.current = next; setSnapshot(next); shown = cached.revision;
             } catch { /* a damaged copy is ignored */ }
           }
         }
-        const { answer: { status, ok, text } } = await resend(async () => {
+        const { answer: { status, ok, text, stamp } } = await resend(async () => {
           const response = await fetch("/api/brain", { cache: "no-store", headers: shown !== null ? { "If-None-Match": `"r${shown}"` } : {} });
-          return { status: response.status, ok: response.ok, text: await response.text() };
+          return { status: response.status, ok: response.ok, text: await response.text(), stamp: response.headers.get(SCHEMA_HEADER) };
         });
         if (status === 304 && shown !== null) { unresolvedConflict.current = false; setConflict(false); return; }
+        // The session ended or the account is gone: sign in again instead of showing an error.
+        if (status === 401) { window.location.assign("/login?return_to=" + encodeURIComponent(window.location.pathname + window.location.search)); return; }
         let data: Snapshot & { error?: string };
         try { data = JSON.parse(text); } catch { throw new Error("Laden nicht möglich. Bitte versuche es gleich noch einmal."); }
         if (!ok) throw new Error(data.error);
-        const next = { workspace: workspaceSchema.parse(data.workspace), revision: data.revision };
+        const next = { workspace: readWorkspace(data.workspace, stamp), revision: data.revision };
         current.current = next; setSnapshot(next); unresolvedConflict.current = false; setConflict(false);
-        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text });
+        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text, schema: checkedWithSameRules(stamp) ? SCHEMA_STAMP : undefined });
       } catch (e) { setError(e instanceof Error && e.message ? e.message : "Laden nicht möglich."); }
       finally { loadingInProgress.current = false; setLoading(false); }
     })();

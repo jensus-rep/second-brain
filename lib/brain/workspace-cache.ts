@@ -4,7 +4,8 @@
 // The server stays the source of truth: the copy is revalidated by revision on every
 // start, saves wait for that check, and signing out deletes it.
 const DB = "second-brain", STORE = "workspace";
-type Cached = { revision: number; text: string };
+// `schema` names the data rules the text was checked with.
+type Cached = { revision: number; text: string; schema?: string };
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

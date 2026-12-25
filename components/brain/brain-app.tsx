@@ -6,7 +6,7 @@ import { Archive, CalendarCheck, ChevronRight, FileText, Layers3, Plus, RotateCc
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingLine, StartLoading, ViewLoading } from "./loading";
 import { Toaster } from "@/components/ui/sonner";
 import { areaScope } from "@/lib/brain/area-practice";
 import { cardStatusIndex, studyRound } from "@/lib/brain/card-status";
@@ -47,22 +47,22 @@ const load = {
   paths: () => import("./learning-paths"), connections: () => import("./knowledge-connections"), editors: () => import("./editors"),
   transfer: () => import("./transfer-dialog"), keys: () => import("./access-keys-dialog"),
 };
-const TodayView = dynamic(() => load.today().then(m => m.TodayView));
-const DailyRound = dynamic(() => load.round().then(m => m.DailyRound));
-const LanguageRound = dynamic(() => load.language().then(m => m.LanguageRound));
-const AreaView = dynamic(() => load.area().then(m => m.AreaView));
+const TodayView = dynamic(() => load.today().then(m => m.TodayView), { loading: ViewLoading });
+const DailyRound = dynamic(() => load.round().then(m => m.DailyRound), { loading: ViewLoading });
+const LanguageRound = dynamic(() => load.language().then(m => m.LanguageRound), { loading: ViewLoading });
+const AreaView = dynamic(() => load.area().then(m => m.AreaView), { loading: ViewLoading });
 const SearchDialog = dynamic(() => load.search().then(m => m.SearchDialog));
 const NoteReader = dynamic(() => load.reader().then(m => m.NoteReader));
-const Flashcards = dynamic(() => load.cards().then(m => m.Flashcards));
+const Flashcards = dynamic(() => load.cards().then(m => m.Flashcards), { loading: ViewLoading });
 const FlashcardEditor = dynamic(() => load.cards().then(m => m.FlashcardEditor));
-const Quizzes = dynamic(() => load.quizzes().then(m => m.Quizzes));
+const Quizzes = dynamic(() => load.quizzes().then(m => m.Quizzes), { loading: ViewLoading });
 const LearningReminders = dynamic(() => load.quizzes().then(m => m.LearningReminders));
-const ThinkingTraining = dynamic(() => load.thinking().then(m => m.ThinkingTraining));
-const Scripts = dynamic(() => load.scripts().then(m => m.Scripts));
-const LearningTutor = dynamic(() => load.tutor().then(m => m.LearningTutor));
-const LearningCollectionsOverview = dynamic(() => load.collections().then(m => m.LearningCollectionsOverview));
-const LearningPaths = dynamic(() => load.paths().then(m => m.LearningPaths));
-const KnowledgeConnections = dynamic(() => load.connections().then(m => m.KnowledgeConnections));
+const ThinkingTraining = dynamic(() => load.thinking().then(m => m.ThinkingTraining), { loading: ViewLoading });
+const Scripts = dynamic(() => load.scripts().then(m => m.Scripts), { loading: ViewLoading });
+const LearningTutor = dynamic(() => load.tutor().then(m => m.LearningTutor), { loading: ViewLoading });
+const LearningCollectionsOverview = dynamic(() => load.collections().then(m => m.LearningCollectionsOverview), { loading: ViewLoading });
+const LearningPaths = dynamic(() => load.paths().then(m => m.LearningPaths), { loading: ViewLoading });
+const KnowledgeConnections = dynamic(() => load.connections().then(m => m.KnowledgeConnections), { loading: ViewLoading });
 const NoteEditor = dynamic(() => load.editors().then(m => m.NoteEditor));
 const TopicEditor = dynamic(() => load.editors().then(m => m.TopicEditor));
 const PathEditor = dynamic(() => load.editors().then(m => m.PathEditor));
@@ -376,11 +376,12 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const waiting = loading && brain.revision < 0;
   return <KnowledgeContext.Provider value={knowledge}><ShellProvider value={shell}><GlossaryProvider notes={w.notes} topics={w.topics} onOpenNote={openNote}><div className="atlas-shell">
     <AppHeader view={view} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : answersPending ? "Antworten offen" : "Gespeichert"} />
+    {loading && !waiting && <LoadingLine className="sb-refresh" />}
     <main className={"brain-main" + (focused ? " is-studying" : "")}>
       <div key={view} className={"workspace-content" + (roundOpen || languageOpen ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
         {!focused && toolHead()}
         {brain.error && <div className="error-banner" role="alert"><p>{brain.error}</p><Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void brain.load()}>Aktuellen Stand laden</Button></div>}
-        {waiting ? <div className="sb-loading" aria-label="Wissenssammlung wird geladen">{[1, 2, 3].map(index => <Skeleton key={index} />)}</div> : content()}
+        {waiting ? <StartLoading /> : content()}
       </div>
     </main>
     {!focused && <BottomBar view={view} />}

@@ -59,10 +59,13 @@ export async function createMssqlStore(): Promise<Store> {
     port: Number(env.AZURE_SQL_PORT ?? 1433),
     connectionTimeout: Number(env.AZURE_SQL_CONNECTION_TIMEOUT ?? 30) * 1000,
     requestTimeout: 30000,
-    pool: { max: 5, min: 0, idleTimeoutMillis: 60000 },
+    // One connection stays open for the first request after a pause.
+    pool: { max: 5, min: 1, idleTimeoutMillis: 60000 },
     options: { encrypt: flag(env.AZURE_SQL_ENCRYPT, true), trustServerCertificate: flag(env.AZURE_SQL_TRUST_SERVER_CERTIFICATE, false) },
   }).connect();
   await pool.request().batch(schema);
+  // A new connection takes up to ten seconds here, and the network drops one that stays silent for some minutes.
+  setInterval(() => { pool.request().query("SELECT 1 AS alive").catch(error => console.error("Database keep-alive failed", error)); }, 60_000).unref();
   const q = () => pool.request();
 
   return {

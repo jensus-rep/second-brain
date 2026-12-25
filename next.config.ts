@@ -1,4 +1,15 @@
 import type { NextConfig } from "next";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+
+// Changes whenever the data rules may have changed; see lib/brain/schema-stamp.ts. The value is fixed at build time.
+function schemaStamp(): string {
+  try {
+    const hash = createHash("sha256");
+    for (const file of readdirSync("lib/brain").filter(name => name.endsWith(".ts")).sort()) hash.update(file).update(readFileSync("lib/brain/" + file));
+    return hash.digest("hex").slice(0, 16);
+  } catch { return ""; }
+}
 
 const nextConfig: NextConfig = {
   // A second local QA server can run without sharing the normal dev build.
@@ -7,6 +18,7 @@ const nextConfig: NextConfig = {
     : ".next",
   // Self-contained Node server for Azure App Service.
   output: "standalone",
+  env: { BRAIN_SCHEMA_STAMP: schemaStamp() },
   serverExternalPackages: ["mssql"],
   poweredByHeader: false,
   agentRules: false,

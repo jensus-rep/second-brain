@@ -197,6 +197,31 @@ try {
   const expanding = await putRaw(gzipSync(JSON.stringify({ revision: foreign.revision, workspace: fixture, padding: " ".repeat(13_000_000) })));
   assert.equal(expanding.status(), 413, "Decompression stops at the collection limit.");
   assert.equal((await snapshot()).revision, foreign.revision, "Rejected uploads do not change the collection.");
+  console.log("Checking what the start shows while the server is slow");
+  const stamped = await page.request.get(api);
+  assert.match(stamped.headers()["x-brain-schema"] ?? "", /^[0-9a-f]{16}$/, "The server names the data rules it checked with.");
+  let answer;
+  const slow = async route => { await new Promise(done => { answer = done; }); await route.continue(); };
+  // With the copy from the last visit the content stands at once and a line shows the running check.
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.locator(".sb-refresh")).toHaveCount(0);
+  await page.route(api, slow, { times: 1 });
+  await page.reload();
+  await expect(page.locator(".sb-refresh")).toBeVisible();
+  await expect(page.locator(".sb-start")).toHaveCount(0);
+  await expect.poll(() => Boolean(answer)).toBe(true);
+  answer();
+  await expect(page.locator(".sb-refresh")).toHaveCount(0);
+  // Without a copy the mark of the app runs until the collection arrives.
+  await page.evaluate(() => new Promise(done => { indexedDB.deleteDatabase("second-brain").onsuccess = done; }));
+  answer = undefined;
+  await page.route(api, slow, { times: 1 });
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Wissenssammlung wird geladen", exact: true })).toBeVisible();
+  await expect.poll(() => Boolean(answer)).toBe(true);
+  answer();
+  await expect(page.locator(".sb-start")).toHaveCount(0);
+  await expect(page.locator(".save-state")).toHaveText("Gespeichert");
   assert.deepEqual(errors, [], "No browser runtime errors.");
   console.log("PASS: gzip uploads above the threshold, plain JSON for access keys, batched background ratings in order, broken connections repeated and counted once, damaged and oversized gzip rejected.");
 } finally {

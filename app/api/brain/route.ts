@@ -5,6 +5,7 @@ import { MAX_WORKSPACE_BYTES, workspaceSizeError } from "@/lib/brain/workspace-p
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { applyWorkspaceChanges, workspaceDeltaSchema } from "@/lib/brain/workspace-delta";
+import { SCHEMA_HEADER, SCHEMA_STAMP } from "@/lib/brain/schema-stamp";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
     const compressed = /\bgzip\b/i.test(request.headers.get("accept-encoding") ?? "");
     const { body, revision } = await readWorkspaceBody(user.userId, compressed);
     return new Response(body as BodyInit, { headers: {
-      "Content-Type": "application/json", "Cache-Control": "private, no-store", Vary: "Accept-Encoding", ETag: `"r${revision}"`,
+      "Content-Type": "application/json", "Cache-Control": "private, no-store", Vary: "Accept-Encoding", ETag: `"r${revision}"`, [SCHEMA_HEADER]: SCHEMA_STAMP,
       ...(compressed ? { "Content-Encoding": "gzip" } : {}),
     } });
   } catch (error) { console.error("Workspace read failed", error); return response({ error: "Dein Wissen ist gerade nicht erreichbar. Bitte versuche es erneut." }, 503); }
