@@ -32,8 +32,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Second Brain", statusBarStyle: "default" },
   description: "Dein persönlicher Ort für Wissen, neue Verbindungen und eigene Lernpfade.",
   icons: {
-    icon: { url: "/brand/second-brain-mark.svg", type: "image/svg+xml" },
-    shortcut: "/brand/second-brain-mark.svg",
+    icon: { url: "/brand/icon.svg", type: "image/svg+xml" },
+    shortcut: "/brand/icon.svg",
     apple: { url: "/brand/apple-touch-icon.png", sizes: "180x180" },
   },
 };

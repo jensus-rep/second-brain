@@ -275,7 +275,7 @@ Aufgaben, laufende Runden, Antworten, persönliche Merksätze und Erinnerungen l
 
 Erinnerungen sind in der App sichtbar. Für einen Alarm außerhalb der App kann der gespeicherte Termin als `.ics` exportiert und in einen Kalender importiert werden. Der Termin enthält einen Alarm zehn Minuten vorher; die Benachrichtigung richtet sich nach den Einstellungen des Kalenders. Die Datumseingabe nutzt die Gerätezeitzone, die Anzeige Europe/Berlin und der Export UTC.
 
-Das generierte Second-Brain-Logo liegt in `public/brand/second-brain-mark.png` und wird in Navigation, Login und als Browser-Icon verwendet. Es verbindet zwei abstrakte Gehirnhälften mit einem offenen Buch. Der endgültige Imagegen-Prompt steht in `public/brand/second-brain-mark.prompt.txt`.
+Das Zeichen von Second Brain liegt in `public/brand/second-brain-mark.svg`: zwei Gehirnhälften, die erste als Linie, die zweite im Akzent. Navigation und Login zeigen es frei, Browser-Tab und installierte App auf weißer Kachel (`icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`). Installiert in Chrome oder Edge kann das Fenster ohne Titelleiste laufen; dazu einmal den Pfeil links neben den Fensterknöpfen anklicken.
 
 Der Produktname lautet Second Brain. Bestehende technische Bezeichner (`newhope_*`, `NEWHOPE_*`, Session-Cookie und SQLite-Pfad) bleiben für die Kompatibilität mit gespeicherten Daten und der Serverkonfiguration erhalten.
 

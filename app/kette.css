@@ -37,7 +37,6 @@ html { scroll-padding-top: calc(var(--atlas-header-height) + env(safe-area-inset
 .block-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .block-actions [data-slot="button"] { min-height: 44px; padding-inline: 18px; font-size: .9375rem; }
 .primary-action { min-height: 48px; padding: 0 22px; font-weight: 600; }
-.brand-mark img { filter: grayscale(1) brightness(0); }
 .auth-page { background: var(--k-soft); }
 .auth-panel { border: 0; border-radius: 28px; box-shadow: none; }
 

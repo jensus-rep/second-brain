@@ -38,7 +38,6 @@
 .atlas-header { position: sticky; top: 0; z-index: 30; flex: none; padding-top: env(safe-area-inset-top, 0px); border-bottom: 1px solid var(--k-line); background: #fffffff2; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .sb-header { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: var(--atlas-header-height); padding: 0 max(var(--atlas-gutter), env(safe-area-inset-right)) 0 max(var(--atlas-gutter), env(safe-area-inset-left)); }
 .sb-brand { display: flex; flex: none; align-items: center; gap: 11px; min-height: 44px; color: var(--foreground); font-size: 1.0625rem; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
-.sb-brand img { filter: grayscale(1) brightness(0); }
 .sb-sections { display: flex; flex: none; gap: 4px; margin: 0 auto 0 18px; }
 .sb-sections a { display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; color: var(--foreground-soft); }
 .sb-sections a[aria-current] { background: var(--foreground); color: #fff; font-weight: 600; }
@@ -166,9 +165,19 @@
 /* Installed on the desktop the app has no title bar of its own. Where the header is hidden, the content starts below the window buttons. */
 @media (display-mode: window-controls-overlay) {
   .sb-round-head.sb-round-head { padding-top: calc(10px + env(titlebar-area-height, 0px)); }
+  /* The reader covers the header, so its own bar moves the window and keeps clear of the window buttons. */
+  .entry-reader .entry-toolbar { padding-right: calc(23px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); app-region: drag; -webkit-app-region: drag; }
+  .entry-reader .entry-toolbar :is(button, a) { app-region: no-drag; -webkit-app-region: no-drag; }
+}
+@media (display-mode: window-controls-overlay) and (width < 768px) {
+  .entry-reader.entry-reader { padding-top: env(titlebar-area-height, 0px); }
+}
+@media (display-mode: window-controls-overlay) and (width < 980px) {
+  .study-topline.study-topline { padding-top: calc(8px + env(titlebar-area-height, 0px)); }
 }
 @media (display-mode: window-controls-overlay) and (width < 840px) {
   .workspace-content.workspace-content { padding-top: calc(14px + env(titlebar-area-height, 0px)); }
+  .workspace-content.workspace-content:has(.study-session) { padding-top: 0; }
   .sb-search.sb-search[data-slot="dialog-content"] { padding-top: env(titlebar-area-height, 0px); }
 }
 @media (prefers-reduced-motion: reduce) { .sb-sheet.sb-sheet, .sb-search.sb-search { animation: none; } .sb-preview-cards summary svg { transition: none; } }
