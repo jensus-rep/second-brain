@@ -64,7 +64,9 @@ while (!await result.isVisible()) {
     await tap(right);
   }
   position++;
-  await expect.poll(async () => await result.isVisible() || (await round.getByRole("progressbar").getAttribute("aria-label") ?? "").startsWith(`Frage ${position} `)).toBe(true);
+  // After the last answer the round may close between the two looks, so the second one must not wait for it.
+  const label = () => round.getByRole("progressbar").getAttribute("aria-label", { timeout: 300 }).catch(() => "");
+  await expect.poll(async () => await result.isVisible() || (await label() ?? "").startsWith(`Frage ${position} `)).toBe(true);
 }
 assert.equal(asked, 11, "letters come first, numbers second");
 await expect(result.getByRole("heading")).toHaveText(/^\d+ von 10 sofort gewusst$/);
