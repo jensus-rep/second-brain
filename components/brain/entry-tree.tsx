@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMedia } from "@/hooks/use-media";
@@ -11,7 +11,8 @@ import { splitNoteTitle } from "@/lib/brain/glossary";
 import type { Note, Topic, Workspace } from "@/lib/brain/model";
 import type { Route } from "@/lib/brain/routes";
 import { flattenTopics, getTopicAncestors, getTopicDescendantIds } from "@/lib/brain/topics";
-import { CardBar, CardCount, EntryPreview } from "./entry-parts";
+import { EntryPane } from "./entry-pane";
+import { CardBar, CardCount } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { useShell } from "./shell";
 
@@ -46,7 +47,7 @@ function Branch({ folder, now, wide, selectedId, onSelect }: { folder: Folder; n
     const ids = new Set(folder.notes.map(note => note.id));
     return studyRound(workspace.cards.filter(card => !!card.noteId && ids.has(card.noteId)), now);
   }, [folder, workspace.cards, now]);
-  return <div className="sb-branch" id="sb-branch" role="region" aria-label={folder.title}>
+  return <div className="sb-branch" id="sb-branch" role="region" aria-label={folder.title}><div>
     <div className="sb-branch-head">
       <p>{plural(folder.notes.length, "Eintrag", "Einträge")}</p>
       {round && <Button variant="outline" onClick={() => studyCards(round.ids)}>{roundLabel(round)}</Button>}
@@ -60,10 +61,10 @@ function Branch({ folder, now, wide, selectedId, onSelect }: { folder: Folder; n
           <small><CardCount status={status.ofNote(note.id)} /></small>
         </button>; })}
     </div>)}
-  </div>;
+  </div></div>;
 }
 
-/** A Gebiet as folder, entry and preview side by side; on phones the open folder unfolds in place. */
+/** A Gebiet as folders, entries and the chosen entry side by side; on phones the open folder unfolds in place. */
 export function EntryTree({ root, focusId, tab, now }: { root: Topic; focusId: string; tab: Route["tab"]; now: number }) {
   const { workspace, status } = useKnowledge()!;
   const { go } = useShell();
@@ -77,23 +78,29 @@ export function EntryTree({ root, focusId, tab, now }: { root: Topic; focusId: s
   const [shownFocus, setShownFocus] = useState(focusId);
   if (focusId !== shownFocus) { setShownFocus(focusId); setOpenId((folderFor(focusId) ?? folders[0])?.id); }
   const open = folders.find(folder => folder.id === openId);
-  const preview = open && (open.notes.find(note => note.id === selectedId) ?? open.notes[0]);
-
+  const at = open ? Math.max(0, open.notes.findIndex(note => note.id === selectedId)) : 0, entry = open?.notes[at], next = open?.notes[at + 1];
+  const treeRef = useRef<HTMLDivElement>(null);
+  /** Another entry starts at its beginning, however far the last one was read. */
+  function toTop() { if (wide && treeRef.current!.getBoundingClientRect().top < 0) treeRef.current!.scrollIntoView({ block: "start", behavior: "instant" }); }
+  function select(id: string) { setSelectedId(id); toTop(); }
   function choose(id: string) {
     // Only the accordion on phones can be closed completely.
     if (id === openId) { if (window.matchMedia("(width < 840px)").matches) setOpenId(undefined); return; }
-    setOpenId(id); setShownFocus(id);
+    setOpenId(id); setShownFocus(id); toTop();
     go({ view: "area", topicId: id, tab }, { replace: true });
   }
+  const button = (folder: Folder) => { const cards = sumStatus(folder.notes.map(note => status.ofNote(note.id))), isOpen = folder === open;
+    return <button key={folder.id} type="button" className="sb-folder" aria-expanded={isOpen} aria-controls={isOpen ? "sb-branch" : undefined} onClick={() => choose(folder.id)}>
+      <span><strong>{folder.title}</strong><small>{folder.notes.length}</small><ChevronDown size={18} aria-hidden="true" /></span>
+      {cards.cards > 0 && <CardBar status={cards} />}
+    </button>; };
+  const branch = open && <Branch folder={open} now={now} wide={wide} selectedId={entry?.id} onSelect={select} />;
+  if (wide) return <div ref={treeRef} className="sb-tree is-wide">
+    <div className="sb-rail"><div>{folders.map(button)}</div></div>
+    {branch}
+    {entry && <EntryPane key={entry.id} note={entry} sequence={open!.notes.map(note => note.id)} next={next} onNext={() => select(next!.id)} />}
+  </div>;
   return <div className="sb-tree" style={{ "--folders": folders.length } as CSSProperties}>
-    {folders.map(folder => { const cards = sumStatus(folder.notes.map(note => status.ofNote(note.id))), isOpen = folder === open;
-      return <Fragment key={folder.id}>
-        <button type="button" className="sb-folder" aria-expanded={isOpen} aria-controls={isOpen ? "sb-branch" : undefined} onClick={() => choose(folder.id)}>
-          <span><strong>{folder.title}</strong><small>{folder.notes.length}</small><ChevronDown size={18} aria-hidden="true" /></span>
-          {cards.cards > 0 && <CardBar status={cards} />}
-        </button>
-        {isOpen && <Branch folder={folder} now={now} wide={wide} selectedId={preview?.id} onSelect={setSelectedId} />}
-      </Fragment>; })}
-    {wide && preview && <aside className="sb-tree-preview" aria-label="Vorschau"><EntryPreview key={preview.id} note={preview} sequence={open.notes.map(note => note.id)} /></aside>}
+    {folders.map(folder => <Fragment key={folder.id}>{button(folder)}{folder === open && branch}</Fragment>)}
   </div>;
 }

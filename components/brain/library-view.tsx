@@ -9,7 +9,8 @@ import { splitNoteTitle } from "@/lib/brain/glossary";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import { areaTopicId, areaTopics } from "@/lib/brain/languages";
 import type { Note } from "@/lib/brain/model";
-import { CardCount, EntryThumb } from "./entry-parts";
+import { useMedia } from "@/hooks/use-media";
+import { CardCount, EntryPicture, EntryThumb } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { PageHead } from "./shell";
 
@@ -39,10 +40,11 @@ function Choice<K extends string>({ label, value, options, onChange }: { label: 
   </select><ChevronDown size={17} aria-hidden="true" /></label>;
 }
 
-/** All entries as compact rows: narrowed by state and Gebiet, shown in portions. */
+/** All entries, narrowed by state and Gebiet and shown in portions: as pictures, on phones as compact rows. */
 export function LibraryView({ filter, onFilter, onNewNote, loading }: { filter: LibraryFilter; onFilter: (filter: LibraryFilter) => void; onNewNote: () => void; loading: boolean }) {
   const { workspace, status, previewNote } = useKnowledge()!;
   const [count, setCount] = useState(PORTION);
+  const pictures = useMedia("(width >= 840px)");
   const rows = useMemo(() => {
     const [, matches] = STATES[filter.state];
     return workspace.notes.filter(note => note.archived === (filter.state === "archive") && (!filter.tag || note.tags.includes(filter.tag)))
@@ -66,10 +68,10 @@ export function LibraryView({ filter, onFilter, onNewNote, loading }: { filter: 
       {filter.tag && <button type="button" className="sb-chip" aria-pressed="true" aria-label={`Tag ${filter.tag} entfernen`} onClick={() => change({ tag: "" })}>#{filter.tag}<X size={16} aria-hidden="true" /></button>}
       {areas.map(([id, title]) => <button key={id} type="button" className="sb-chip" aria-pressed={filter.areaId === id} onClick={() => change({ areaId: id })}>{title} <small>{id ? rows.filter(row => row.areaId === id).length : rows.length}</small></button>)}
     </div>
-    {shown.length > 0 ? <div className="sb-rows">
+    {shown.length > 0 ? <div className={"sb-rows" + (pictures ? " is-gallery" : "")}>
       {shown.slice(0, count).map(({ note, status: cards, areaId }) => { const { head, subtitle } = splitNoteTitle(note.title);
         return <button key={note.id} type="button" className="sb-row" onClick={() => previewNote(note.id, { sequence: shown.map(row => row.note.id) })}>
-          <EntryThumb note={note} status={cards} />
+          {pictures ? <EntryPicture content={note.content} fallback={head.slice(0, 1)} /> : <EntryThumb note={note} status={cards} />}
           <span className="sb-row-text"><strong>{head}</strong><small>{subtitle || note.summary}</small></span>
           <span className="sb-row-side"><span><CardCount status={cards} /></span>{!filter.areaId && <small>{titles.get(areaId)}</small>}</span>
         </button>; })}

@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Expand, Network } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { parseBlock } from "@/lib/brain/content-blocks";
 import { isAllowedDiagram } from "@/lib/brain/diagram";
 import { drawDiagram } from "@/lib/brain/diagram-drawing";
 import { diagramForm } from "@/lib/brain/diagram-graph";
@@ -47,6 +48,15 @@ function measureIn(family: string): Measure {
   };
 }
 
+const WEIGHTS = ["400", "600", "700"];
+const hasFont = (family: string) => WEIGHTS.every(weight => document.fonts.check(`${weight} 17px ${family}`));
+/** Text measured before the font has arrived would not fit its boxes. */
+async function fontReady(family: string) {
+  if (hasFont(family)) return;
+  await Promise.all(WEIGHTS.map(weight => document.fonts.load(`${weight} 17px ${family}`)));
+  widths.clear();
+}
+
 function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
@@ -61,10 +71,8 @@ function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
       setDrawing(drawAt(width, measureIn(getComputedStyle(frame).fontFamily)));
     };
     draw();
-    // Text measured before the font has arrived would not fit its boxes.
     const family = getComputedStyle(frame).fontFamily;
-    if (!["400", "600", "700"].every(weight => document.fonts.check(`${weight} 17px ${family}`)))
-      void Promise.all(["400", "600", "700"].map(weight => document.fonts.load(`${weight} 17px ${family}`))).then(() => { widths.clear(); draw(true); }, () => {});
+    if (!hasFont(family)) void fontReady(family).then(() => draw(true), () => {});
     const observer = new ResizeObserver(() => draw());
     observer.observe(frame);
     return () => { active = false; observer.disconnect(); };
@@ -83,6 +91,23 @@ function Zoomable({ preview, viewer, title = "Diagramm" }: { preview: ReactNode;
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="lightbox diagram-lightbox zoom-lightbox" onCloseAutoFocus={event => { event.preventDefault(); zoomRef.current?.focus(); }}><DialogTitle className="zoom-lightbox-title">{title}</DialogTitle><DialogDescription className="sr-only">Mit zwei Fingern oder den Zoomtasten vergrößern und durch Ziehen verschieben. Mit Escape schließen.</DialogDescription>{viewer}</DialogContent></Dialog>
   </>;
 }
+
+const THUMB_WIDTH = 380;
+/** A figure as a small picture: the whole drawing, fitted into its frame. */
+export const FigureThumb = memo(function FigureThumb({ source }: { source: string }) {
+  const frameRef = useRef<HTMLSpanElement>(null);
+  const [drawing, setDrawing] = useState<Drawing | null>(null);
+  useEffect(() => {
+    const parsed = parseBlock("schaubild", source), frame = frameRef.current;
+    if (!parsed.ok || !frame) return;
+    let active = true;
+    const family = getComputedStyle(frame).fontFamily;
+    const draw = () => { if (active) setDrawing(drawFigure(parsed.data as Figure, THUMB_WIDTH, measureIn(family))); };
+    void fontReady(family).then(draw, draw);
+    return () => { active = false; };
+  }, [source]);
+  return <span ref={frameRef} className="figure-thumb" aria-hidden="true">{drawing && <DrawingImage drawing={drawing} width="100%" height="100%" />}</span>;
+});
 
 let renderQueue: Promise<unknown> = Promise.resolve();
 function MermaidDiagram({ source }: { source: string }) {

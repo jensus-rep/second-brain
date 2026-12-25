@@ -67,9 +67,13 @@ try {
   await page.getByRole("button", { name: "Zurück", exact: true }).click();
   await map().getByRole("link", { name: "Gedanken strukturieren, 1 Eintrag", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wissensarbeit");
-  await expect(page.locator(".chain-station")).toHaveCount(2);
-  await page.locator(".chain-legend").waitFor();
-  await page.getByRole("button", { name: "Frage", exact: true }).first().click();
+  // On wide screens the chain stands on the left and its first entry beside it, unfolded in its station.
+  const chain = page.locator(".chain-rail");
+  await expect(chain.locator(".chain-station")).toHaveCount(2);
+  await chain.locator(".chain-legend").waitFor();
+  await expect(chain.locator(".chain-entry[aria-pressed=true]")).toContainText(fixture.notes[0].title.split(":")[0]);
+  await expect(page.getByRole("region", { name: "Eintrag", exact: true }).getByRole("article", { name: fixture.notes[0].title, exact: true })).toBeVisible();
+  await chain.getByRole("button", { name: "Frage", exact: true }).first().click();
   await expect(page.getByText("Der rote Faden", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.reload({ waitUntil: "networkidle" });
@@ -97,7 +101,7 @@ try {
   await page.keyboard.press("Enter");
   await expect(page.locator(".sb-entry")).toHaveCount(2);
   await page.locator(".sb-entry").filter({ hasText: "Vom Sammeln ins Verstehen" }).click();
-  await expect(page.getByRole("complementary", { name: "Vorschau", exact: true }).getByRole("heading", { level: 2 })).toHaveText("Vom Sammeln ins Verstehen");
+  await expect(page.getByRole("region", { name: "Eintrag", exact: true }).locator(".entry-title")).toHaveText("Vom Sammeln ins Verstehen");
   await page.getByRole("button", { name: "Zurück", exact: true }).click();
   await expect(map()).toBeVisible();
 
@@ -125,7 +129,7 @@ try {
   await page.locator(".collection-card").first().click();
   await expect(page.locator(".collection-detail")).toBeVisible();
 
-  for (const width of [1440, 1024, 768, 390, 320]) {
+  for (const width of [2545, 1440, 1240, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const hash of ["", "#gebiet=wissen", "#gebiet=lernen"]) {
       await page.goto("about:blank");
@@ -145,7 +149,7 @@ try {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("0 Einträge");
   await fits(320);
   assert.deepEqual(errors, []);
-  console.log("Workspace composition: map, chain, folders with preview, favorites, search, collections, empty states and five viewport sizes passed. No database writes.");
+  console.log("Workspace composition: map, chain, folders with preview, favorites, search, collections, empty states and seven viewport sizes passed. No database writes.");
 } finally {
   await browser.close();
 }

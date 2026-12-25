@@ -31,9 +31,9 @@ try {
   await page.screenshot({ path: ".sites-runtime/qa/redesign-topics.png", fullPage: true });
   await page.locator(".topic-browser .topic-tree-open").filter({ hasText: topic.title }).click();
   // A topic opens as a Gebiet: its entries on the left, the chosen one beside them.
-  const area = page.getByRole("region", { name: topic.title, exact: true }), preview = page.getByRole("complementary", { name: "Vorschau", exact: true });
+  const area = page.getByRole("region", { name: topic.title, exact: true }), pane = page.getByRole("region", { name: "Eintrag", exact: true });
   await expect(area.locator(".sb-entry")).toHaveCount(2);
-  const openEntry = async title => { await area.locator(".sb-entry").filter({ hasText: title }).click(); await expect(preview.getByRole("heading", { name: title, exact: true })).toBeVisible(); await preview.getByRole("button", { name: /^Lesen/ }).click(); };
+  const openEntry = async title => { await area.locator(".sb-entry").filter({ hasText: title }).click(); await expect(pane.getByRole("article", { name: title, exact: true })).toBeVisible(); await pane.getByRole("button", { name: /^Lesemodus/ }).click(); };
   await openEntry(note.title);
   let reader = page.getByRole("dialog", { name: note.title, exact: true });
   await expect(reader.locator(".entry-outline button")).toHaveCount(4);

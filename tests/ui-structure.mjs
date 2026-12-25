@@ -130,7 +130,7 @@ try {
   await expect(area.locator(".sb-group h3")).toHaveText(["Supervised Learning", "Unsupervised Learning"]);
   await expect(area.locator(".sb-entry")).toHaveCount(3);
   await area.locator(".sb-entry").filter({ hasText: notes[1].title }).click();
-  await page.getByRole("complementary", { name: "Vorschau", exact: true }).getByRole("button", { name: /^Lesen/ }).click();
+  await page.getByRole("region", { name: "Eintrag", exact: true }).getByRole("button", { name: /^Lesemodus/ }).click();
   const reader = page.getByRole("dialog", { name: notes[1].title, exact: true });
   await expect(reader.getByRole("navigation", { name: "Themenpfad des Eintrags", exact: true })).toContainText("Machine Learning");
   await reader.getByRole("navigation", { name: "Themenpfad des Eintrags", exact: true }).getByRole("button", { name: "Künstliche Intelligenz", exact: true }).click();

@@ -1,6 +1,6 @@
 /* Denktraining und Fortschritt. Farbe nur dort, wo sie etwas bedeutet: richtig, falsch, Serie. */
 
-.thinking-view { max-width: 820px; }
+.thinking-view { max-width: 820px; margin-inline: auto; }
 .thinking-muted { color: var(--muted-foreground); font-size: 13px; line-height: 1.6; }
 
 /* Start */

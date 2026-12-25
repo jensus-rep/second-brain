@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
 import type { CardStatus } from "@/lib/brain/card-status";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { noteVisuals, splitNoteTitle } from "@/lib/brain/glossary";
 import { shortTitle } from "@/lib/brain/knowledge-map";
-import { firstImage, noteExcerpt } from "@/lib/brain/media";
-import type { Note } from "@/lib/brain/model";
+import { firstImage, leadImage, noteExcerpt } from "@/lib/brain/media";
+import type { Flashcard, Note } from "@/lib/brain/model";
 import { readingMinutes } from "@/lib/brain/reading-time";
 import { cardText } from "@/lib/brain/search-all";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { cn } from "@/lib/utils";
+import { FigureThumb } from "./diagram";
 import { useKnowledge } from "./knowledge-context";
 import { Markdown } from "./markdown";
 import { SideSheet } from "./side-sheet";
@@ -44,22 +45,36 @@ export function EntryThumb({ note, status }: { note: Note; status: CardStatus })
   return <span className="sb-thumb"><i className={isDarkShare(share) ? "is-dark" : undefined} style={{ background: shareColor(share) }}>{status.cards || <FileText size={18} aria-hidden="true" />}</i></span>;
 }
 
-const PREVIEW_CARDS = 4;
+/** What a text looks like: its title image, otherwise its first figure, otherwise a letter or number on grey. */
+export function EntryPicture({ content, fallback }: { content: string; fallback: ReactNode }) {
+  const { image, figure } = useMemo(() => {
+    const image = leadImage(content), figure = image ? undefined : noteVisuals(content).find(visual => visual.kind === "block");
+    return { image, figure: figure?.kind === "block" ? figure.markdown.split("\n").slice(1, -1).join("\n") : "" };
+  }, [content]);
+  return <span className={"sb-picture" + (figure ? " is-figure" : "")}>{image ? <img src={image.src} alt="" loading="lazy" decoding="async" /> : figure ? <FigureThumb source={figure} /> : <span aria-hidden="true">{fallback}</span>}</span>;
+}
+
+/** The questions of an entry; each opens to its answer. One can be shown open from the start. */
+export function EntryCards({ cards, openId }: { cards: Flashcard[]; openId?: string }) {
+  const target = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { target.current?.scrollIntoView({ block: "center" }); }, [openId]);
+  return cards.length ? <div className="sb-preview-cards">
+    <h3>Karten</h3>
+    {cards.map(card => { const { question, answer } = cardText(card), asked = card.id === openId;
+      return <details key={card.id} ref={asked ? target : undefined} open={asked || undefined}><summary>{question}<ChevronDown size={17} aria-hidden="true" /></summary><p>{answer}</p></details>; })}
+  </div> : null;
+}
 
 /** An entry at a glance: what it is about, reading and practising it, and its cards. */
-export function EntryPreview({ note, sequence, cardId, inSheet }: { note: Note; sequence?: string[]; cardId?: string; inSheet?: boolean }) {
-  const { workspace, openNote, previewNote, studyNotes } = useKnowledge()!;
+function EntryPreview({ note, sequence, cardId }: { note: Note; sequence?: string[]; cardId?: string }) {
+  const { workspace, openNote, studyNotes } = useKnowledge()!;
   const { head, subtitle } = splitNoteTitle(note.title);
   const image = firstImage(note.content);
   const figure = useMemo(() => image ? undefined : noteVisuals(note.content).find(visual => visual.kind === "block"), [image, note.content]);
   const cards = workspace.cards.filter(card => card.noteId === note.id);
-  const shown = inSheet ? cards : cards.slice(0, PREVIEW_CARDS), rest = cards.length - shown.length;
-  const Title = inSheet ? SheetTitle : "h2";
-  const target = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { target.current?.scrollIntoView({ block: "center" }); }, [cardId]);
   return <div className="sb-preview">
     {image && <div className="sb-preview-image"><img src={image.src} alt={image.alt} decoding="async" /></div>}
-    <Title className="sb-preview-title">{head}</Title>
+    <SheetTitle className="sb-preview-title">{head}</SheetTitle>
     {subtitle && <p className="sb-preview-subtitle">{subtitle}</p>}
     <p className="sb-preview-text">{note.summary || noteExcerpt(note.content)}</p>
     <div className="sb-preview-actions">
@@ -67,12 +82,7 @@ export function EntryPreview({ note, sequence, cardId, inSheet }: { note: Note; 
       {cards.length > 0 && <Button variant="outline" onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
     </div>
     {figure?.kind === "block" && <div className="sb-preview-figure"><Markdown content={figure.markdown} /></div>}
-    {shown.length > 0 && <div className="sb-preview-cards">
-      <h3>Karten</h3>
-      {shown.map(card => { const { question, answer } = cardText(card), asked = card.id === cardId;
-        return <details key={card.id} ref={asked ? target : undefined} open={asked || undefined}><summary>{question}<ChevronDown size={17} aria-hidden="true" /></summary><p>{answer}</p></details>; })}
-      {rest > 0 && <button type="button" className="sb-more-cards" onClick={() => previewNote(note.id, { sequence })}>{plural(rest, "weitere Karte", "weitere Karten")}<ChevronRight size={17} aria-hidden="true" /></button>}
-    </div>}
+    <EntryCards cards={cards} openId={cardId} />
   </div>;
 }
 
@@ -88,6 +98,6 @@ export function EntrySheet({ request, onClose }: { request: EntryRequest | null;
   const topic = note && workspace.topics.find(item => item.id === note.topicId);
   const path = topic ? [...getTopicAncestors(workspace.topics, topic.id), topic].slice(0, 2).map((item, index) => index ? item.title : shortTitle(item.title)).join(" › ") : "Ohne Thema";
   return <SideSheet open={!!request && !!note} onOpenChange={open => { if (!open) onClose(); }} head={<span>{path}</span>}>
-    {note && <EntryPreview key={note.id + (last.cardId ?? "")} note={note} sequence={last.sequence} cardId={last.cardId} inSheet />}
+    {note && <EntryPreview key={note.id + (last.cardId ?? "")} note={note} sequence={last.sequence} cardId={last.cardId} />}
   </SideSheet>;
 }

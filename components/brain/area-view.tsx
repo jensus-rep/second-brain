@@ -14,7 +14,7 @@ import type { AreaTab, Route } from "@/lib/brain/routes";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { AreaPractice } from "./area-practice";
 import { AreaScript } from "./area-script";
-import { ChainView } from "./chain";
+import { ChainArea } from "./chain-area";
 import { EntryTree } from "./entry-tree";
 import { Gallery, galleryTopics } from "./gallery";
 import { useKnowledge } from "./knowledge-context";
@@ -57,17 +57,17 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
   const addressOf = (id: AreaTab): Route["tab"] => id === "course" || id === tabs[0] ? undefined : id;
   return <section className={"area-view" + (shown === "entries" && timeline ? " atlas-board" : "")} aria-label={root.title}>
     <PageHead title={root.title} short={shortTitle(root.title)} back={{ label: "Zurück", onClick: () => leave({ view: "home" }) }} account={false}>
+      {/* A timeline needs the height; without other parts of the Gebiet the line would only repeat a number. */}
+      {(tabs.length > 1 || !timeline) && entries > 0 && <div className="sb-area-line">
+        {tabs.length > 1 && <nav className="sb-tabs" aria-label="Bereich des Gebiets">{tabs.map(id => <ViewLink key={id} to={{ view: "area", topicId: focusId, tab: addressOf(id) }} replace aria-current={id === shown ? "page" : undefined}>{TAB_LABELS[id]}</ViewLink>)}</nav>}
+        <p><button type="button" className="sb-text-link" onClick={() => openLibrary({ areaId: root.id })}><b>{formatNumber(entries)}</b> {entries === 1 ? "Eintrag" : "Einträge"}</button>{cards > 0 && <> · <b>{formatNumber(cards)}</b> {cards === 1 ? "Karte" : "Karten"}</>}{due > 0 && <> · <b>{formatNumber(due)}</b> fällig</>}</p>
+      </div>}
       <Button variant="outline" size="icon" onClick={onNewNote} aria-label="Neue Notiz" title="Neue Notiz"><Plus aria-hidden="true" /></Button>
     </PageHead>
-    {/* A timeline needs the height; without other parts of the Gebiet the line would only repeat a number. */}
-    {(tabs.length > 1 || !timeline) && entries > 0 && <div className="sb-area-line">
-      {tabs.length > 1 && <nav className="sb-tabs" aria-label="Bereich des Gebiets">{tabs.map(id => <ViewLink key={id} to={{ view: "area", topicId: focusId, tab: addressOf(id) }} replace aria-current={id === shown ? "page" : undefined}>{TAB_LABELS[id]}</ViewLink>)}</nav>}
-      <p><button type="button" className="sb-text-link" onClick={() => openLibrary({ areaId: root.id })}><b>{formatNumber(entries)}</b> {entries === 1 ? "Eintrag" : "Einträge"}</button>{cards > 0 && <> · <b>{formatNumber(cards)}</b> {cards === 1 ? "Karte" : "Karten"}</>}{due > 0 && <> · <b>{formatNumber(due)}</b> fällig</>}</p>
-    </div>}
-    {shown === "course" ? course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} withStages onStart={onStartLanguage} />
+    {shown === "course" ? course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} onStart={onStartLanguage} onTick={languages.tick} />
       : shown === "practice" ? <AreaPractice area={root} now={now} saving={saving} onAction={onAction} />
       : shown === "script" ? <AreaScript scripts={scripts} onRead={onRead} />
-      : chain ? <ChainView chain={chain} focusTopicId={focusId} />
+      : chain ? <ChainArea chain={chain} focusTopicId={focusId} />
       : timeline ? <>
         {galleries.length > 0 && <div className="area-tabs" role="group" aria-label="Ansicht">
           <button type="button" aria-pressed={!gallery} onClick={() => setGalleryId("")}>Zeitstrahl</button>

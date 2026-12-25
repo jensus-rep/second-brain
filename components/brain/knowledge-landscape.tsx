@@ -6,10 +6,22 @@ import { Button } from "@/components/ui/button";
 import type { Workspace } from "@/lib/brain/model";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { knowledgeMap, layoutAreas, packCircles, shortTitle } from "@/lib/brain/knowledge-map";
+import { cn } from "@/lib/utils";
 import { isDarkShare, shareColor } from "./entry-parts";
 import { PageHead, ViewLink } from "./shell";
 
 const NUMBERS = ["kein", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
+
+/** The name of a folder in lines that fit its circle; nothing where a word would be too long. */
+function nameLines(title: string, radius: number, fontSize: number): string[] {
+  const room = Math.floor(radius * 1.62 / (fontSize * .56)), lines: string[] = [];
+  for (const word of title.split(" ")) {
+    if (word.length > room) return [];
+    const last = lines.at(-1);
+    if (last !== undefined && `${last} ${word}`.length <= room) lines[lines.length - 1] = `${last} ${word}`; else lines.push(word);
+  }
+  return (lines.length + 1) * fontSize * 1.25 <= radius * 1.3 ? lines : [];
+}
 
 /** The start page: every Gebiet is a ring, every folder a circle in it, and each of them opens with one tap. */
 export function KnowledgeLandscape({ workspace, today, onNewNote }: { workspace: Workspace; today: { label: string; done: boolean } | null; onNewNote: () => void }) {
@@ -57,11 +69,13 @@ export function KnowledgeLandscape({ workspace, today, onNewNote }: { workspace:
             </ViewLink>
             {area.folders.map((folder, folderIndex) => {
               const spot = packs[index][folderIndex], x = circle.x + spot.x, y = circle.y + spot.y, share = folder.cards ? folder.reviewed / folder.cards : 0;
+              const wideLines = nameLines(folder.title, spot.r, 15), lines = wideLines.length ? wideLines : nameLines(folder.title, spot.r, 13), dark = isDarkShare(share) ? "is-dark" : undefined;
               // Entries directly in the Gebiet lead to the same place as its ring, so the keyboard stops there only once.
               const repeated = folder.id === area.id ? { "aria-hidden": true, tabIndex: -1 } as const : {};
               return <ViewLink key={folder.id} to={{ view: "area", topicId: folder.id }} aria-label={`${folder.title}, ${plural(folder.notes, "Eintrag", "Einträge")}`} {...repeated} {...hover(folder)}>
                 <circle cx={x} cy={y} r={spot.r} className="landscape-folder" style={{ fill: shareColor(share) }} />
-                {spot.r > 11 && <text x={x} y={y + 5} fontSize={width < 560 ? 13 : 15} className={isDarkShare(share) ? "is-dark" : undefined}>{folder.notes}</text>}
+                {lines.length > 0 && <text x={x} y={y + 5 - lines.length * 9.5} fontSize={lines === wideLines ? 15 : 13} className={dark}>{lines.map((line, i) => <tspan key={i} x={x} dy={i ? 19 : 0}>{line}</tspan>)}</text>}
+                {spot.r > 11 && <text x={x} y={lines.length ? y + 7 + lines.length * 9.5 : y + 5} fontSize={width < 560 ? 13 : 15} className={cn(dark, lines.length > 0 && "is-count")}>{folder.notes}</text>}
               </ViewLink>;
             })}
           </g>;

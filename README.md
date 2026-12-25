@@ -7,7 +7,7 @@ Das Azure-Deployment startet nach dem Paketwechsel den Node-Server ausdrücklich
 ## Funktionen
 
 - Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten.
-- Eine Seite je Gebiet mit „Einträge“, „Üben“ und „Skript“. Die Einträge erscheinen bei fester Reihenfolge als Prozesskette, mit Zeitangaben als Zeitstrahl, sonst als Ordner mit Vorschau.
+- Eine Seite je Gebiet mit „Einträge“, „Üben“ und „Skript“. Die Einträge erscheinen bei fester Reihenfolge als Prozesskette, mit Zeitangaben als Zeitstrahl, sonst als Ordner. Ab 1240 Pixel Breite steht der gewählte Eintrag vollständig daneben, darunter öffnet er sich als Vorschau.
 - „Heute“: Karten, Lesen, Fragen und Denken als eine Runde mit einem Startknopf. Die Gebiete im Fokus wechseln sich ab; für einen Tag lässt sich ein anderes oder „Gemischt“ wählen. Eine unterbrochene Runde geht an derselben Stelle weiter, auch auf einem anderen Gerät.
 - Sprachkurse: Jede Sprache hat ihren eigenen Lernweg in Stufen, mit kurzen Runden aus Lesen, Sätzen, Fragen und Aufgabe und einem Fortschritt, der sich aufbaut.
 - Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau, Simulation und Zeitstrahl.
@@ -91,7 +91,7 @@ Eine App-Version von vor der Aufteilung kann eine umgestellte Sammlung nicht les
 
 Drei Bereiche führen durch die App: „Start“ (Wissenslandkarte), „Heute“ (Tagesrunde) und „Bibliothek“ (alle Einträge); dazu kommt die Suche. Alles zu einem Gebiet steht auf seiner Seite. Die Werkzeuge zum Pflegen der Sammlung liegen im Kontomenü: Tutor, Denktraining, „Karten verwalten“, „Tests und Verlauf“, „Skripte verwalten“, „Eigene Sammlungen“, Lernpfade, „Themen ordnen“, Verbindungen, „Import und Sicherung“ und Zugangsschlüssel.
 
-Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#runde`, `#gebiet=<id>&ueben`, `#runde=<id>` (Runde einer Sprache), `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel erscheint die Vorschau neben den Ordnern statt als Blatt darüber.
+Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#runde`, `#gebiet=<id>&ueben`, `#runde=<id>` (Runde einer Sprache), `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel steht der gewählte Eintrag neben Ordnern oder Kette. Die Seiten nutzen die ganze Breite, Werkzeuge und Formulare enden bei 1320 Pixel.
 
 „Üben“ zeigt den Kartenstand des Gebiets und startet Wiederholungen, neue Karten, Tests und Prüfungssimulationen der zugehörigen Fachthemen. „Sicher“ ist eine Karte ab sieben Tagen Abstand, „fällig“ nur eine bereits wiederholte.
 

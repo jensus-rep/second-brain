@@ -1,9 +1,10 @@
 /* The ground every view stands on. Loaded after the older layers so it can retire them step by step. */
 :root {
   --atlas-header-height: 64px;
-  --atlas-content-width: 1320px;
-  --atlas-gutter: clamp(16px, 4.2vw, 60px);
+  --atlas-gutter: clamp(16px, 2.6vw, 56px);
 }
+/* On large screens type and spacing grow a little with the room. */
+html { font-size: clamp(100%, 12px + .25vw, 112.5%); }
 
 body, .brain-main { background: #fff; color: var(--foreground); font-family: var(--font-sans); }
 
@@ -15,7 +16,10 @@ body, .brain-main { background: #fff; color: var(--foreground); font-family: var
 /* Shell */
 .atlas-shell { min-height: 100dvh; display: flex; flex-direction: column; }
 .brain-main { flex: 1; min-width: 0; }
-.workspace-content { box-sizing: border-box; width: 100%; max-width: calc(var(--atlas-content-width) + 2 * var(--atlas-gutter)); }
+/* The app uses the whole screen. Tools and forms keep a width they can be read at. */
+.workspace-content { box-sizing: border-box; width: 100%; max-width: none; }
+.workspace-content.is-tool { max-width: calc(1320px + 2 * var(--atlas-gutter)); }
+.workspace-content.is-tool:has(> .thinking-view, > * > .thinking-view) { max-width: calc(820px + 2 * var(--atlas-gutter)); }
 
 /* Installed desktop app without a title bar: the header takes its place. It moves
    the window, and its contents keep clear of the window buttons on the right. */

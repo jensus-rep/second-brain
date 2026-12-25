@@ -86,6 +86,8 @@ const STUDY_ROUND = 20;
 const DAILY_VIEWS = new Set<BrainView>(["home", "today", "round"]);
 /** Views with numbers that depend on the time, such as due cards. */
 const LIVE_VIEWS = new Set<BrainView>([...DAILY_VIEWS, "area", "library", "thinking", "tutor"]);
+/** Tools and forms are easier to read at a fixed width; everything else uses the whole screen. */
+const TOOL_VIEWS = new Set<BrainView>(["thinking", "tutor", "flashcards", "quizzes", "topics", "connections", "paths", "collections"]);
 const LEARNING_VIEWS = new Set<BrainView>(["thinking", "tutor", "flashcards", "quizzes"]);
 // Event handlers read the clock; keeping the call outside the component tells the compiler it never runs during render.
 const currentTime = () => Date.now();
@@ -375,7 +377,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   return <KnowledgeContext.Provider value={knowledge}><ShellProvider value={shell}><GlossaryProvider notes={w.notes} topics={w.topics} onOpenNote={openNote}><div className="atlas-shell">
     <AppHeader view={view} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : answersPending ? "Antworten offen" : "Gespeichert"} />
     <main className={"brain-main" + (focused ? " is-studying" : "")}>
-      <div key={view} className={"workspace-content" + (roundOpen || languageOpen ? " sb-round" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
+      <div key={view} className={"workspace-content" + (roundOpen || languageOpen ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
         {!focused && toolHead()}
         {brain.error && <div className="error-banner" role="alert"><p>{brain.error}</p><Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void brain.load()}>Aktuellen Stand laden</Button></div>}
         {waiting ? <div className="sb-loading" aria-label="Wissenssammlung wird geladen">{[1, 2, 3].map(index => <Skeleton key={index} />)}</div> : content()}

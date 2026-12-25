@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CardStatus } from "@/lib/brain/card-status";
+import { useMedia } from "@/hooks/use-media";
 import { formatNumber, plural } from "@/lib/brain/format";
 import type { CourseRound, CourseStage, CourseUnit, LanguageCourse } from "@/lib/brain/language-course";
 import type { RoundStepId } from "@/lib/brain/rounds";
@@ -28,14 +29,15 @@ export function StageBars({ stages }: { stages: CourseStage[] }) {
   </li>)}</ul>;
 }
 
-/** Every language with the step it is at, how far its sentences are and the way into its next round. */
-export function CourseList({ courses, withStages, onStart }: { courses: LanguageCourse[]; withStages?: boolean; onStart: StartLanguage }) {
+/** Every language with the step it is at, how far its sentences are and the way into its next round. On its own page each shows its stages, with all steps where there is room. */
+export function CourseList({ courses, onStart, onTick }: { courses: LanguageCourse[]; onStart: StartLanguage; onTick?: LanguageState["tick"] }) {
+  const roomy = useMedia("(width >= 1240px)");
   return <ul className="sb-courses">{courses.map(course => { const { topicId, title, round, status } = course, label = round?.saved ? "Weiter" : "Starten";
     return <li key={topicId}>
       <ViewLink to={{ view: "area", topicId }}><strong>{title}</strong><span>{roundTitle(round)}</span></ViewLink>
       {round && <Button variant="outline" aria-label={`${title}: ${label}, ${plural(round.minutes, "Minute", "Minuten")}`} onClick={() => onStart(course)}>{label} <em>{round.minutes} Min.</em></Button>}
       <CardBar status={status} />
-      {withStages && <StageBars stages={course.stages} />}
+      {onTick && (roomy ? <Stages course={course} onTick={onTick} /> : <StageBars stages={course.stages} />)}
     </li>; })}</ul>;
 }
 
@@ -54,6 +56,14 @@ function Unit({ unit, current, sequence, onTick }: { unit: CourseUnit; current: 
       <span><strong>{title}</strong>{learned && !done && task !== title && <small>{task}</small>}</span><small>{sentences(unit.status)}</small>
     </button>
   </li>;
+}
+
+/** The whole way of a language in stages. */
+function Stages({ course: { stages, round }, onTick }: { course: LanguageCourse; onTick: LanguageState["tick"] }) {
+  return <div className="sb-stages">{stages.map(stage => <section key={stage.id} aria-label={stage.title}>
+    <h2>{stage.title} <small>{stage.done} von {stage.units.length}</small></h2>
+    <ol className="sb-way">{stage.units.map(unit => <Unit key={unit.id} unit={unit} current={unit === round?.unit} sequence={stage.units.map(item => item.noteId)} onTick={onTick} />)}</ol>
+  </section>)}</div>;
 }
 
 /** The course of one language: its next round, how far its sentences are, and the whole way in stages. */
@@ -75,9 +85,6 @@ export function CourseView({ course, onStart, onTick }: { course: LanguageCourse
         <StageBars stages={stages} />
       </section>
     </div>
-    <div className="sb-stages">{stages.map(stage => <section key={stage.id} aria-label={stage.title}>
-      <h2>{stage.title} <small>{stage.done} von {stage.units.length}</small></h2>
-      <ol className="sb-way">{stage.units.map(unit => <Unit key={unit.id} unit={unit} current={unit === round?.unit} sequence={stage.units.map(item => item.noteId)} onTick={onTick} />)}</ol>
-    </section>)}</div>
+    <Stages course={course} onTick={onTick} />
   </div>;
 }

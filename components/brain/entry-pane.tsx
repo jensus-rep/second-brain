@@ -1,0 +1,44 @@
+"use client";
+
+import { useMemo, useRef } from "react";
+import { ArrowRight, Maximize2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { plural } from "@/lib/brain/format";
+import { splitNoteTitle } from "@/lib/brain/glossary";
+import type { Note } from "@/lib/brain/model";
+import { readingMinutes } from "@/lib/brain/reading-time";
+import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
+import { EntryCards } from "./entry-parts";
+import { useKnowledge } from "./knowledge-context";
+import { Markdown } from "./markdown";
+import { useOutline } from "./use-outline";
+
+/** The chosen entry next to its list, ready to read. Where there is room its contents and cards stand beside the text. */
+export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequence: string[]; next?: Note; onNext: () => void }) {
+  const { workspace, openNote, studyNotes } = useKnowledge()!;
+  const articleRef = useRef<HTMLElement>(null);
+  const { head, subtitle } = splitNoteTitle(note.title);
+  const { body, sources, cover } = useMemo(() => entryParts(note.content), [note.content]);
+  const { headings, active, jump } = useOutline(articleRef, "pane-section", note.content);
+  const cards = workspace.cards.filter(card => card.noteId === note.id);
+  return <section className="sb-pane" aria-label="Eintrag"><div className="sb-pane-layout">
+    <article className="entry-article" ref={articleRef} aria-label={note.title}>
+      <EntryHeading cover={cover} title={note.title}>
+        <h2 className="entry-title">{head}{subtitle && <span className="entry-title-sub">{subtitle}</span>}</h2>
+        {note.summary && <p className="entry-summary">{note.summary}</p>}
+        <div className="sb-pane-actions">
+          {cards.length > 0 && <Button onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
+          <Button variant="outline" onClick={() => openNote(note.id, sequence)}><Maximize2 size={16} aria-hidden="true" />Lesemodus <em>{readingMinutes(note.content)} Min.</em></Button>
+        </div>
+      </EntryHeading>
+      <Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="pane-section" />
+      <EntrySources content={sources} />
+    </article>
+    <aside className="sb-pane-side" aria-label="Zum Eintrag">
+      {headings.length > 2 && <div className="entry-outline"><nav aria-label="In diesem Eintrag">{headings.filter(heading => heading.level < 4).map(heading => <button key={heading.id} type="button" className={heading.level > 2 ? "outline-subheading" : undefined} aria-current={active === heading.id ? "location" : undefined} onClick={() => jump(heading.id)}>{heading.title}</button>)}</nav></div>}
+      <EntryCards cards={cards} />
+      <RelatedEntries notes={relatedNotes(workspace.notes, note)} onOpen={openNote} />
+    </aside>
+    {next && <button type="button" className="sb-pane-next" onClick={onNext}><span><small>Als Nächstes</small><strong>{splitNoteTitle(next.title).head}</strong></span><ArrowRight size={20} aria-hidden="true" /></button>}
+  </div></section>;
+}

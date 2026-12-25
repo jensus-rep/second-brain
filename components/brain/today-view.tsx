@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useMedia } from "@/hooks/use-media";
 import { Button } from "@/components/ui/button";
 import { areaStatus } from "@/lib/brain/area-practice";
 import { dailyTopics } from "@/lib/brain/daily-package";
@@ -10,7 +11,7 @@ import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LanguageCourse } from "@/lib/brain/language-course";
 import { areaTopicId } from "@/lib/brain/languages";
 import type { RoundStepId } from "@/lib/brain/rounds";
-import { CardBar } from "./entry-parts";
+import { CardBar, EntryPicture } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { CourseList, type StartLanguage } from "./language-course";
 import { StartButton, Stations } from "./round-parts";
@@ -38,11 +39,14 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
     entries: workspace.notes.filter(note => !note.archived && areaTopicId(workspace, note.topicId) === topic.id).length }));
   const sorted = [...areas].sort((a, b) => Number(b.focused) - Number(a.focused) || (a.focused ? b.status.due - a.status.due : 0) || (b.status.cards - b.status.fresh) - (a.status.cards - a.status.fresh));
   const practice = areas.find(area => area.id === status.topicId && area.status.cards) ?? sorted.find(area => area.status.cards);
+  // Where there is room, the round shows what today's text is about.
+  const pictured = useMedia("(width >= 1240px)"), readingId = (status.package ?? status.proposal)?.reading?.noteId;
+  const reading = pictured && readingId ? workspace.notes.find(note => note.id === readingId && !note.archived) : undefined;
   const next = status.nextTopicId === status.topicId ? "" : `: ${roundTopic(workspace, { topicId: status.nextTopicId })}`;
   return <div className="sb-today">
     <PageHead title="Heute"><TopicChoice areas={areas.map(area => ({ ...area, focused: area.focused && chosen }))} topicId={status.topicId} onChoose={chooseTopic} onFocus={changeFocus} /></PageHead>
     <div className="sb-day">
-      <section className="sb-round-card" aria-label="Runde für heute">
+      <section className={"sb-round-card" + (reading ? " is-pictured" : "")} aria-label="Runde für heute">
         {/* Rated cards come back on their own day; everything else can be looked at again. */}
         <Stations steps={round.steps} next={round.next} closed={step => step.finished && step.id === "cards"} onStep={step => step.finished ? onReviewStep(step.id) : onStart({ step: step.id })} />
         <div className="sb-round-start">{round.finished ? <>
@@ -52,11 +56,12 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
           <StartButton started={round.started} minutes={round.minutes} onStart={() => onStart()} />
           {status.stage === "ready" && !status.completedToday && status.proposal && status.proposal.cardIds.length >= 3 && <button type="button" className="sb-text-button" onClick={() => onStart({ short: true })}>Nur 3 Karten</button>}
         </>}</div>
+        {reading && <EntryPicture content={reading.content} fallback={reading.title.slice(0, 1)} />}
       </section>
       <SeriesCard workspace={workspace} now={now} />
     </div>
     {children}
-    {courses.length > 0 && <section aria-labelledby="sb-language-title"><h2 id="sb-language-title">Sprachen</h2><CourseList courses={courses} onStart={onStartLanguage} /></section>}
+    {courses.length > 0 && <section className="sb-today-side" aria-labelledby="sb-language-title"><h2 id="sb-language-title">Sprachen</h2><CourseList courses={courses} onStart={onStartLanguage} /></section>}
     {sorted.length > 0 && <section aria-labelledby="sb-area-title">
       <h2 id="sb-area-title">Gebiete</h2>
       <div className="sb-area-list">{sorted.map(area => <ViewLink key={area.id} to={{ view: "area", topicId: area.id, ...(area.status.cards && { tab: "practice" as const }) }}>

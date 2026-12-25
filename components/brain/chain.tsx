@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TERM_TYPES, termOrigins, type Chain, type ChainStation, type TermType } from "@/lib/brain/content-blocks";
 import { splitNoteTitle } from "@/lib/brain/glossary";
+import type { Note, Workspace } from "@/lib/brain/model";
 import { getTopicDescendantIds } from "@/lib/brain/topics";
 import { useKnowledge } from "./knowledge-context";
 
@@ -17,7 +18,18 @@ const TYPE_ICONS: Record<TermType, ReactNode> = {
 };
 const TypeIcon = ({ type }: { type: TermType }) => <svg viewBox="0 0 16 16" aria-hidden="true">{TYPE_ICONS[type]}</svg>;
 
-export function ChainView({ chain, focusTopicId, noteId }: { chain: Chain; focusTopicId?: string; noteId?: string }) {
+/** The entries of a station: those it names, then everything in its folder. */
+export function stationNotes({ notes, topics }: Pick<Workspace, "notes" | "topics">, station: ChainStation): Note[] {
+  const scope = station.thema ? getTopicDescendantIds(topics, station.thema) : null;
+  const listed = (station.notizen ?? []).flatMap(id => notes.find(note => note.id === id && !note.archived) ?? []);
+  return [...listed, ...scope ? notes.filter(note => !note.archived && note.topicId && scope.has(note.topicId) && !listed.includes(note)) : []];
+}
+
+export function ChainView({ chain, focusTopicId, noteId, selectedId, onSelect }: {
+  chain: Chain; focusTopicId?: string; noteId?: string;
+  /** The entry that is shown beside the chain. */
+  selectedId?: string; onSelect?: (noteId: string) => void;
+}) {
   const knowledge = useKnowledge();
   const terms = useMemo(() => new Map(chain.begriffe.map(term => [term.name, term])), [chain]);
   const origins = useMemo(() => termOrigins(chain), [chain]);
@@ -26,17 +38,20 @@ export function ChainView({ chain, focusTopicId, noteId }: { chain: Chain; focus
     const path = station.wege?.find(item => item.thema && item.thema === focusTopicId);
     return path ? [station.id, path.id] : station.thema && station.thema === focusTopicId ? [station.id] : [];
   })));
+  // The station of the shown entry unfolds, also when reading on leads into the next one.
+  const [shownId, setShownId] = useState<string>();
+  if (selectedId !== shownId) {
+    setShownId(selectedId);
+    const holds = (station: ChainStation) => !!knowledge && stationNotes(knowledge.workspace, station).some(note => note.id === selectedId);
+    for (const station of chain.stationen) {
+      const path = station.wege?.find(holds);
+      if (path || (!station.wege?.length && holds(station))) { setOpen(current => new Set([...current, station.id, ...(path ? [path.id] : [])])); break; }
+    }
+  }
   const columns = chain.spalten ?? ["Voraussetzung", "Station", "Ergebnis"];
   const used = TERM_TYPES.filter(type => chain.begriffe.some(term => term.typ === type));
 
   const toggle = (id: string) => setOpen(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
-  function stationNotes(station: ChainStation) {
-    if (!knowledge) return [];
-    const { notes, topics } = knowledge.workspace;
-    const scope = station.thema ? getTopicDescendantIds(topics, station.thema) : null;
-    const listed = (station.notizen ?? []).flatMap(id => notes.find(note => note.id === id && !note.archived) ?? []);
-    return [...listed, ...scope ? notes.filter(note => !note.archived && note.topicId && scope.has(note.topicId) && !listed.includes(note)) : []];
-  }
   function chip(name: string, station: ChainStation, produced: boolean) {
     const term = terms.get(name);
     const from = produced ? undefined : origins.get(name);
@@ -45,7 +60,7 @@ export function ChainView({ chain, focusTopicId, noteId }: { chain: Chain; focus
     return <span className="chain-item" key={name}>{term?.text ? <Popover><PopoverTrigger asChild><button type="button" {...props}>{label}</button></PopoverTrigger><PopoverContent className="chain-popover" collisionPadding={12}><strong>{name}</strong><p>{term.text}</p></PopoverContent></Popover> : <span {...props}>{label}</span>}</span>;
   }
   function renderStation(station: ChainStation) {
-    const notes = stationNotes(station);
+    const notes = knowledge ? stationNotes(knowledge.workspace, station) : [];
     const noteIds = new Set(notes.map(note => note.id));
     const cards = knowledge ? knowledge.workspace.cards.filter(card => card.noteId && noteIds.has(card.noteId)).length : 0;
     const questions = knowledge ? knowledge.workspace.quizQuestions.filter(question => question.noteIds?.some(id => noteIds.has(id))).length : 0;
@@ -58,7 +73,7 @@ export function ChainView({ chain, focusTopicId, noteId }: { chain: Chain; focus
       <div className="chain-side is-right">{station.rechts && <span className="chain-item chain-text">{station.rechts}</span>}{station.ergebnis?.map(name => chip(name, station, true))}</div>
       {expanded && !station.wege?.length && <div className="chain-panel">
         {station.details?.map(detail => <div className="chain-entry" key={detail.titel}><b>{detail.titel}</b><p>{detail.text}</p></div>)}
-        {notes.map(note => { const own = knowledge!.workspace.cards.filter(card => card.noteId === note.id).length; return note.id === noteId ? null : <button type="button" className="chain-entry" key={note.id} onClick={() => knowledge!.openNote(note.id, notes.map(item => item.id))}><b>{splitNoteTitle(note.title).head}</b><em>{own > 0 && `${own} ${own === 1 ? "Karte" : "Karten"}`}</em><p>{note.summary}</p></button>; })}
+        {notes.map(note => { const { head, subtitle } = splitNoteTitle(note.title), own = knowledge!.workspace.cards.filter(card => card.noteId === note.id).length; return note.id === noteId ? null : <button type="button" className="chain-entry" key={note.id} aria-pressed={onSelect ? note.id === selectedId : undefined} onClick={() => onSelect ? onSelect(note.id) : knowledge!.openNote(note.id, notes.map(item => item.id))}><b>{head}</b><em>{own > 0 && `${own} ${own === 1 ? "Karte" : "Karten"}`}</em>{/* Beside the chain the entry itself follows, its name is enough. */}<p>{onSelect ? subtitle : note.summary}</p></button>; })}
       </div>}
       {expanded && !!station.wege?.length && <div className="chain-paths">{station.wege.map(renderStation)}</div>}
       <div className="chain-gate">{station.wege?.length ? <button type="button" className="chain-check" aria-expanded={expanded} onClick={() => toggle(station.id)}>∥ {station.wege.length} Wege</button>
