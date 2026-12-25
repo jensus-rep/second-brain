@@ -118,8 +118,6 @@
 .tutor-coverage-stats small { font-size: .875rem; font-weight: 400; color: var(--muted-foreground); }
 .tutor-area-list { display: grid; gap: 12px; }
 .tutor-area { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px); gap: 20px; padding: 22px 24px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
-.tutor-area.is-weak { border-left: 3px solid #d4a768; }
-.tutor-area.is-secure { border-left: 3px solid var(--good); }
 .tutor-area-heading { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 7px; }
 .tutor-area-state { font-size: .75rem; color: var(--foreground-soft); background: var(--surface-muted); padding: 3px 8px; border-radius: 5px; }
 .tutor-area.is-weak .tutor-area-state { background: #fcf2e4; color: #94652b; }

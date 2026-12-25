@@ -224,7 +224,7 @@ button.chain-entry:hover b { text-decoration: underline; text-underline-offset: 
 .entry-article > .prose-brain > h2 { margin-top: 2.2em; font-size: 1.875rem; font-weight: 600; letter-spacing: -.03em; line-height: 1.15; }
 .entry-article > .prose-brain > h3 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; }
 .prose-brain strong { font-weight: 600; }
-.prose-brain blockquote { border-left: 3px solid var(--foreground); border-radius: 0; background: none; padding: 2px 0 2px 22px; font-size: 1.1em; color: var(--foreground); }
+.prose-brain blockquote { border-radius: 18px; background: var(--k-soft); padding: 18px 22px; font-size: 1.1em; color: var(--foreground); }
 .prose-brain th { font-weight: 600; color: var(--k-muted); background: none; border-bottom: 1.5px solid var(--foreground); }
 .prose-brain td { border-color: var(--k-line); }
 .prose-brain td:first-child { font-weight: 600; color: var(--foreground); }

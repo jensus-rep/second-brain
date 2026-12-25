@@ -60,7 +60,7 @@
 .study-answer-comparison strong { color: var(--foreground-soft); font-weight: 600; }
 .study-comparison-pending { display: flex; align-items: flex-start; gap: 8px; }
 .study-comparison-pending > svg { flex: none; margin-top: 5px; }
-.study-comparison-reference { display: grid; gap: 6px; border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--surface-subtle); border-radius: 0 8px 8px 0; }
+.study-comparison-reference { display: grid; gap: 6px; padding: 14px 18px; background: var(--surface-subtle); border-radius: 14px; }
 .study-comparison-reference h3 { font-size: .8rem; color: var(--foreground-soft); }
 .study-reference-full { min-width: 0; border-top: 1px solid var(--border); padding-top: 6px; }
 .study-reference-full > button { height: auto; min-height: 44px; justify-content: flex-start; padding-inline: 0; color: var(--foreground-soft); font-size: .84rem; white-space: normal; text-align: left; }

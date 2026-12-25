@@ -97,7 +97,7 @@
 .collection-topic-actions { margin-top: 12px; }
 .collection-topic-actions button { min-width: 0; max-width: 100%; font-size: 11px; white-space: normal; overflow-wrap: anywhere; text-align: left; height: auto; line-height: 1.6; }
 .collection-topic-tree { display: grid; gap: 8px; }
-.collection-topic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; min-width: 0; padding-left: 10px; border-left: 2px solid var(--accent); }
+.collection-topic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; min-width: 0; }
 .collection-topic-row[data-depth="1"] { margin-left: 12px; }
 .collection-topic-row[data-depth="2"] { margin-left: 24px; }
 .collection-topic-row[data-depth="3"] { margin-left: 36px; }

@@ -19,7 +19,7 @@
 .quiz-preparation-units li { min-width: 0; }
 .quiz-preparation .quiz-preparation-unit { display: flex; justify-content: flex-start; gap: 10px; width: 100%; height: auto; min-height: 66px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; white-space: normal; text-align: left; background: #fff; }
 .quiz-preparation .quiz-preparation-unit:hover { border-color: var(--accent-border); background: var(--surface-subtle); }
-.quiz-preparation .quiz-preparation-unit.is-selected { border-color: var(--accent-emphasis); background: var(--accent); box-shadow: inset 3px 0 0 var(--accent-emphasis); }
+.quiz-preparation .quiz-preparation-unit.is-selected { border-color: var(--accent-emphasis); background: var(--accent); }
 .quiz-preparation-unit-number { display: grid; place-items: center; flex-shrink: 0; width: 27px; height: 27px; border-radius: 8px; background: var(--surface-muted); color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
 .quiz-preparation-unit.is-complete .quiz-preparation-unit-number { background: var(--good-soft); color: var(--good); }
 .quiz-preparation-unit.is-selected .quiz-preparation-unit-number { background: var(--accent); color: var(--primary); }

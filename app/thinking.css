@@ -122,7 +122,7 @@
 .thinking-statements li { padding: 10px 14px; font-size: 15px; line-height: 1.5; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 10px; }
 .thinking-conclusion { display: flex; gap: 10px; align-items: baseline; margin-top: 10px; padding: 12px 14px; font-size: 15px; font-weight: 600; line-height: 1.5; border: 2px solid var(--primary); border-radius: 10px; }
 .thinking-conclusion span { flex-shrink: 0; color: var(--muted-foreground); font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
-.thinking-situation { margin: 0 0 20px; padding: 14px 18px; font-size: 15.5px; line-height: 1.6; background: var(--surface-subtle); border-left: 3px solid var(--primary); border-radius: 0 10px 10px 0; }
+.thinking-situation { margin: 0 0 20px; padding: 14px 18px; font-size: 15.5px; line-height: 1.6; background: var(--surface-subtle); border-radius: 18px; }
 
 .thinking-options { display: grid; gap: 8px; margin-bottom: 16px; }
 .thinking-options.is-binary { grid-template-columns: 1fr 1fr; }

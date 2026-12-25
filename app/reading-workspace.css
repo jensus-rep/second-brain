@@ -169,7 +169,7 @@ body, .brain-main { background: var(--surface-subtle); }
 .prose-brain li { padding: .15em 0 .15em .2em; }
 .prose-brain li::marker { color: var(--muted-foreground); }
 .prose-brain li > p { margin-bottom: .5em; }
-.prose-brain blockquote { padding: 17px 22px; margin: 1.6em 0; background: var(--surface-subtle); border-left: 3px solid var(--accent-emphasis); color: var(--foreground-soft); border-radius: 0 8px 8px 0; }
+.prose-brain blockquote { padding: 17px 22px; margin: 1.6em 0; background: var(--surface-subtle); color: var(--foreground-soft); }
 .prose-brain blockquote p:last-child { margin-bottom: 0; }
 .prose-brain pre { background: var(--surface-muted); border: 1px solid var(--border); padding: 19px 21px; font-size: 0.875rem; line-height: 1.75; margin: 1.4em 0; border-radius: 10px; color: var(--foreground); }
 .prose-brain :not(pre) > code { font-size: .85em; background: var(--surface-muted); color: var(--foreground-soft); border-radius: 4px; padding: .15em .35em; }
