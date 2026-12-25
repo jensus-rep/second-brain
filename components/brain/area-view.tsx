@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { areaScope, areaStatus, subjectAreas } from "@/lib/brain/area-practice";
-import { areaChain, areaTimeline } from "@/lib/brain/content-blocks";
+import { areaChain } from "@/lib/brain/content-blocks";
 import { formatNumber } from "@/lib/brain/format";
+import { areaHistory } from "@/lib/brain/history";
 import { areaTopicId } from "@/lib/brain/languages";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LearningAction } from "@/lib/brain/learning-resume";
@@ -38,7 +39,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
   const { leave, openLibrary } = useShell();
   const { notes, topics } = workspace;
   const chain = useMemo(() => areaChain(notes, topics, root.id)?.chain, [notes, topics, root.id]);
-  const timeline = useMemo(() => chain ? null : areaTimeline(notes, topics, root.id), [chain, notes, topics, root.id]);
+  const timeline = useMemo(() => chain ? null : areaHistory(notes, topics, root.id), [chain, notes, topics, root.id]);
   const galleries = useMemo(() => timeline ? galleryTopics(notes, topics, root.id) : [], [timeline, notes, topics, root.id]);
   // Opened on a folder, the Gebiet starts with that folder's gallery.
   const galleryFor = (id: string) => [id, ...getTopicAncestors(topics, id).map(topic => topic.id)].find(topicId => galleries.some(topic => topic.id === topicId)) ?? "";
@@ -73,7 +74,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
           <button type="button" aria-pressed={!gallery} onClick={() => setGalleryId("")}>Zeitstrahl</button>
           {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={event => { setGalleryId(topic.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}>{topic.title}</button>)}
         </div>}
-        {gallery ? <Gallery key={gallery.id} topic={gallery} /> : <TimelineView timeline={timeline} standalone />}
+        {gallery ? <Gallery key={gallery.id} topic={gallery} /> : <TimelineView history={timeline} standalone />}
       </> : <EntryTree root={root} focusId={focusId} tab={addressOf("entries")} now={now} />}
   </section>;
 }

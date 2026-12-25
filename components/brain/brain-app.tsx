@@ -135,7 +135,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const answersOpen = useRef(false);
   const [answersPending, setAnswersPending] = useState(false);
   const onAnswersPending = useCallback((pending: boolean) => { answersOpen.current = pending; setAnswersPending(pending); }, []);
-  const { route, noteId, go, leave, openNote: showNote, closeNote } = useNavigation({
+  const { route, noteId, fromId, go, leave, openNote: showNote, backToNote, closeNote } = useNavigation({
     mayLeave() {
       if (answersOpen.current) toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde.");
       return !answersOpen.current;
@@ -170,12 +170,13 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   // Reading
   const order = useMemo(() => note ? readingOrder(w.notes, note, sequence) : [], [w.notes, note, sequence]);
   const position = note ? order.indexOf(note) : -1;
-  function openNote(id: string, ids?: string[]) {
+  function openNote(id: string, ids?: string[], turning = false) {
     if (id === noteId) return;
     // Following a link inside an entry keeps the order it was opened in.
     if (!noteId || ids) setSequence(ids && [...new Set(ids)]);
     setPreview(null);
-    showNote(id);
+    // A link can be gone back; turning to the neighbour is a step along the row.
+    showNote(id, noteId && !turning ? noteId : "");
   }
   const previewNote: KnowledgeApi["previewNote"] = (id, options) => setPreview({ noteId: id, ...options });
   function openLibrary(filter: Partial<LibraryFilter>) { if (go({ view: "library" })) setLibrary({ ...ALL_ENTRIES, ...filter }); }
@@ -295,7 +296,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     openTutor: () => openTutor(), search: openSearch, draftNote: (title, content) => newNote(view === "area" ? route.topicId : null, { title, content }) });
 
   const status = useMemo(() => cardStatusIndex(w, clock), [w, clock]);
-  const knowledge: KnowledgeApi = { workspace: w, status, openNote, previewNote, studyNotes, studyCards };
+  const knowledge: KnowledgeApi = { workspace: w, status, openNote: (id, ids) => openNote(id, ids), previewNote, studyNotes, studyCards };
   const shell: ShellApi = {
     go, leave, openLibrary, openSearch: () => openSearch(), openTransfer: () => setShowTransfer(true), openKeys: () => setShowKeys(true),
     signOut() { if (answersOpen.current) toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde."); else void signOut(); }, transferDisabled: answersPending,
@@ -388,7 +389,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     <Toaster position="bottom-right" richColors />
     <EntrySheet request={preview} onClose={() => setPreview(null)} />
     {note && editor?.kind !== "note" && editor?.kind !== "card" && <NoteReader key={note.id} note={note} nextNote={order[position + 1]} previousNote={order[position - 1]} position={position < 0 || order.length < 2 ? undefined : { index: position + 1, total: order.length }}
-      closeLabel={focused || LEARNING_VIEWS.has(view) ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={closeNote} onOpen={openNote} onEdit={() => setEditor({ kind: "note", note })} onFlashcard={() => newCard(note)}
+      closeLabel={focused || LEARNING_VIEWS.has(view) ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={closeNote} onOpen={openNote} onTurn={id => openNote(id, undefined, true)} from={w.notes.find(item => item.id === fromId)} onBack={backToNote} onEdit={() => setEditor({ kind: "note", note })} onFlashcard={() => newCard(note)}
       onFavorite={() => changeNote(note, { favorite: !note.favorite }, note.favorite ? "Favorit entfernt" : "Als Favorit gespeichert")} onArchive={() => changeNote(note, { archived: !note.archived }, note.archived ? "Notiz wiederhergestellt" : "Notiz archiviert")}
       onTopic={openArea} onTag={tag => openLibrary({ tag, state: note.archived ? "archive" : "all" })} />}
     {editor?.kind === "card" && <FlashcardEditor card={editor.card} workspace={w} save={save} saving={saving} collectionId={view === "flashcards" ? collectionId : undefined} onClose={() => setEditor(null)} />}
