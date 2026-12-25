@@ -1,0 +1,84 @@
+/* Languages: what can be heard, what is said, and the lesson that leads through an entry. A dotted accent line marks every word with a voice. */
+.spoken-term { display: inline; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; line-height: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: underline dotted var(--accent-line); text-decoration-thickness: 2px; text-underline-offset: .22em; cursor: pointer; touch-action: manipulation; }
+.spoken-term:focus-visible, .drawing-voice:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.spoken-term[data-speaking] { background: color-mix(in srgb, var(--accent-line) 26%, transparent); }
+.drawing-sheet { position: relative; max-width: 100%; margin-inline: auto; }
+.drawing-voice { position: absolute; padding: 0; border: 0; border-bottom: 2px dotted var(--accent-line); border-radius: 6px 6px 0 0; background: none; cursor: pointer; touch-action: manipulation; }
+/* Small labels are easier to hit than they look. */
+.drawing-voice::after { content: ""; position: absolute; inset: 50% -4px auto; height: max(100%, 40px); translate: 0 -50%; }
+.drawing-voice[data-speaking] { background: color-mix(in srgb, var(--accent-line) 26%, transparent); }
+@media (hover: hover) { .spoken-term:hover, .drawing-voice:hover { background: color-mix(in srgb, var(--accent-line) 14%, transparent); } }
+
+/* The microphone */
+.say { margin-top: 26px; }
+.say-mic { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 22px; }
+.say-mic > p { flex: 1 1 200px; margin: 0; color: var(--k-muted); }
+.say-button { display: inline-flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 24px 6px 7px; border: 1.5px solid var(--foreground); border-radius: 999px; background: #fff; font-size: 1.0625rem; font-weight: 600; }
+.say-button i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--foreground); color: #fff; }
+.say-button i svg { width: 21px; height: 21px; }
+.say-button[data-listening] i { background: var(--accent-line); color: #111; animation: say-pulse 1.3s ease-in-out infinite; }
+@keyframes say-pulse { 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent-line) 24%, transparent); } }
+.say-consent { margin-top: 22px; padding: 20px; border-radius: 20px; background: var(--k-soft); }
+.say-consent p { max-width: 60ch; margin: 0 0 16px; }
+.say-consent > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.say-consent [data-slot="button"] { min-height: 44px; padding-inline: 18px; }
+.say-result { margin-top: 22px; }
+.say-result .vocab-verdict { margin-bottom: 8px; }
+.say-words { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; }
+.say-words button { min-height: 44px; padding: 0 3px; border-radius: 6px; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
+.say-words .is-missed { text-decoration: underline; text-decoration-color: #a04a00; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.say-heard { margin: 8px 0 0; color: var(--k-muted); overflow-wrap: anywhere; }
+
+/* One thing per screen */
+.sb-lesson { outline: none; }
+.lesson-step { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.lesson-words { margin: 6px 0 0; font-size: clamp(1.75rem, 6.4vw, 2.625rem); font-weight: 600; line-height: 1.25; letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere; }
+.lesson-words .spoken-term { font-weight: inherit; }
+.sb-lesson .vocab-play[data-slot="button"] { width: 84px; height: 84px; }
+.sb-lesson .vocab-play svg { width: 34px; height: 34px; }
+.vocab-play[data-speaking] { background: var(--accent-line); color: #111; }
+.sb-round-foot [data-slot="button"].lesson-back { flex: none; width: 56px; }
+.lesson-line, .lesson-pool { display: flex; flex-wrap: wrap; gap: 10px; }
+.lesson-line { align-content: flex-start; min-height: 78px; margin: 26px 0 18px; padding: 12px; border: 1.5px solid var(--k-strong); border-radius: 20px; }
+.lesson-line[data-state="right"] { border-color: var(--good); background: var(--good-soft); }
+.lesson-line[data-state="wrong"] { border-color: var(--bad); }
+.lesson-line button, .lesson-pool button { min-height: 52px; padding: 0 19px; border-radius: 14px; font-size: 1.1875rem; font-weight: 600; }
+.lesson-line button { background: var(--foreground); color: #fff; }
+.lesson-pool button { border: 1.5px solid var(--foreground); background: #fff; }
+.lesson-pool button:disabled { opacity: .18; }
+.sb-lesson .block-message { min-height: 1.5em; margin-top: 18px; font-size: 1.0625rem; }
+.lesson-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lesson-head .sb-origin { margin: 0; }
+.lesson-head [data-slot="button"] { min-height: 44px; margin-right: -12px; }
+.lesson-dialog-lines { display: grid; gap: 18px; margin: 18px 0 0; padding: 0; list-style: none; }
+.lesson-dialog-lines li { display: grid; justify-items: start; gap: 5px; max-width: 86%; }
+.lesson-dialog-lines li > span { color: var(--k-muted); font-size: .875rem; }
+.lesson-dialog-lines li.is-mine { justify-items: end; justify-self: end; text-align: right; }
+.lesson-bubble { display: block; padding: 12px 18px; border: 1.5px solid var(--foreground); border-radius: 20px 20px 20px 5px; background: #fff; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; text-align: left; overflow-wrap: anywhere; }
+.is-mine .lesson-bubble { margin-left: auto; border-radius: 20px 20px 5px 20px; background: var(--foreground); color: #fff; }
+.lesson-bubble[data-speaking] { border-color: var(--accent-line); background: var(--accent-line); color: #111; }
+.lesson-dialog-lines small { display: block; margin-top: 6px; padding-inline: 4px; color: var(--k-muted); font-size: .9375rem; }
+.lesson-turn { margin-top: 28px; scroll-margin-bottom: 110px; }
+.lesson-turn .sb-prompt { font-weight: 600; }
+.lesson-solution { margin-top: 26px; }
+.lesson-solution .vocab-line + .vocab-line { margin-top: 14px; }
+.lesson-solution .lesson-words { font-size: clamp(1.5rem, 5.4vw, 2.125rem); }
+.lesson-solution .vocab-typed { margin: 0 0 18px; }
+.lesson-tasks { display: grid; gap: 4px; margin: 22px 0 0; padding: 0; list-style: none; }
+.lesson-tasks button { display: flex; align-items: flex-start; gap: 15px; width: 100%; min-height: 48px; padding: 10px 0; font-size: 1.125rem; line-height: 1.45; text-align: left; }
+.lesson-tasks i { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border: 2px solid var(--k-strong); border-radius: 50%; color: #fff; }
+.lesson-tasks i svg { width: 15px; height: 15px; stroke-width: 3; }
+.lesson-tasks [aria-checked="true"] i { border-color: var(--foreground); background: var(--foreground); }
+.lesson-tasks [aria-checked="true"] span { color: var(--k-muted); }
+.lesson-transcript { margin-top: 24px; padding: 18px 20px; border-radius: 16px; background: var(--k-soft); }
+.lesson-transcript p { margin: 0 0 6px; }
+
+/* The exercises of an entry fill the screen */
+[data-slot="dialog-content"].lesson-window:not(.entry-reader):not(.zoom-lightbox) { inset: 0; display: block; width: 100%; max-width: none; height: 100dvh; max-height: none; padding: 0 var(--atlas-gutter, 20px); translate: 0 0; border: 0; border-radius: 0; background: #fff; overflow-y: auto; }
+.lesson-window > .sb-station-view { box-sizing: border-box; max-width: 760px; min-height: 100dvh; margin-inline: auto; }
+.lesson-bar { flex: 1; height: 5px; border-radius: 9px; background: var(--k-line); overflow: hidden; }
+.lesson-bar i { display: block; height: 100%; border-radius: 9px; background: var(--foreground); transition: width .25s; }
+.reader-practice:not(:empty) { margin-top: 22px; }
+.reader-practice [data-slot="button"] { min-height: 48px; padding-inline: 22px; border-radius: 999px; }
+.reader-practice em, .sb-preview-actions em { font-style: normal; font-weight: 500; opacity: .72; }
+@media (prefers-reduced-motion: reduce) { .say-button[data-listening] i { animation: none; } .lesson-bar i { transition: none; } }

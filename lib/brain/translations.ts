@@ -24,7 +24,7 @@ const INDONESIAN: Record<string, string> = {
 
 export const TRANSLATION_TAG = "translation-term";
 export const TRANSLATION_LINK = "#translation";
-const SKIP_TAGS = new Set(["a", "button", "code", "pre", "svg", "script", "style", "glossary-term", TRANSLATION_TAG]);
+const SKIP_TAGS = new Set(["a", "button", "code", "pre", "svg", "script", "style", "glossary-term", "spoken-term", TRANSLATION_TAG]);
 const vocabulary = Object.keys(INDONESIAN).sort((a, b) => b.length - a.length).map(term => term.replace(/ /g, "\\s+"));
 const pattern = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])(${vocabulary.join("|")})(?![\\p{L}\\p{M}\\p{N}_])`, "giu");
 const indonesianContext = /(?<![\p{L}\p{N}_])(?:indonesisch\w*|indonesian|bahasa\s+indonesia|saya|belajar|mengerti|terima\s+kasih)(?![\p{L}\p{N}_])/iu;

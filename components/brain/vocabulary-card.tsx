@@ -4,6 +4,7 @@ import { BookOpen, Check, Headphones, Mic, PencilLine, RotateCcw, Volume2 } from
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { checkTyping, EXERCISES, LANGUAGES, markMissing, type Exercise, type Vocabulary } from "@/lib/brain/vocabulary";
+import { Pronounce } from "./pronounce";
 import type { Speech } from "./use-speech";
 
 const icons = { verstehen: BookOpen, sprechen: Mic, hoeren: Headphones, schreiben: PencilLine } as const;
@@ -61,6 +62,7 @@ export function VocabularyBack({ question, vocabulary, exercise, typed, speech }
     {result && result.verdict !== "exact" && <p className="vocab-typed"><span>Deine Eingabe</span>{typed}</p>}
     {!!vocabulary.woerter?.length && <ul className="vocab-words" aria-label="Wort für Wort">{vocabulary.woerter.map(([word, meaning], index) => <li key={index}><button type="button" onClick={() => speech.speak(word, vocabulary.sprache, .8)}><strong lang={vocabulary.sprache}>{word}</strong><span>{meaning}</span></button></li>)}</ul>}
     {vocabulary.hinweis && <p className="vocab-hint">{vocabulary.hinweis}</p>}
+    <Pronounce text={solution} language={vocabulary.sprache} speech={speech} />
     <MissingVoice vocabulary={vocabulary} speech={speech} />
   </div>;
 }

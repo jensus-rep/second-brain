@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LANGUAGES, type Language } from "@/lib/brain/vocabulary";
 
 const AUTO_KEY = "second-brain-read-aloud";
@@ -29,6 +29,9 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 export function useSpeech() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [failed, setFailed] = useState<Language[]>([]);
+  // What is being said right now, so its place can show it.
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  const turn = useRef(0);
   const auto = useSyncExternalStore(subscribe, readAloudSetting, () => true);
   useEffect(() => {
     const synth = synthesis();
@@ -39,25 +42,29 @@ export function useSpeech() {
     return () => { synth.removeEventListener?.("voiceschanged", load); synth.cancel(); };
   }, []);
   const fail = useCallback((language: Language) => setFailed(current => current.includes(language) ? current : [...current, language]), []);
-  const speak = useCallback((text: string, language: Language, rate = .95) => {
+  const speak = useCallback((text: string, language: Language, rate = .95, onEnd?: () => void) => {
     const synth = synthesis();
-    if (!synth) { fail(language); return; }
+    if (!synth) { fail(language); onEnd?.(); return; }
     // Some browsers fill the list late, so ask again at the moment of speaking.
     const available = synth.getVoices();
     const voice = voiceFor(available, language);
-    if (available.length && !voice) { fail(language); return; }
+    if (available.length && !voice) { fail(language); onEnd?.(); return; }
+    const own = ++turn.current;
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text.replace(/\s*…\s*/g, " "));
     utterance.lang = LANGUAGES[language].code;
     utterance.rate = rate;
     if (voice) utterance.voice = voice;
-    utterance.onstart = () => setFailed(current => current.includes(language) ? current.filter(item => item !== language) : current);
-    utterance.onerror = event => { if (event.error !== "interrupted" && event.error !== "canceled" && event.error !== "not-allowed") fail(language); };
+    // A sentence cut off by the next one is over without an end of its own.
+    const over = () => { if (own !== turn.current) return; setSpeaking(null); onEnd?.(); };
+    utterance.onend = over;
+    utterance.onstart = () => { if (own === turn.current) setSpeaking(text); setFailed(current => current.includes(language) ? current.filter(item => item !== language) : current); };
+    utterance.onerror = event => { if (event.error !== "interrupted" && event.error !== "canceled" && event.error !== "not-allowed") fail(language); over(); };
     synth.speak(utterance);
   }, [fail]);
-  const stop = useCallback(() => synthesis()?.cancel(), []);
+  const stop = useCallback(() => { turn.current++; setSpeaking(null); synthesis()?.cancel(); }, []);
   const missing = useCallback((language: Language) => failed.includes(language) || voices.length > 0 && !voiceFor(voices, language), [failed, voices]);
   const voiceName = useCallback((language: Language) => voiceFor(voices, language)?.name ?? null, [voices]);
-  return { speak, stop, missing, voiceName, auto, setAuto: setReadAloud };
+  return { speak, stop, speaking, missing, voiceName, auto, setAuto: setReadAloud };
 }
 export type Speech = ReturnType<typeof useSpeech>;

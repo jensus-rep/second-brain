@@ -12,6 +12,8 @@ import { drawFigure } from "@/lib/brain/figure-drawing";
 import type { Figure } from "@/lib/brain/figure-schema";
 import { DiagramViewer, useLightboxEscape } from "./diagram-viewer";
 import { DrawingImage } from "./drawing-image";
+import { spokenLabels, type SpokenLabel } from "@/lib/brain/drawing-labels";
+import { SayButton, useLexicon } from "./spoken";
 
 /** The app draws its diagrams itself; Mermaid only loads for the kinds the app cannot draw. */
 export function Diagram({ source }: { source: string }) {
@@ -30,6 +32,7 @@ export function FigureBlock({ figure }: { figure: Figure }) {
   </figure>;
 }
 
+const percent = (value: number, whole: number) => `${value / whole * 100}%`;
 type Draw = (width: number, measure: Measure) => Drawing;
 const widths = new Map<string, number>();
 let canvas: CanvasRenderingContext2D | null = null;
@@ -60,6 +63,8 @@ async function fontReady(family: string) {
 function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
+  const [labels, setLabels] = useState<SpokenLabel[]>([]);
+  const lexicon = useLexicon();
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
@@ -68,7 +73,9 @@ function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
       const width = Math.floor(frame.clientWidth);
       if (!active || !width || (width === drawn && !again)) return;
       drawn = width;
-      setDrawing(drawAt(width, measureIn(getComputedStyle(frame).fontFamily)));
+      const measure = measureIn(getComputedStyle(frame).fontFamily), next = drawAt(width, measure);
+      setDrawing(next);
+      setLabels(lexicon ? spokenLabels(next, lexicon, measure) : []);
     };
     draw();
     const family = getComputedStyle(frame).fontFamily;
@@ -76,9 +83,13 @@ function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
     const observer = new ResizeObserver(() => draw());
     observer.observe(frame);
     return () => { active = false; observer.disconnect(); };
-  }, [drawAt]);
+  }, [drawAt, lexicon]);
   return <div ref={frameRef} className="drawing-frame">
-    {drawing && <Zoomable title={label} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} />} viewer={<DiagramViewer drawing={drawing} />} />}
+    {drawing && <div className="drawing-sheet" style={{ width: drawing.width }}>
+      <Zoomable title={label} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} />} viewer={<DiagramViewer drawing={drawing} />} />
+      {/* What a voice can say lies above the picture; a tap beside it still enlarges the drawing. */}
+      {labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
+    </div>}
   </div>;
 }
 

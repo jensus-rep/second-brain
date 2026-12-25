@@ -4,12 +4,14 @@ import { cardStatus, type CardStatus } from "./card-status.ts";
 import { settleDailyPackage } from "./daily-package.ts";
 import { languageAreas, type LanguageArea } from "./languages.ts";
 import type { LearningAction } from "./learning-resume.ts";
+import { isPractice, lessonSteps, practiceMinutes, type LessonStep } from "./lesson.ts";
 import { tutorDate } from "./learning-tutor.ts";
 import { noteSections, readSectionLookup, type NoteSection } from "./note-sections.ts";
 import { questionNoteIds } from "./quiz-content.ts";
 import { latestQuestionResults } from "./quiz-preparation.ts";
 import { minutesFor } from "./reading-time.ts";
 import { answerRoundQuestion, cardStation, closedRuns, hasRoomForRun, learningDay, nextStation, openRoundCards, openTestBeside, pickQuestions, questionsOpen, questionStation, ROUND_QUESTIONS, roundMinutes, roundStep, startRoundCards, withLearningDay, withNoteReads, type RoundPlan, type RoundStep, type RoundStepId } from "./rounds.ts";
+import { lexiconFor } from "./spoken.ts";
 import { LANGUAGES, type Language } from "./vocabulary.ts";
 
 // A language is learned step by step along its learning paths. A step is one entry: its text, its
@@ -39,6 +41,8 @@ export type CourseStage = { id: string; title: string; units: CourseUnit[]; done
 /** The round of a language: the one that is open, otherwise the one that comes next. */
 export type CourseRound = {
   saved: LanguageRound | null; unit: CourseUnit | null; stage: CourseStage | null; sections: NoteSection[]; task: string;
+  /** The text with its exercises, one thing after the other. Empty if the text has nothing to practise. */
+  lesson: LessonStep[];
   plan: RoundPlan; steps: RoundStep[]; next: RoundStepId | null; minutes: number;
   // A test started elsewhere; until it is finished the questions have to wait.
   openTest: LearningAction | null;
@@ -143,18 +147,20 @@ const isFinished = (workspace: Workspace, round: LanguageRound) =>
   (!!round.readAt || !roundText(workspace, round).length) && !openRoundCards(workspace, round.id) && !questionsOpen(workspace, round) && (!roundTask(workspace, round) || taskDone(workspace, round));
 
 /** The stations of a saved round or of a proposal. */
-function courseRound(workspace: Workspace, { stages }: Content, plan: LanguageRound | Proposal): CourseRound {
+function courseRound(workspace: Workspace, { stages, language }: Content, plan: LanguageRound | Proposal): CourseRound {
   const saved = "startedAt" in plan ? plan : null, proposal = "startedAt" in plan ? null : plan;
   const unit = proposal ? proposal.unit : stages.flatMap(stage => stage.units).find(item => item.stepId === saved!.stepId && item.noteId === saved!.noteId) ?? null;
   const sections = saved ? roundText(workspace, saved) : proposal!.sections;
   const task = saved ? roundTask(workspace, saved) : proposal!.last ? proposal!.unit?.task ?? "" : "";
+  const lexicon = sections.length ? lexiconFor(workspace, language) : null, all = lexicon ? lessonSteps(sections, lexicon) : [], exercises = all.filter(isPractice), lesson = exercises.length ? all : [];
+  const text = sections.length > 1 ? `${sections.length} Abschnitte` : sections[0]?.title ?? "", minutes = minutesFor(sections.reduce((sum, section) => sum + section.words, 0));
   const steps = [
-    ...(sections.length ? [roundStep("read", "Lesen", sections.length > 1 ? `${sections.length} Abschnitte` : sections[0].title, 1, saved?.readAt ? 1 : 0, minutesFor(sections.reduce((sum, section) => sum + section.words, 0)))] : []),
+    ...(sections.length ? [roundStep("read", lesson.length ? "Lektion" : "Lesen", lesson.length ? `${text}, ${exercises.length === 1 ? "1 Übung" : `${exercises.length} Übungen`}` : text, 1, saved?.readAt ? 1 : 0, minutes + practiceMinutes(exercises))] : []),
     ...cardStation(workspace, plan, "Sätze"),
     ...questionStation(workspace, plan, `${plan.questionIds.length} zum Gelesenen`),
     ...(task ? [roundStep("task", "Aufgabe", "Ausprobieren", 1, saved && taskDone(workspace, saved) ? 1 : 0, TASK_MINUTES)] : []),
   ];
-  return { saved, unit, stage: stages.find(stage => !!unit && stage.units.includes(unit)) ?? null, sections, task, plan, steps, next: nextStation(steps), minutes: roundMinutes(steps), openTest: openTestBeside(workspace, saved?.id) };
+  return { saved, unit, stage: stages.find(stage => !!unit && stage.units.includes(unit)) ?? null, sections, task, lesson, plan, steps, next: nextStation(steps), minutes: roundMinutes(steps), openTest: openTestBeside(workspace, saved?.id) };
 }
 
 /** The course of one language with its stages and the round that is open or comes next. */

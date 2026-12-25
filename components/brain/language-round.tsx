@@ -8,23 +8,28 @@ import type { CourseRound, CourseStage, LanguageCourse } from "@/lib/brain/langu
 import type { LearningAction } from "@/lib/brain/learning-resume";
 import { languageDeck, type LanguageRound as SavedRound } from "@/lib/brain/model";
 import { roundQuestions, roundResult, type RoundStepId } from "@/lib/brain/rounds";
+import { sentencesOf } from "@/lib/brain/spoken";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
+import type { Language } from "@/lib/brain/vocabulary";
 import { CardBar } from "./entry-parts";
 import { Flashcards } from "./flashcards";
 import { StageBars } from "./language-course";
+import { FreeSpeech, Lesson } from "./lesson";
 import { Notice, Reading, Results, RoundHead } from "./round-parts";
 import { RoundQuestions } from "./round-questions";
+import { SpokenArea } from "./spoken";
 import type { LanguageState } from "./use-rounds";
 
 /** Something to try out with what was learned; it ends the step. */
-function Task({ title, task, noteId, head, onDone, onOpenNote }: { title: string; task: string; noteId: string; head: ReactNode; onDone: (done: boolean) => void; onOpenNote: (id: string) => void }) {
+function Task({ title, task, noteId, language, head, onDone, onOpenNote }: { title: string; task: string; noteId: string; language: Language; head: ReactNode; onDone: (done: boolean) => void; onOpenNote: (id: string) => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   return <section className="sb-station-view" aria-label="Aufgabe">
     {head}
     <div className="sb-step">
       <p className="sb-origin">{title}</p>
-      <h1 ref={heading} tabIndex={-1} className="sb-prompt">{task}</h1>
+      <h1 ref={heading} tabIndex={-1}>Aufgabe</h1>
+      <FreeSpeech tasks={sentencesOf(task)} language={language} />
       <button type="button" className="sb-text-button" onClick={() => onOpenNote(noteId)}>Ganzer Eintrag</button>
     </div>
     <div className="sb-round-foot"><Button variant="outline" onClick={() => onDone(false)}>Später</Button><Button onClick={() => onDone(true)}>Geschafft</Button></div>
@@ -66,6 +71,8 @@ function OpenRound({ course, round, saved, languages, firstStep, revision, save,
   const head = (done: number, position: number | undefined, total: number, tools?: ReactNode) =>
     <RoundHead steps={round.steps} current={shown} done={done} position={position} total={total} tools={tools} onStep={setStation} onExit={onExit} />;
   const resting = head(step?.done ?? 0, undefined, step?.total ?? 1), title = (round.unit?.taskOnly ? round.stage?.title : round.unit?.title) ?? course.title;
+  if (shown === "read" && saved.noteId && round.lesson.length) return <SpokenArea topicId={course.topicId}><Lesson key={saved.id} id={saved.id} steps={round.lesson} title={title} onDone={() => languages.finishReading(saved.id)} onOpenNote={() => onOpenNote(saved.noteId!)}
+    head={(done, position, total) => <RoundHead steps={round.steps} current={shown} done={done} position={position} total={total} onStep={setStation} onExit={onExit} />} /></SpokenArea>;
   if (shown === "read" && saved.noteId) return <Reading noteId={saved.noteId} title={title} origin={course.title} sections={round.sections} head={resting} onDone={() => languages.finishReading(saved.id)} onOpenNote={onOpenNote} />;
   if (shown === "cards") return <Flashcards workspace={workspace} revision={revision} save={save} saving={saving} collectionId={languageDeck(course.language)} resumeRequest={1}
     station={{ head }} onOpenNote={onOpenNote} onExit={onExit} />;
@@ -74,7 +81,7 @@ function OpenRound({ course, round, saved, languages, firstStep, revision, save,
     if (openTest && !quiz?.run) return <Notice head={resting} title="Ein anderer Test ist noch offen" action="Zum offenen Test" onAction={() => onAction(openTest)} />;
     if (quiz) return <RoundQuestions run={quiz.run} questions={quiz.questions} head={(done, position) => head(done, position, quiz.questions.length)} onAnswer={(questionId, optionIds) => languages.answer(saved.id, questionId, optionIds)} onDone={() => setStation(null)} />;
   }
-  if (shown === "task" && saved.noteId) return <Task title={title} task={round.task} noteId={saved.noteId} head={resting} onDone={done => languages.finishTask(saved.id, done)} onOpenNote={onOpenNote} />;
+  if (shown === "task" && saved.noteId) return <Task title={title} task={round.task} noteId={saved.noteId} language={course.language} head={resting} onDone={done => languages.finishTask(saved.id, done)} onOpenNote={onOpenNote} />;
   return resting;
 }
 

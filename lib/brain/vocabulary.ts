@@ -76,7 +76,7 @@ export function exerciseFor(card: Pick<Flashcard, "intervalDays" | "reviews">): 
 }
 
 const apostrophes = /[’‘`´]/g;
-const normalized = (value: string) => value.toLowerCase().replace(apostrophes, "'").replace(/[.,!?;:…–—"„“”«»]/g, " ").replace(/\s+/g, " ").trim();
+export const normalized = (value: string) => value.toLowerCase().replace(apostrophes, "'").replace(/[.,!?;:…–—"„“”«»]/g, " ").replace(/\s+/g, " ").trim();
 const withoutAccents = (value: string) => normalized(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 function distance(a: string, b: string): number {

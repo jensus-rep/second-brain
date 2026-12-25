@@ -7,10 +7,13 @@ import { plural } from "@/lib/brain/format";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import type { Note } from "@/lib/brain/model";
 import { readingMinutes } from "@/lib/brain/reading-time";
+import { languageOf } from "@/lib/brain/spoken";
 import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
 import { EntryCards } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
+import { PracticeButton } from "./lesson";
 import { Markdown } from "./markdown";
+import { SpokenArea } from "./spoken";
 import { useOutline } from "./use-outline";
 
 /** The chosen entry next to its list, ready to read. Where there is room its contents and cards stand beside the text. */
@@ -27,11 +30,12 @@ export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequen
         <h2 className="entry-title">{head}{subtitle && <span className="entry-title-sub">{subtitle}</span>}</h2>
         {note.summary && <p className="entry-summary">{note.summary}</p>}
         <div className="sb-pane-actions">
-          {cards.length > 0 && <Button onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
+          <PracticeButton note={note} />
+          {cards.length > 0 && <Button variant={languageOf(workspace, note.topicId) ? "outline" : "default"} onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
           <Button variant="outline" onClick={() => openNote(note.id, sequence)}><Maximize2 size={16} aria-hidden="true" />Lesemodus <em>{readingMinutes(note.content)} Min.</em></Button>
         </div>
       </EntryHeading>
-      <Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="pane-section" />
+      <SpokenArea topicId={note.topicId}><Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="pane-section" /></SpokenArea>
       <EntrySources content={sources} />
     </article>
     <aside className="sb-pane-side" aria-label="Zum Eintrag">

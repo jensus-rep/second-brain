@@ -141,7 +141,8 @@ try {
   await button("Richtig", questions).click();
   await expect(questions).toContainText("Darum.");
   await button("Weiter", questions).click();
-  await expect(task.getByRole("heading", { name: "Bitte jemanden um Wiederholung.", exact: true })).toBeVisible();
+  await expect(task.getByRole("heading", { name: "Aufgabe", exact: true })).toBeVisible();
+  await task.getByRole("checkbox", { name: "Bitte jemanden um Wiederholung.", exact: true }).click();
   await button("Später", task).click();
   await expect(done.locator("dl")).toContainText("1/1");
   await saved(data => !data.completedStepIds.includes("s-eins") && !!data.languageRounds?.[0].completedAt, "a task put off is not ticked");

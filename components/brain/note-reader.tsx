@@ -9,7 +9,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Note, Workspace } from "@/lib/brain/model";
 import { getTopicAncestors } from "@/lib/brain/topics";
+import { PracticeButton } from "./lesson";
 import { Markdown } from "./markdown";
+import { SpokenArea } from "./spoken";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import { readingMinutes } from "@/lib/brain/reading-time";
 import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
@@ -101,7 +103,7 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
   </>;
 
   return <Dialog open={open} onOpenChange={value => { if (!value) requestClose(); }}>
-    <DialogContent className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .tl-sheet[data-state="open"]')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .tl-sheet[data-state="open"]')) event.preventDefault(); }}>
+    <DialogContent className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }}>
       <header className="entry-toolbar">
         <DialogClose asChild><Button variant="ghost" className="reader-back"><X size={17} /><span>Schließen</span></Button></DialogClose>
         {pager}
@@ -121,9 +123,10 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
               <div className="entry-kicker">{!ancestors.length && <button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}>{topic?.title ?? "Ohne Thema"}</button>}{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
               <DialogTitle className="entry-title">{subtitle ? <>{head}<span className="sr-only">{separator}</span><span className="entry-title-sub">{subtitle}</span></> : note.title}</DialogTitle>
               <DialogDescription className={note.summary ? "entry-summary" : "sr-only"}>{note.summary || "Wissenseintrag lesen"}</DialogDescription>
+              <div className="reader-practice"><PracticeButton note={note} /></div>
             </EntryHeading>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
-            <Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" />
+            <SpokenArea topicId={note.topicId}><Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" /></SpokenArea>
             <EntrySources content={sources} />
             <footer className="entry-context">
               <nav className="entry-continuation" aria-label="Weiterlesen in deiner Auswahl">

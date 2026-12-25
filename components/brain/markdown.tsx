@@ -9,6 +9,8 @@ import { isPrivateImage } from "@/lib/brain/media";
 import { GLOSSARY_TAG } from "@/lib/brain/glossary";
 import { rehypeTranslations, TRANSLATION_LINK, TRANSLATION_TAG } from "@/lib/brain/translations";
 import { TranslationProvider, TranslationTerm } from "./translation-term";
+import { rehypeSpoken, SPOKEN_TAG } from "@/lib/brain/spoken";
+import { SpokenTerm, useLexicon } from "./spoken";
 import { blockKind } from "@/lib/brain/content-blocks";
 import { LearningBlock } from "./learning-blocks";
 
@@ -25,17 +27,18 @@ function remarkHeadingIds({ prefix }: { prefix?: string }) {
   };
 }
 
-const glossaryComponents = { [GLOSSARY_TAG]: GlossaryTerm, [TRANSLATION_TAG]: TranslationTerm } as Components;
+const glossaryComponents = { [GLOSSARY_TAG]: GlossaryTerm, [TRANSLATION_TAG]: TranslationTerm, [SPOKEN_TAG]: SpokenTerm } as Components;
 
 /** With `linkTerms`, concepts from note titles open a short preview. `skipTermNoteId` keeps one concept unlinked, e.g. the answer of an unrevealed card. */
 export const Markdown = memo(function Markdown({ content, headingPrefix, linkTerms = false, skipTermNoteId = null, translations = true }: { content: string; headingPrefix?: string; linkTerms?: boolean; skipTermNoteId?: string | null; translations?: boolean }) {
-  const glossary = useGlossary()?.glossary;
+  const glossary = useGlossary()?.glossary, lexicon = useLexicon();
   const rehypePlugins = useMemo<Options["rehypePlugins"]>(() => {
     const plugins: NonNullable<Options["rehypePlugins"]> = [];
+    if (lexicon) plugins.push([rehypeSpoken, { lexicon }]);
     if (translations) plugins.push(rehypeTranslations);
     if (linkTerms && glossary) plugins.push([rehypeGlossary, { glossary, skipNoteId: skipTermNoteId }]);
     return plugins;
-  }, [linkTerms, glossary, skipTermNoteId, translations]);
+  }, [linkTerms, glossary, skipTermNoteId, translations, lexicon]);
   return <TranslationProvider><div className="prose-brain"><ReactMarkdown remarkPlugins={[remarkGfm, [remarkHeadingIds, { prefix: headingPrefix }]]} rehypePlugins={rehypePlugins} skipHtml
     urlTransform={(url, key) => key === "src" ? (isPrivateImage(url) ? url : "") : url === TRANSLATION_LINK || /^https?:\/\//i.test(url) ? url : ""}
     components={{

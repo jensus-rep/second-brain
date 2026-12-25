@@ -6,6 +6,7 @@ import { decisionState, parseBlock, type BlockKind, type Decision, type Sentence
 import type { Figure } from "@/lib/brain/figure-schema";
 import { ChainView } from "./chain";
 import { FigureBlock } from "./diagram";
+import { useSpoken } from "./spoken";
 import { TimelineInNote } from "./timeline";
 
 /** Renders one interactive block from a note. Broken blocks stay visible as text instead of breaking the entry. */
@@ -79,7 +80,7 @@ function SortingBlock({ data }: { data: Sorting }) {
 function SentenceBlock({ data }: { data: Sentences }) {
   const [position, setPosition] = useState(0);
   const [words, setWords] = useState<string[]>([]);
-  const sentence = data.saetze[position];
+  const spoken = useSpoken(), sentence = data.saetze[position];
   const hue = (word: string) => data.klassen.findIndex(item => item.id === data.woerter[word]);
   const label = (word: string) => data.klassen.find(item => item.id === data.woerter[word])?.titel;
   // A fixed shuffle keeps the order stable while a sentence is being built.
@@ -87,10 +88,16 @@ function SentenceBlock({ data }: { data: Sentences }) {
   const full = words.length === sentence.satz.length;
   const right = full && words.every((word, index) => word === sentence.satz[index]);
   const left = [...words];
+  // In an entry of a language each word is heard as it is set, and the sentence once it is right.
+  function add(word: string) {
+    const next = [...words, word], done = next.length === sentence.satz.length && next.every((item, index) => item === sentence.satz[index]);
+    setWords(next);
+    spoken?.speech.speak(done ? next.join(" ") : word, spoken.language, .85);
+  }
   return <section className="sentence" aria-label="Satz bauen">
     <p className="block-title">{sentence.frage}</p>
     <div className="sentence-slots">{sentence.satz.map((word, index) => words[index] ? <span key={index} className="sentence-slot is-filled" data-hue={hue(words[index])}>{words[index]}</span> : <span key={index} className="sentence-slot">{label(word)}</span>)}</div>
-    <div className="sentence-words">{pool.map((word, index) => { const at = left.indexOf(word), used = at >= 0; if (used) left.splice(at, 1); return <button key={word + index} type="button" data-hue={hue(word)} disabled={used || full} onClick={() => setWords([...words, word])}>{word}</button>; })}</div>
+    <div className="sentence-words">{pool.map((word, index) => { const at = left.indexOf(word), used = at >= 0; if (used) left.splice(at, 1); return <button key={word + index} type="button" data-hue={hue(word)} disabled={used || full} onClick={() => add(word)}>{word}</button>; })}</div>
     <p className="block-message" aria-live="polite">{full && <>{right ? "Richtig." : "Noch nicht."} {sentence.hinweis}</>}</p>
     <div className="block-actions">{words.length > 0 && !right && <Button variant="outline" onClick={() => setWords(words.slice(0, -1))}>Zurück</Button>}{right && <Button onClick={() => { setPosition((position + 1) % data.saetze.length); setWords([]); }}>{data.saetze.length > 1 ? "Nächster Satz" : "Noch einmal"}</Button>}</div>
   </section>;

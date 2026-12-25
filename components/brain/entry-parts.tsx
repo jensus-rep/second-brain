@@ -11,11 +11,13 @@ import { shortTitle } from "@/lib/brain/knowledge-map";
 import { firstImage, leadImage, noteExcerpt } from "@/lib/brain/media";
 import type { Flashcard, Note } from "@/lib/brain/model";
 import { readingMinutes } from "@/lib/brain/reading-time";
+import { languageOf } from "@/lib/brain/spoken";
 import { cardText } from "@/lib/brain/search-all";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { cn } from "@/lib/utils";
 import { FigureThumb } from "./diagram";
 import { useKnowledge } from "./knowledge-context";
+import { PracticeButton } from "./lesson";
 import { Markdown } from "./markdown";
 import { SideSheet } from "./side-sheet";
 
@@ -78,7 +80,8 @@ function EntryPreview({ note, sequence, cardId }: { note: Note; sequence?: strin
     {subtitle && <p className="sb-preview-subtitle">{subtitle}</p>}
     <p className="sb-preview-text">{note.summary || noteExcerpt(note.content)}</p>
     <div className="sb-preview-actions">
-      <Button onClick={() => openNote(note.id, sequence)}>Lesen <em>{readingMinutes(note.content)} Min.</em></Button>
+      <PracticeButton note={note} />
+      <Button variant={languageOf(workspace, note.topicId) ? "outline" : "default"} onClick={() => openNote(note.id, sequence)}>Lesen <em>{readingMinutes(note.content)} Min.</em></Button>
       {cards.length > 0 && <Button variant="outline" onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
     </div>
     {figure?.kind === "block" && <div className="sb-preview-figure"><Markdown content={figure.markdown} /></div>}
