@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { emptyWorkspace, workspaceSchema, type Snapshot, type Workspace } from "./model";
 import { compactQuizRuns } from "./quiz";
+import { resend } from "./resend";
 import { createSaveQueue, type SaveOptions } from "./save-queue";
 import { keepUnchanged, workspaceChanges } from "./workspace-delta";
 import { workspaceSizeError } from "./workspace-parts";
@@ -13,13 +14,29 @@ type SaveOperation = { update: (state: Workspace) => Workspace; message: string;
 
 // The collection is sent whole with every save; gzip shrinks a large upload about threefold.
 const GZIP_MIN_BYTES = 32_768;
-async function putWorkspace(body: string, compress: boolean, method: "PUT" | "PATCH" = "PUT") {
+// A small save without an answer after this time sits on a dead connection.
+const SMALL_SAVE_TIMEOUT = 20_000;
+type SaveAnswer = { status: number; ok: boolean; data: Partial<Snapshot> & { error?: string } };
+async function putWorkspace(body: string, compress: boolean, method: "PUT" | "PATCH" = "PUT"): Promise<{ answer: SaveAnswer; interrupted: boolean }> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Prefer: "return=minimal" };
   if (compress) headers["Content-Encoding"] = "gzip";
-  return fetch("/api/brain", {
-    method, headers,
-    body: compress ? await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer() : body,
+  const payload = compress ? await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer() : body;
+  // The revision makes a repeated upload safe: the server writes it once and answers the second with a conflict.
+  return resend(async () => {
+    const response = await fetch("/api/brain", { method, headers, body: payload, ...(body.length < GZIP_MIN_BYTES ? { signal: AbortSignal.timeout(SMALL_SAVE_TIMEOUT) } : {}) });
+    const text = await response.text();
+    let data: SaveAnswer["data"] = {};
+    try { data = JSON.parse(text); } catch { /* the hosting answers with a web page while the server restarts */ }
+    return { status: response.status, ok: response.ok, data };
   });
+}
+/** Whether the server holds exactly this text, because an upload arrived although its answer got lost. */
+async function isStored(text: string): Promise<boolean> {
+  const { answer } = await resend(async () => {
+    const response = await fetch("/api/brain", { cache: "no-store" });
+    return response.ok ? response.text() : null;
+  });
+  return answer === text;
 }
 
 /** Resolves once the browser has drawn what a tap changed. A hidden page draws nothing, there a moment is enough. */
@@ -70,12 +87,17 @@ export function useBrain(cacheKey?: string) {
         const bytes = new TextEncoder().encode(serialized);
         const tooLarge = workspaceSizeError(workspace, bytes.length);
         if (tooLarge) throw new Error(tooLarge + " Bitte sichere und verkleinere sie vor dem Speichern.");
-        let response: Response | null = null;
+        let response: SaveAnswer | null = null, interrupted = false;
+        const send = async (...upload: Parameters<typeof putWorkspace>) => {
+          const sent = await putWorkspace(...upload);
+          interrupted ||= sent.interrupted;
+          return sent.answer;
+        };
         if (deltaUploads.current) {
           // Only the changed parts travel; the checksum lets the server confirm an identical result.
           const changes = workspaceChanges(previous.workspace, raw);
           const body = JSON.stringify({ revision: previous.revision, sha256: await sha256Hex(bytes), ...changes });
-          response = await putWorkspace(body, gzipUploads.current && body.length >= GZIP_MIN_BYTES, "PATCH");
+          response = await send(body, gzipUploads.current && body.length >= GZIP_MIN_BYTES, "PATCH");
           // A server without PATCH (during a deploy) gets complete uploads for the rest of the session.
           if (response.status === 404 || response.status === 405) deltaUploads.current = false;
           // Only a delta the server cannot confirm falls back to the complete workspace. Server
@@ -85,14 +107,17 @@ export function useBrain(cacheKey?: string) {
         if (!response) {
           const body = `{"workspace":${serialized},"revision":${previous.revision}}`;
           const compress = gzipUploads.current && body.length >= GZIP_MIN_BYTES;
-          response = await putWorkspace(body, compress);
+          response = await send(body, compress);
           // A server or proxy without gzip support rejects the body before any write.
           if (compress && (response.status === 400 || response.status === 415)) {
-            response = await putWorkspace(body, false);
+            response = await send(body, false);
             if (response.ok) gzipUploads.current = false;
           }
         }
-        const data = await response.json() as Partial<Snapshot> & { error?: string };
+        const savedText = `{"workspace":${serialized},"revision":${previous.revision + 1}}`;
+        // The conflict after a lost answer may be this very save, which had arrived after all.
+        if (response.status === 409 && interrupted && await isStored(savedText)) response = { status: 200, ok: true, data: { revision: previous.revision + 1 } };
+        const data = response.data;
         if (!response.ok) {
           if (response.status === 409) { unresolvedConflict.current = true; setConflict(true); }
           throw new Error(data.error);
@@ -102,7 +127,7 @@ export function useBrain(cacheKey?: string) {
         // acknowledgement avoids downloading and parsing the collection again.
         const next = { workspace: data.workspace ? workspaceSchema.parse(data.workspace) : workspace, revision: data.revision };
         current.current = next; setSnapshot(next); setError("");
-        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text: `{"workspace":${serialized},"revision":${data.revision}}` });
+        if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text: savedText });
         results.fill(true, 0, applied);
         const message = operations.slice(0, applied).map(operation => operation.message).filter(Boolean).at(-1);
         if (message) toast.success(message);
@@ -133,11 +158,14 @@ export function useBrain(cacheKey?: string) {
             } catch { /* a damaged copy is ignored */ }
           }
         }
-        const response = await fetch("/api/brain", { cache: "no-store", headers: shown !== null ? { "If-None-Match": `"r${shown}"` } : {} });
-        if (response.status === 304 && shown !== null) { unresolvedConflict.current = false; setConflict(false); return; }
-        const text = await response.text();
-        const data = JSON.parse(text) as Snapshot & { error?: string };
-        if (!response.ok) throw new Error(data.error);
+        const { answer: { status, ok, text } } = await resend(async () => {
+          const response = await fetch("/api/brain", { cache: "no-store", headers: shown !== null ? { "If-None-Match": `"r${shown}"` } : {} });
+          return { status: response.status, ok: response.ok, text: await response.text() };
+        });
+        if (status === 304 && shown !== null) { unresolvedConflict.current = false; setConflict(false); return; }
+        let data: Snapshot & { error?: string };
+        try { data = JSON.parse(text); } catch { throw new Error("Laden nicht möglich. Bitte versuche es gleich noch einmal."); }
+        if (!ok) throw new Error(data.error);
         const next = { workspace: workspaceSchema.parse(data.workspace), revision: data.revision };
         current.current = next; setSnapshot(next); unresolvedConflict.current = false; setConflict(false);
         if (cacheKey) void writeCachedWorkspace(cacheKey, { revision: data.revision, text });

@@ -147,14 +147,58 @@ try {
   assert.equal(afterFallback.workspace.cards[3].reviews, 1);
   await verifyLocal(afterFallback);
 
+  console.log("Checking broken connections");
+  const broken = page.locator("[data-sonner-toast][data-type=error], .error-banner");
+  // The request never reaches the server: the app sends it again.
+  await page.route(api, route => isBrainSave(route.request()) ? route.abort("connectionreset") : route.fallback(), { times: 2 });
+  await reveal().click();
+  await rating(true).click();
+  await expect(page.locator(".study-topline")).toContainText("6 von 40");
+  await expect(page.locator(".save-state")).toHaveText("Gespeichert");
+  const afterBreak = await snapshot();
+  assert.equal(afterBreak.revision, afterFallback.revision + 1);
+  assert.equal(afterBreak.workspace.cards[4].reviews, 1);
+  await expect(broken).toHaveCount(0);
+  // The server saves, but its answer gets lost: the repeated save is recognised and counted once.
+  await page.route(api, async route => { await route.fetch(); await route.abort("connectionreset"); }, { times: 1 });
+  await reveal().click();
+  await rating(true).click();
+  await expect(page.locator(".study-topline")).toContainText("7 von 40");
+  await expect(page.locator(".save-state")).toHaveText("Gespeichert");
+  const afterLoss = await snapshot();
+  assert.equal(afterLoss.revision, afterBreak.revision + 1);
+  assert.equal(afterLoss.workspace.cards[5].reviews, 1);
+  assert.equal(afterLoss.workspace.cardReviewEvents.length, 6);
+  await expect(broken).toHaveCount(0);
+  // The next save continues on the confirmed revision.
+  await reveal().click();
+  await rating(true).click();
+  await expect(page.locator(".study-topline")).toContainText("8 von 40");
+  await expect(page.locator(".save-state")).toHaveText("Gespeichert");
+  const continued = await snapshot();
+  assert.equal(continued.revision, afterLoss.revision + 1);
+  // The same loss followed by a save from another window stays a conflict and overwrites nothing.
+  await page.route(api, async route => {
+    await route.fetch();
+    const foreign = await snapshot();
+    await write({ ...foreign.workspace, topics: [{ id: "foreign", title: "Aus dem anderen Fenster", description: "", color: "blue" }] });
+    await route.abort("connectionreset");
+  }, { times: 1 });
+  await reveal().click();
+  await rating(true).click();
+  await expect(page.locator(".error-banner")).toContainText("in einem anderen Fenster geändert");
+  const foreign = await snapshot();
+  assert.equal(foreign.revision, continued.revision + 2);
+  assert.equal(foreign.workspace.topics[0]?.id, "foreign");
+
   console.log("Checking damaged and oversized compressed uploads");
   const damaged = await putRaw(Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02, 0x03]));
   assert.equal(damaged.status(), 415);
-  const expanding = await putRaw(gzipSync(JSON.stringify({ revision: afterFallback.revision, workspace: fixture, padding: " ".repeat(13_000_000) })));
+  const expanding = await putRaw(gzipSync(JSON.stringify({ revision: foreign.revision, workspace: fixture, padding: " ".repeat(13_000_000) })));
   assert.equal(expanding.status(), 413, "Decompression stops at the collection limit.");
-  assert.equal((await snapshot()).revision, afterFallback.revision, "Rejected uploads do not change the collection.");
+  assert.equal((await snapshot()).revision, foreign.revision, "Rejected uploads do not change the collection.");
   assert.deepEqual(errors, [], "No browser runtime errors.");
-  console.log("PASS: gzip uploads above the threshold, plain JSON for access keys, batched background ratings in order, damaged and oversized gzip rejected.");
+  console.log("PASS: gzip uploads above the threshold, plain JSON for access keys, batched background ratings in order, broken connections repeated and counted once, damaged and oversized gzip rejected.");
 } finally {
   await page.unroute(api).catch(() => {});
   if (initial) await write(initial);
