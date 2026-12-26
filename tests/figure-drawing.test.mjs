@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { answerParts } from "../lib/brain/answer-parts.ts";
 import { referenceAnswer } from "../lib/brain/answer-comparison.ts";
 import { parseBlock } from "../lib/brain/content-blocks.ts";
-import { drawFigure } from "../lib/brain/figure-drawing.ts";
+import { partCount } from "../lib/brain/diagram-marks.ts";
+import { buildPlan, pairMarks, tweenDrawing } from "../lib/brain/drawing-motion.ts";
+import { drawFigure, drawStates } from "../lib/brain/figure-drawing.ts";
 import { figureSchema } from "../lib/brain/figure-schema.ts";
 import { noteVisuals } from "../lib/brain/glossary.ts";
 import { noteLearningVisuals } from "../lib/brain/quiz-learning.ts";
@@ -44,6 +46,7 @@ const SAMPLES = {
   spuren: { form: "spuren", von: 0, bis: 15, werte: [0, 5, 10, 15], spuren: [{ titel: "Auto", balken: [{ von: 0, bis: 5, name: "Laden" }, { von: 5, bis: 15, name: "* Fahrt", offen: true }] }, { titel: "Fahrer", balken: [{ von: 3, bis: 9, name: "Wartet" }] }], marken: [{ bei: 3, name: "Abbruch" }] },
   ablauf: { form: "ablauf", quelle: FLOW },
   bild: { form: "bild", hoehe: 200, teile: ["kreis 180 90 60 akzent", "mensch 60 180 90", "kasten 280 40 60 60 8", "pfeil 120 90 90 120", "bogen 240 90 270 60 280 80 akzent", "pfad M10 190H350 fein", "text 180 95 mitte 16 fett Sonne", "nummer 310 150 1"], legende: ["1 Erde | dreht sich"] },
+  wandel: { form: "wandel", regler: "Zeit", zustaende: [{ name: "früh", text: "Wenig ist da.", bild: { form: "stufen", stufen: ["* Daten", "Wissen"] } }, { name: "spät", bild: { form: "stufen", stufen: ["Daten", "* Wissen | verstanden", "Können"] } }] },
 };
 
 test("a sample exists for every form", () => {
@@ -65,7 +68,7 @@ test("figures stay inside their field, keep every word and never lay text on tex
       for (const other of boxes.slice(index + 1)) assert.ok(box.right <= other.left + 1 || other.right <= box.left + 1 || box.bottom <= other.top + 1 || other.bottom <= box.top + 1, `${where}: „${box.text}“ on „${other.text}“`);
     }
     const shown = texts(drawing).map(mark => mark.text).join("").replace(/[-\s]/g, "");
-    if (sample.form === "ablauf" || sample.form === "bild") continue;
+    if (["ablauf", "bild", "wandel"].includes(sample.form)) continue;
     const { form, gestalt, schwerer, ...content } = sample;
     const strings = value => typeof value === "string" ? [value] : value && typeof value === "object" ? Object.entries(value).flatMap(([key, part]) => key === "art" ? [] : strings(part)) : [];
     for (const text of strings(content)) for (const part of text.replace(/^\* /, "").split(" | ")) assert.ok(shown.includes(part.replace(/[-\s]/g, "")), `${where}: „${part}“ is missing`);
@@ -113,4 +116,36 @@ test("a figure counts as a picture wherever entries and answers are read", () =>
   for (const query of ["rohe werte", "verstanden", "sonne", "auswerten", "dreht sich"]) assert.equal(searchAll(workspace, query).notes.length, 1, query);
   for (const query of ["stufen", "teile", "kreis", "mitte", "quelle", "legende"]) assert.equal(searchAll(workspace, query).notes.length, 0, query);
   assert.equal(referenceAnswer(`**Kern.**\n\n${block}\n\nDanach.`), "Kern. Danach.");
+});
+
+test("every form is told in parts without a gap, at every width with the same number", () => {
+  const parts = { vergleich: 2, stufen: 3, schichten: 3, eisberg: 3, pyramide: 3, trichter: 3, sanduhr: 5, saeulen: 5, ringe: 4, zweiKreise: 3, dreiKreise: 6, waage: 2, spektrum: 3, matrix: 4, raster: 2, reihe: 3, zeitachse: 3, wirkung: 6, punkte: 4, balken: 2, gleichung: 5, spuren: 3, ablauf: 3, bild: 1, wandel: 2 };
+  for (const [name, count] of Object.entries(parts)) for (const width of [280, 520, 1000]) {
+    const drawing = draw(SAMPLES[name], width), found = new Set(drawing.marks.flatMap(mark => mark.part ?? []));
+    assert.equal(partCount(drawing.marks), count, `${name} at ${width}`);
+    for (let part = 0; part < count; part++) assert.ok(found.has(part), `${name} at ${width}: part ${part} is empty`);
+    const plan = buildPlan(drawing);
+    assert.equal(plan.at.length, drawing.marks.length); assert.ok(plan.at.every(Number.isFinite) && plan.end <= 3000, `${name} stands after ${plan.end} ms`);
+  }
+});
+
+test("the word schritt divides a free picture into parts", () => {
+  const drawing = draw({ form: "bild", hoehe: 100, teile: ["linie 0 50 360 50", "schritt", "kreis 50 50 20", "schritt", "kreis 150 50 20", "text 150 90 mitte 16 zwei"], legende: ["Mehr"] });
+  assert.deepEqual([...new Set(drawing.marks.map(mark => mark.part))], [undefined, 0, 1, 2]);
+  assert.equal(drawing.marks.filter(mark => mark.kind === "text").length, 2);
+});
+
+test("a changing figure moves its marks from one state to the next on a sheet of one size", () => {
+  const figure = figureSchema.parse({ form: "wandel", zustaende: [
+    { name: "a", bild: { form: "diagramm", balken: [{ name: "x", wert: 20, zahl: "20 %" }, { name: "y", wert: 50 }] } },
+    { name: "b", bild: { form: "diagramm", balken: [{ name: "x", wert: 80, zahl: "80 %" }, { name: "y", wert: 50 }, { name: "z", wert: 10 }] } }] });
+  const [from, to] = drawStates(figure, 500, measure), half = tweenDrawing(from, to, .5);
+  assert.deepEqual([from.width, from.height], [to.width, to.height]);
+  assert.ok(half.marks.some(mark => mark.text === "50 %"), "numbers count up on the way");
+  assert.ok(half.marks.some(mark => mark.alpha === .5), "new marks fade in");
+  assert.doesNotMatch(JSON.stringify(half), /NaN|undefined/);
+  assert.equal(tweenDrawing(from, to, 1), to);
+  assert.deepEqual(pairMarks(to.marks, to.marks), to.marks.map((_, index) => index));
+  for (const broken of [{ form: "wandel", zustaende: [{ name: "a", bild: figure.zustaende[0].bild }] }, { form: "wandel", anfang: 3, zustaende: figure.zustaende }, { form: "wandel", zustaende: [{ name: "a", bild: { form: "wandel", zustaende: [] } }, { name: "b", bild: { form: "ablauf", quelle: "nichts" } }] }])
+    assert.equal(figureSchema.safeParse(broken).success, false);
 });

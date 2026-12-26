@@ -18,6 +18,7 @@ function look(words: string[], open = false): Look {
 const circle = (x: number, y: number, r: number) => boxPath(x - r, y - r, r * 2, r * 2, r);
 
 export function parsePart(part: string): Mark[] | null {
+  if (part === "schritt") return [];
   const [, kind, rest] = /^([a-z]+)\s+(.+)$/s.exec(part) ?? [];
   if (!kind) return null;
   if (kind === "text") {
@@ -42,12 +43,12 @@ export function parsePart(part: string): Mark[] | null {
       if (n.length < 4 || n.length % 2) return null;
       const points = Array.from({ length: n.length / 2 }, (_, index) => [n[index * 2], n[index * 2 + 1]] as [number, number]), [from, to] = points.slice(-2);
       const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, line = path(linePath(points), true);
-      return kind === "linie" ? [line] : [line, { ...line, dashed: undefined, d: headPath(to[0], to[1], (to[0] - from[0]) / length, (to[1] - from[1]) / length) } as Mark];
+      return kind === "linie" ? [line] : [{ ...line, run: true } as Mark, { ...line, dashed: undefined, d: headPath(to[0], to[1], (to[0] - from[0]) / length, (to[1] - from[1]) / length) } as Mark];
     }
     case "bogen": {
       if (n.length !== 6) return null;
       const [x1, y1, cx, cy, x2, y2] = n, length = Math.hypot(x2 - cx, y2 - cy) || 1, line = path(`M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}`, true);
-      return [line, { ...line, dashed: undefined, d: headPath(x2, y2, (x2 - cx) / length, (y2 - cy) / length) } as Mark];
+      return [{ ...line, run: true } as Mark, { ...line, dashed: undefined, d: headPath(x2, y2, (x2 - cx) / length, (y2 - cy) / length) } as Mark];
     }
     case "mensch": { // Middle of the feet and full height.
       if (n.length !== 3) return null;

@@ -21,6 +21,7 @@ import "./thinking.css";
 import "./shell.css";
 import "./views.css";
 import "./diagrams.css";
+import "./drawing-motion.css";
 import "./sprache.css";
 import "./lektion.css";
 import "./history.css";

@@ -5,8 +5,10 @@ import { LINE_HEIGHT, type TextBlock } from "./diagram-text.ts";
  * The accent fills the place where reading starts and marks lines that lead back.
  */
 export type Mark =
-  | { kind: "path"; d: string; fill?: "paper" | "ink" | "accent"; line?: "ink" | "accent"; width?: number; dashed?: boolean }
-  | { kind: "text"; x: number; y: number; text: string; size: number; weight: number; anchor: "start" | "middle" | "end" };
+  | { kind: "path"; d: string; fill?: "paper" | "ink" | "accent"; line?: "ink" | "accent"; width?: number; dashed?: boolean; run?: boolean } & Told
+  | { kind: "text"; x: number; y: number; text: string; size: number; weight: number; anchor: "start" | "middle" | "end" } & Told;
+/** `part` is the place in the order of reading; marks without one are the frame. `run`: a point can travel along this line. `keep`: the accent does not follow the reader here. */
+type Told = { part?: number; keep?: boolean; alpha?: number };
 export type Drawing = { width: number; height: number; marks: Mark[] };
 
 export const LINE = 2;
@@ -35,6 +37,8 @@ export function linePath(points: [x: number, y: number][], radius = 12): string 
 export function headPath(x: number, y: number, dx: number, dy: number, size = 7): string {
   return `M${round(x - dx * size - dy * size)} ${round(y - dy * size + dx * size)}L${round(x)} ${round(y)}L${round(x - dx * size + dy * size)} ${round(y - dy * size - dx * size)}`;
 }
+export const inPart = (part: number, ...marks: Mark[]): Mark[] => marks.map(mark => ({ ...mark, part }));
+export const partCount = (marks: Mark[]) => marks.reduce((count, mark) => Math.max(count, (mark.part ?? -1) + 1), 0);
 export const outlined = (d: string, accent = false): Mark => ({ kind: "path", d, fill: accent ? "accent" : "paper", line: "ink" });
 
 /** Moves marks without parsing every form: paths carry absolute coordinates only. */

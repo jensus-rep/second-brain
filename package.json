@@ -43,6 +43,7 @@
     "test:languages": "node --experimental-strip-types tests/language-course.mjs",
     "test:zoom": "node tests/diagram-zoom.mjs",
     "test:figures": "node tests/figures.mjs",
+    "test:motion": "node tests/figure-motion.mjs",
     "test:timeline": "node --experimental-strip-types tests/timeline.mjs",
     "test:atlas": "node --experimental-strip-types tests/atlas-layout.mjs",
     "test:workspace": "node --experimental-strip-types tests/workspace-layout.mjs",
