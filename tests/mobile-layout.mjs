@@ -53,6 +53,8 @@ try {
     // The flowchart and the mind map are drawings of the app; the sequence diagram still comes from Mermaid.
     await expect(reader.locator(".diagram-zoom .drawing")).toHaveCount(2, { timeout: 60000 });
     await expect(reader.locator(".diagram-zoom img")).toHaveCount(1, { timeout: 60000 });
+    // The opening animation briefly scales the entire reader, including the SVGs.
+    await reader.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
     for (const drawing of await reader.locator(".diagram-zoom .drawing").all()) {
       const size = await drawing.evaluate(svg => ({ shown: svg.getBoundingClientRect().width, own: svg.viewBox.baseVal.width, text: Math.min(...[...svg.querySelectorAll("text")].map(text => text.getBoundingClientRect().height)) }));
       assert.ok(size.shown > 0 && Math.abs(size.shown - size.own) < 1.5 && size.text > 14, `Drawings keep their readable size: ${JSON.stringify(size)}`);

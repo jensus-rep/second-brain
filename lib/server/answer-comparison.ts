@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Flashcard, Snapshot, Workspace } from "../brain/model.ts";
 import { collectionItems, learningCollections } from "../brain/learning-collections.ts";
-import { answerComparisonInputSchema, answerComparisonResultSchema, referenceAnswerComparison,
-  type AnswerComparisonInput, type AnswerComparisonResult } from "../brain/answer-comparison.ts";
+import { comparisonRequestSchema, answerComparisonResultSchema, referenceAnswerComparison,
+  type AnswerComparisonInput, type AnswerComparisonResult, type ComparisonRequest } from "../brain/answer-comparison.ts";
+import { guideTask, progressOf } from "../brain/guided-reading.ts";
+import { plainText } from "../brain/search-all.ts";
 import { tutorLlmConfig, type TutorLlmConfig } from "./tutor-runtime.ts";
 
 export class AnswerComparisonConflict extends Error {
-  constructor() { super("Deine Kartenrunde oder Antwortquelle hat sich geändert. Lade den aktuellen Lernstand und vergleiche erneut."); }
+  constructor() { super("Deine Lernrunde oder Antwortquelle hat sich geändert. Lade den aktuellen Lernstand und vergleiche erneut."); }
 }
 
 function activeCard(workspace: Workspace, input: AnswerComparisonInput): Flashcard {
@@ -20,6 +22,17 @@ function activeCard(workspace: Workspace, input: AnswerComparisonInput): Flashca
   const card = cards.find(item => item.id === entry.id);
   if (!card || card.reviews !== entry.reviews || card.dueAt !== entry.dueAt) throw new AnswerComparisonConflict();
   return card;
+}
+
+type Source = Pick<Flashcard, "id" | "question" | "answer">;
+function comparisonSource(workspace: Workspace, input: ComparisonRequest): Source {
+  if ("cardId" in input) return activeCard(workspace, input);
+  const note = workspace.notes.find(item => item.id === input.noteId && !item.archived);
+  if (!note || workspace.guidedReading?.ids[0] !== note.id) throw new AnswerComparisonConflict();
+  const saved = progressOf(workspace, note);
+  if (saved?.phase !== input.phase || saved.section !== input.section) throw new AnswerComparisonConflict();
+  const task = guideTask(workspace, note);
+  return { id: note.id, question: plainText(task.question).slice(0, 1500), answer: plainText(task.answer).slice(0, 1800) };
 }
 
 const instructions = [
@@ -81,7 +94,7 @@ async function boundedJson(response: Response): Promise<unknown> {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-async function generateComparison(config: TutorLlmConfig, input: AnswerComparisonInput, card: Flashcard,
+async function generateComparison(config: TutorLlmConfig, input: ComparisonRequest, card: Source,
   fallback: AnswerComparisonResult, fetcher: typeof fetch, timeoutMs: number): Promise<AnswerComparisonResult> {
   const controller = new AbortController();
   const startedAt = Date.now();
@@ -94,7 +107,8 @@ async function generateComparison(config: TutorLlmConfig, input: AnswerCompariso
       const response = await fetcher(config.endpoint, {
         method: "POST", headers: { "Content-Type": "application/json", "api-key": config.apiKey }, redirect: "error", signal: controller.signal,
         body: JSON.stringify({
-          model: config.deployment, store: false, max_output_tokens: 1024, instructions,
+          model: config.deployment, store: false, max_output_tokens: 1024,
+          instructions: "noteId" in input ? instructions + " Die Referenz kann ein Textauszug sein. Beurteile nur belegbare Aussagen. Bei unzureichender Referenz wähle unclear. Schließe summary mit einer konkreten Rückfrage zur Vertiefung ab." : instructions,
           ...(config.deployment === "gpt-6.1-sol" ? { reasoning: { effort: "low" } } : {}),
           // No identity, unrelated notes, collection data or previous chat leaves the server.
           input: JSON.stringify({ question: card.question, model_answer: card.answer, learner_response: input.response }),
@@ -146,15 +160,15 @@ export function createAnswerComparisonRuntime(dependencies: AnswerComparisonDepe
   const now = dependencies.now ?? Date.now;
   const hour = 3_600_000;
   let activeCalls = 0;
-  return async (owner: string, rawInput: AnswerComparisonInput): Promise<AnswerComparisonResult> => {
-    const input = answerComparisonInputSchema.parse(rawInput);
+  return async (owner: string, rawInput: ComparisonRequest): Promise<AnswerComparisonResult> => {
+    const input = comparisonRequestSchema.parse(rawInput);
     const snapshot = await dependencies.readWorkspace(owner);
     if (snapshot.revision !== input.revision) throw new AnswerComparisonConflict();
-    const card = activeCard(snapshot.workspace, input);
-    const fallback = referenceAnswerComparison(input, card.answer);
+    const card = comparisonSource(snapshot.workspace, input);
+    const fallback = referenceAnswerComparison({ ...input, cardId: card.id }, card.answer);
     let result = fallback;
     const config = (dependencies.config ?? tutorLlmConfig)();
-    if (config) {
+    if (config && card.answer && card.question) {
       const time = now();
       for (const [id, state] of owners) if (time - state.periodStart >= hour && !state.pending.size) owners.delete(id);
       let state = owners.get(owner);
@@ -165,7 +179,7 @@ export function createAnswerComparisonRuntime(dependencies: AnswerComparisonDepe
       if (state) {
         // A save unrelated to this card or a new round does not change the
         // semantic comparison. Current revision/session are validated separately.
-        const key = createHash("sha256").update(JSON.stringify([config.endpoint, config.deployment, card.id, card.question, card.answer, input.response])).digest("hex");
+        const key = createHash("sha256").update(JSON.stringify([config.endpoint, config.deployment, "noteId" in input, card.id, card.question, card.answer, input.response])).digest("hex");
         const cached = state.cache.get(key);
         const pending = state.pending.get(key);
         if (cached && cached.until > time) result = cached.result;
@@ -195,9 +209,9 @@ export function createAnswerComparisonRuntime(dependencies: AnswerComparisonDepe
     } else {
       const latest = await dependencies.readWorkspace(owner);
       if (latest.revision !== input.revision) throw new AnswerComparisonConflict();
-      const latestCard = activeCard(latest.workspace, input);
+      const latestCard = comparisonSource(latest.workspace, input);
       if (latestCard.question !== card.question || latestCard.answer !== card.answer) throw new AnswerComparisonConflict();
     }
-    return { ...result, revision: input.revision, cardId: input.cardId };
+    return { ...result, revision: input.revision, cardId: card.id };
   };
 }

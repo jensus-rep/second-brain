@@ -10,6 +10,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Note, Workspace } from "@/lib/brain/model";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { PracticeButton } from "./lesson";
+import { EntryPractice } from "./entry-practice";
+import { GuideButton } from "./entry-parts";
 import { Markdown } from "./markdown";
 import { SpokenArea } from "./spoken";
 import { splitNoteTitle } from "@/lib/brain/glossary";
@@ -42,7 +44,8 @@ function readerSource(reader: HTMLElement, id: string, opening: boolean) {
   reader.setAttribute("data-anchored", "");
 }
 
-export function NoteReader({ note, nextNote, previousNote, position, direction, closeLabel = "Zur Übersicht", workspace, saving, from, onBack, onClose, onOpen, onTurn, onEdit, onFlashcard, onFavorite, onArchive, onTopic, onTag }: {
+export function NoteReader({ note, objective, nextNote, previousNote, position, direction, closeLabel = "Zur Übersicht", workspace, saving, from, onBack, onClose, onOpen, onTurn, onEdit, onFlashcard, onFavorite, onArchive, onTopic, onTag }: {
+  objective?: string;
   direction?: "forward" | "backward";
   note: Note; workspace: Workspace; saving: boolean; onClose: () => void; onOpen: (id: string) => void;
   /** One step along the reading order, unlike following a link with `onOpen`. */
@@ -75,7 +78,7 @@ export function NoteReader({ note, nextNote, previousNote, position, direction, 
   const topic = workspace.topics.find(t => t.id === note.topicId);
   const ancestors = topic ? getTopicAncestors(workspace.topics, topic.id) : [];
   const related = relatedNotes(workspace.notes, note);
-  const { body, sources, cover } = useMemo(() => entryParts(note.content), [note.content]);
+  const { body, sources, cover, prompt, solution } = useMemo(() => entryParts(note.content), [note.content]);
   const { head, subtitle } = splitNoteTitle(note.title);
   const separator = subtitle ? note.title.slice(head.length, note.title.length - subtitle.length) : "";
   const minutes = readingMinutes(note.content);
@@ -241,11 +244,12 @@ export function NoteReader({ note, nextNote, previousNote, position, direction, 
               <div className="entry-kicker">{!ancestors.length && <button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}>{topic?.title ?? "Ohne Thema"}</button>}{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
               <DialogTitle className="entry-title">{subtitle ? <>{head}<span className="sr-only">{separator}</span><span className="entry-title-sub">{subtitle}</span></> : note.title}</DialogTitle>
               <DialogDescription className={note.summary ? "entry-summary" : "sr-only"}>{note.summary || "Wissenseintrag lesen"}</DialogDescription>
-              <div className="reader-practice"><PracticeButton note={note} /></div>
+              <div className="reader-practice"><GuideButton note={note} /><PracticeButton note={note} /></div>
             </EntryHeading>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
-            <GlossaryContext.Provider value={links.glossary ?? glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="entry-section" linkTerms={!!links.glossary} skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
+            <GlossaryContext.Provider value={links.glossary ?? glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="entry-section" linkTerms={!!links.glossary} skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
             <EntrySources content={sources} />
+            <EntryPractice note={note} cards={workspace.cards.filter(card => card.noteId === note.id)} prompt={prompt} solution={solution} objective={objective} />
             <footer className="entry-context">
               <nav className="entry-continuation" aria-label="Weiterlesen in deiner Auswahl">
                 {nextNote ? <><div><span>Als Nächstes</span><p>{nextNote.title}</p></div><Button type="button" onClick={() => onTurn(nextNote.id)} aria-label={`Nächsten Eintrag öffnen: ${nextNote.title}`}>Nächster Eintrag<ArrowRight size={17} aria-hidden="true" /></Button></> : <><p>Am Ende dieses Eintrags angekommen.</p><Button type="button" variant="outline" onClick={requestClose}>{closeLabel}</Button></>}

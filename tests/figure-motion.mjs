@@ -11,6 +11,7 @@ const content = [
   fence({ form: "wandel", titel: "Suchen", regler: "Einträge", zustaende: [{ name: "wenige", text: "Kein Unterschied.", bild: bars(10, 4) }, { name: "viele", text: "Großer Unterschied.", bild: bars(90, 8) }] }),
   fence({ form: "wandel", titel: "Zwei Zustände", zustaende: [{ name: "an", bild: { form: "stufen", stufen: ["* eins", "zwei"] } }, { name: "aus", bild: { form: "stufen", stufen: ["eins", "* zwei"] } }] }),
   fence({ form: "vergleich", titel: "Nur zwei Teile", seiten: [{ titel: "links" }, { titel: "rechts" }] }),
+  fence({ form: "ablauf", titel: "Langer Ablauf", quelle: "flowchart TD\n" + Array.from({ length: 11 }, (_, i) => `N${i}["Station ${i}"] --> N${i + 1}["Station ${i + 1}"]`).join("\n") }),
 ].join("\n\nText dazwischen.\n\n");
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 async function preview(options) {
@@ -22,7 +23,7 @@ async function preview(options) {
   const editor = page.getByRole("dialog", { name: "Ein neuer Gedanke", exact: true });
   await editor.getByRole("textbox", { name: /^Inhalt/ }).fill(content);
   await editor.getByRole("tab", { name: "Vorschau", exact: true }).click();
-  const figures = editor.locator(".diagram-figure"); await expect(figures).toHaveCount(4, { timeout: 60000 });
+  const figures = editor.locator(".diagram-figure"); await expect(figures).toHaveCount(5, { timeout: 60000 });
   return { page, errors, editor, figures };
 }
 try {
@@ -58,6 +59,20 @@ try {
     await names.getByRole("button", { name: "aus", exact: true }).click();
     await expect(names.getByRole("button", { name: "aus", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(figures.nth(3).getByRole("button", { name: "Schritt für Schritt" }), "two parts need no walk").toHaveCount(0);
+    if (viewport.width === 390) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const long = figures.last();
+      await long.getByRole("button", { name: "Schritt für Schritt" }).click();
+      for (let i = 0; i < 12; i++) {
+        const label = long.locator('text[data-place="now"]').filter({ hasText: "Station" });
+        await expect(label).toHaveText("Station " + i);
+        await expect(label).toBeInViewport({ ratio: .95 });
+        await expect(long.locator(".figure-walk")).toBeInViewport({ ratio: .95 });
+        if (i === 6) await page.screenshot({ path: ".sites-runtime/qa/long-walk.png", animations: "disabled" });
+        await long.getByRole("button", { name: i === 11 ? "Alles zeigen" : "Weiter", exact: true }).click();
+      }
+      await expect(long.locator(".figure-walk")).toHaveCount(0);
+    }
     for (const box of await editor.locator(".figure-round").evaluateAll(list => list.map(item => item.getBoundingClientRect().width))) assert.ok(box >= 36);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "No horizontal overflow");
     assert.deepEqual(errors, []); await page.close();

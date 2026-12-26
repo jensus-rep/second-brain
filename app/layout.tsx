@@ -25,6 +25,7 @@ import "./drawing-motion.css";
 import "./sprache.css";
 import "./lektion.css";
 import "./history.css";
+import "./guided-reading.css";
 
 const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
 

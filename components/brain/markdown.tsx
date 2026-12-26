@@ -1,5 +1,6 @@
 "use client";
-import { Children, isValidElement, memo, useMemo } from "react";
+import { Children, isValidElement, memo, useMemo, useState } from "react";
+import { List, Table2 } from "lucide-react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Diagram } from "./diagram";
@@ -14,7 +15,35 @@ import { SpokenTerm, useLexicon } from "./spoken";
 import { blockKind } from "@/lib/brain/content-blocks";
 import { LearningBlock } from "./learning-blocks";
 
-type MarkdownNode = { type: string; children?: MarkdownNode[]; data?: { hProperties?: Record<string, unknown> } };
+type MarkdownNode = { type: string; value?: string; alt?: string; children?: MarkdownNode[]; data?: { hProperties?: Record<string, unknown> } };
+function cellText(node: MarkdownNode): string {
+  return node.value ?? node.alt ?? node.children?.map(cellText).join("") ?? "";
+}
+
+/** Reuse the column names when the same cells are laid out vertically. */
+function remarkTableLabels() {
+  const visit = (node: MarkdownNode) => {
+    if (node.type !== "table") return node.children?.forEach(visit);
+    const [head, ...rows] = node.children ?? [];
+    const labels = head?.children?.map(cellText) ?? [];
+    if (labels.length < 2 || !rows.length) return;
+    for (const row of rows) row.children?.forEach((cell, index) => {
+      cell.data = { ...cell.data, hProperties: { ...cell.data?.hProperties, "data-label": labels[index]?.trim() || `Spalte ${index + 1}` } };
+    });
+  };
+  return (tree: unknown) => visit(tree as MarkdownNode);
+}
+
+const MarkdownTable: Components["table"] = ({ children, node }) => {
+  const [grid, setGrid] = useState(false);
+  const hasRows = node?.children.some(child => child.type === "element" && child.tagName === "tbody");
+  return <div className="markdown-table">
+    {hasRows && <button type="button" className="table-layout-toggle" onClick={() => setGrid(!grid)}>
+      {grid ? <><List size={16} />Als Liste anzeigen</> : <><Table2 size={16} />Als Tabelle anzeigen</>}
+    </button>}
+    <div className="markdown-table-scroll" data-grid={grid || undefined} role="region" aria-label="Tabelle" tabIndex={0}><table>{children}</table></div>
+  </div>;
+};
 function remarkHeadingIds({ prefix }: { prefix?: string }) {
   return (tree: unknown) => {
     if (!prefix) return;
@@ -39,7 +68,7 @@ export const Markdown = memo(function Markdown({ content, headingPrefix, linkTer
     if (linkTerms && glossary) plugins.push([rehypeGlossary, { glossary, skipNoteId: skipTermNoteId, everySection }]);
     return plugins;
   }, [linkTerms, glossary, everySection, skipTermNoteId, translations, lexicon]);
-  return <TranslationProvider><div className="prose-brain"><ReactMarkdown remarkPlugins={[remarkGfm, [remarkHeadingIds, { prefix: headingPrefix }]]} rehypePlugins={rehypePlugins} skipHtml
+  return <TranslationProvider><div className="prose-brain"><ReactMarkdown remarkPlugins={[remarkGfm, remarkTableLabels, [remarkHeadingIds, { prefix: headingPrefix }]]} rehypePlugins={rehypePlugins} skipHtml
     urlTransform={(url, key) => key === "src" ? (isPrivateImage(url) ? url : "") : url === TRANSLATION_LINK || /^https?:\/\//i.test(url) ? url : ""}
     components={{
       ...glossaryComponents,
@@ -55,6 +84,6 @@ export const Markdown = memo(function Markdown({ content, headingPrefix, linkTer
         if (kind && isValidElement<{ children?: unknown }>(child)) return <LearningBlock kind={kind} source={String(child.props.children ?? "").trim()} />;
         return <pre>{children}</pre>;
       },
-      table: ({ children }) => <div className="markdown-table-scroll" role="region" aria-label="Tabelle, bei Bedarf horizontal scrollen" tabIndex={0}><table>{children}</table></div>,
+      table: MarkdownTable,
     }}>{content}</ReactMarkdown></div></TranslationProvider>;
 });

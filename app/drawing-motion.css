@@ -37,6 +37,20 @@
 .figure-dots i { width: 9px; height: 9px; border: 2px solid #111; border-radius: 50%; background: #fff; transition: background .2s, scale .2s; }
 .figure-dots i[data-place="before"] { background: #111; }
 .figure-dots i[data-place="now"] { background: var(--accent-line); scale: 1.45; }
+.figure-count { font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.figure-dots + .figure-count { position: absolute; clip-path: inset(50%); }
+@media screen and (width < 840px), screen and (height < 540px) {
+  .drawing-stage { display: flex; flex-direction: column; }
+  .drawing-foot { order: -1; margin: 0 0 12px; }
+  .drawing-frame:is([data-walk], [data-changing]) .drawing-window {
+    max-height: 48svh; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin;
+  }
+  .drawing-frame .figure-walk { position: static; gap: clamp(6px, 2vw, 14px); margin-top: 12px; padding: 4px 6px; }
+  .figure-walk .figure-round { width: 42px; height: 42px; }
+  .figure-walk .figure-round::after { inset: -1px; }
+  .figure-dots { display: none; }
+  .figure-dots + .figure-count { position: static; clip-path: none; }
+}
 
 /* A figure with states: slider or names, and what the current state says. */
 .figure-change { display: flex; align-items: center; gap: 16px; margin-top: 18px; }

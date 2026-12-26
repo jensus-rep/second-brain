@@ -131,7 +131,8 @@ function Drawn({ draw: drawAt, label, title, source, changing = false }: { draw:
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!ready || !frame || phase !== "wait") return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { observer.disconnect(); built.add(source); setPhase("build"); } }, { threshold: .15 });
+    // Even a small fraction of a long flowchart can fill the whole screen.
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { observer.disconnect(); built.add(source); setPhase("build"); } });
     observer.observe(frame);
     return () => observer.disconnect();
   }, [ready, source, phase]);
@@ -140,7 +141,32 @@ function Drawn({ draw: drawAt, label, title, source, changing = false }: { draw:
 
   const count = drawing && !changing ? partCount(drawing.marks) : 0, now = step === null ? undefined : Math.min(step, count - 1);
   const go = (next: number | null) => setStep(next !== null && next >= count ? null : next);
-  useEffect(() => { if (now !== undefined) frameRef.current?.querySelector('[data-place="now"]')?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" }); }, [now]);
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const viewport = frame?.querySelector<HTMLElement>(".drawing-window");
+    if (now === undefined || !frame || !viewport) return;
+    const reveal = () => {
+      // The first mark can be a long incoming arrow. Follow the actual label instead.
+      const labels = viewport.querySelectorAll('text[data-place="now"]');
+      const marks = labels.length ? labels : viewport.querySelectorAll('[data-place="now"]');
+      if (!marks.length) return;
+      if (viewport.scrollHeight <= viewport.clientHeight + 1) {
+        const stage = viewport.parentElement;
+        const target = stage && stage.clientHeight <= innerHeight * .7 ? stage : marks[0];
+        target.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      const bounds = Array.from(marks, mark => mark.getBoundingClientRect());
+      const top = Math.min(...bounds.map(box => box.top)), bottom = Math.max(...bounds.map(box => box.bottom));
+      const space = Math.max(12, (viewport.clientHeight - (bottom - top)) / 2);
+      viewport.scrollTop += top - viewport.getBoundingClientRect().top - space;
+      frame.querySelector(".drawing-stage")?.scrollIntoView({ block: "center" });
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [now, drawing]);
   const tap = (event: MouseEvent) => {
     const part = Number((event.target as Element).closest("[data-part]")?.getAttribute("data-part") ?? NaN);
     go(Number.isNaN(part) || part === now ? now! + 1 : part);
@@ -148,18 +174,21 @@ function Drawn({ draw: drawAt, label, title, source, changing = false }: { draw:
   const walk = count > 2 && now === undefined && <button type="button" className="figure-round" aria-label="Schritt für Schritt" title="Schritt für Schritt" onClick={() => { setPhase("done"); setStep(0); }}><Play size={18} /></button>;
   return <div ref={frameRef} className="drawing-frame" data-phase={phase} data-changing={changing || undefined} data-walk={now !== undefined || undefined}>
     {title && <div className="drawing-head"><p className="drawing-title">{title}</p>{walk}</div>}
-    {drawing && <div className="drawing-sheet" style={{ width: drawing.width }}>
-      <Zoomable title={label} onTap={now === undefined ? undefined : tap} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} plan={plan} step={now} />} viewer={<DiagramViewer drawing={drawing} />} />
-      {/* What a voice can say lies above the picture; a tap beside it still enlarges the drawing. */}
-      {labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
-    </div>}
-    {!title && walk && <div className="drawing-foot">{walk}</div>}
-    {now !== undefined && <div className="figure-walk" role="group" aria-label="Schritt für Schritt">
-      <button type="button" className="figure-round" aria-label="Zurück" disabled={!now} onClick={() => go(now - 1)}><ChevronLeft size={20} /></button>
-      {count <= 12 ? <span className="figure-dots" role="img" aria-label={`Schritt ${now + 1} von ${count}`}>{Array.from({ length: count }, (_, index) => <i key={index} data-place={index === now ? "now" : index < now ? "before" : undefined} />)}</span> : <span>{now + 1} von {count}</span>}
-      <button type="button" className="figure-round" aria-label={now === count - 1 ? "Alles zeigen" : "Weiter"} data-active="true" onClick={() => go(now + 1)}>{now === count - 1 ? <Check size={20} /> : <ChevronRight size={20} />}</button>
-      <button type="button" className="figure-round is-quiet" aria-label="Beenden" onClick={() => go(null)}><X size={18} /></button>
-    </div>}
+    <div className="drawing-stage">
+      {drawing && <div className="drawing-window"><div className="drawing-sheet" style={{ width: drawing.width }}>
+        <Zoomable title={label} onTap={now === undefined ? undefined : tap} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} plan={plan} step={now} />} viewer={<DiagramViewer drawing={drawing} />} />
+        {/* What a voice can say lies above the picture; a tap beside it still enlarges the drawing. */}
+        {labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
+      </div></div>}
+      {!title && walk && <div className="drawing-foot">{walk}</div>}
+      {now !== undefined && <div className="figure-walk" role="group" aria-label="Schritt für Schritt">
+        <button type="button" className="figure-round" aria-label="Zurück" disabled={!now} onClick={() => go(now - 1)}><ChevronLeft size={20} /></button>
+        {count <= 12 && <span className="figure-dots" aria-hidden="true">{Array.from({ length: count }, (_, index) => <i key={index} data-place={index === now ? "now" : index < now ? "before" : undefined} />)}</span>}
+        <span className="figure-count" aria-live="polite"><span className="sr-only">Schritt </span>{now + 1} von {count}</span>
+        <button type="button" className="figure-round" aria-label={now === count - 1 ? "Alles zeigen" : "Weiter"} data-active="true" onClick={() => go(now + 1)}>{now === count - 1 ? <Check size={20} /> : <ChevronRight size={20} />}</button>
+        <button type="button" className="figure-round is-quiet" aria-label="Beenden" onClick={() => go(null)}><X size={18} /></button>
+      </div>}
+    </div>
   </div>;
 }
 

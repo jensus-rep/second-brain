@@ -1,0 +1,70 @@
+.reader-practice:not(:empty) { display: flex; flex-wrap: wrap; gap: 10px; }
+.entry-level { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: .8125rem; font-weight: 500; color: var(--k-muted); line-height: 1.45; }
+.entry-level::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; }
+.entry-level[data-level]::before { background: currentColor; }
+.entry-level[data-level="read"], .entry-level[data-level="started"] { color: #295e88; }
+.entry-level[data-level="practiced"] { color: #9c460c; }
+.entry-level[data-level="confident"] { color: #196743; }
+.guide-resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 22px; background: var(--k-soft); border-radius: 20px; margin: 0 0 22px; }
+.guide-resume > div { flex: 1 1 260px; overflow-wrap: anywhere; }
+.guide-resume small { color: var(--k-muted); }
+.guide-resume strong { display: block; font-size: 1.125rem; line-height: 1.35; }
+.guide-resume button, .guided-reader [data-slot="button"] { height: auto; min-height: 44px; white-space: normal; }
+.guided-reader[data-slot="dialog-content"][role="dialog"] {
+  --gutter: clamp(20px, 5vw, 52px);
+  display: grid; grid-template-rows: auto 4px minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+  width: min(840px, 94vw); max-width: none; height: min(900px, 92dvh); max-height: none;
+  padding: 0; gap: 0; overflow: hidden; border-radius: 24px; background: white; overflow-wrap: anywhere;
+}
+.guided-reader > header, .guided-reader > footer { display: flex; align-items: center; gap: 16px; padding: 16px var(--gutter); }
+.guided-reader > header { justify-content: space-between; }
+.guided-reader > header h2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 1.125rem; line-height: 1.3; }
+.guided-reader > header button { flex: none; width: 44px; }
+.guided-reader > progress { display: block; width: 100%; height: 4px; appearance: none; border: 0; background: var(--k-soft); color: var(--accent-line); }
+.guided-reader > progress::-webkit-progress-bar { background: var(--k-soft); }
+.guided-reader > progress::-webkit-progress-value { background: var(--accent-line); }
+.guided-reader > progress::-moz-progress-bar { background: var(--accent-line); }
+.guide-page { padding: clamp(20px, 5vh, 44px) var(--gutter); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 20px; line-height: 1.65; }
+.guide-page > h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 20px; font-size: clamp(1.3rem, 4vw, 1.675rem); line-height: 1.25; font-weight: 650; letter-spacing: -.025em; outline: none; }
+.guide-page > h2 span, .guide-hint, .guided-reader small { font-size: .875rem; line-height: 1.5; color: var(--k-muted); font-weight: 400; letter-spacing: normal; }
+.guide-page h3 { font-size: 1.2rem; font-weight: 650; line-height: 1.4; margin-block: 14px; }
+.guide-page > .prose-brain { font-size: 1.0625rem; line-height: 1.75; }
+.guide-draft { display: grid; gap: 8px; margin: 24px 0 8px; font-weight: 600; }
+.guide-draft textarea { min-height: 126px; resize: vertical; font-size: 1rem; line-height: 1.55; font-weight: 400; }
+.guide-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 24px 12px; }
+.guide-page [role="alert"] { color: #a42a14; margin-block: 14px; }
+.guide-options, .guide-pairs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-block: 14px 22px; }
+.guide-options label { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border: 1px solid var(--k-line); border-radius: 14px; line-height: 1.45; cursor: pointer; }
+.guide-options input { flex: none; margin-block: 3px; width: 17px; height: 17px; accent-color: var(--foreground); }
+.guide-options label:has(:checked) { border-color: var(--foreground); background: var(--k-soft); }
+.guide-options label:focus-within { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.guide-pairs fieldset { min-width: 0; }
+.guide-pairs legend { max-width: 100%; font-weight: 600; }
+.guide-aid, .guide-gap, .guide-fast { background: var(--k-soft); margin-block: 16px; padding: 16px 20px; border-radius: 16px; }
+.guide-aid strong { display: block; margin-bottom: 4px; }
+.guide-aid p + strong { margin-top: 16px; }
+.guide-fast { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+.guide-retry input, .guide-retry textarea { margin-block: 14px; font-size: 1rem; min-height: 46px; }
+.guide-reviews { flex: none; min-width: 0; margin-bottom: 16px; border-block: 1px solid var(--k-line); }
+.guide-reviews > div { max-height: 38dvh; overflow-y: auto; }
+.guide-review-toggle, .guide-review-item { display: flex; align-items: center; width: 100%; min-height: 48px; gap: 12px; text-align: left; justify-content: space-between; overflow-wrap: anywhere; }
+.guide-review-item { padding-block: 12px; border-top: 1px solid var(--k-line); }
+.guide-review-toggle span, .guide-review-item small { display: block; font-size: .875rem; color: var(--k-muted); }
+.guide-review-item > small { flex: none; }
+.guide-review-line { background: var(--accent-line); }
+.guide-correction { font-weight: 600; margin-bottom: 12px; }
+.guide-answer { padding: 16px 20px; margin-block: 16px; background: var(--k-soft); border-radius: 16px; white-space: pre-wrap; }
+.guide-feedback { padding-left: 18px; border-left: 3px solid var(--accent-line); outline: none; }
+.guide-feedback > :is(p, strong, details, ul) { display: block; margin-block: 10px; }
+.guide-feedback ul { padding-left: 20px; list-style: disc; }
+.guide-feedback summary { cursor: pointer; min-height: 44px; padding-block: 8px; font-weight: 600; }
+.guided-reader > footer { min-height: 58px; padding-block: 8px; border-top: 1px solid var(--border); }
+.guided-reader > footer small { margin-left: auto; text-align: right; }
+@media (width < 700px), (height < 540px) {
+  .guided-reader[data-slot="dialog-content"][role="dialog"] { inset: 0; translate: none; width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .guided-reader > header { padding-block: max(10px, env(safe-area-inset-top)) 10px; }
+  .guided-reader > footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); gap: 4px; }
+  .guide-actions button, .guide-resume button { width: 100%; }
+  .landscape .guide-resume { flex: none; margin-block: 0 8px; padding: 10px 14px; gap: 6px; border-radius: 14px; }
+  .landscape .guide-resume strong { font-size: 1rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}

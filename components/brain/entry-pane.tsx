@@ -9,7 +9,8 @@ import type { Note } from "@/lib/brain/model";
 import { readingMinutes } from "@/lib/brain/reading-time";
 import { languageOf } from "@/lib/brain/spoken";
 import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
-import { EntryCards } from "./entry-parts";
+import { EntryCards, GuideButton } from "./entry-parts";
+import { EntryPractice } from "./entry-practice";
 import { useKnowledge } from "./knowledge-context";
 import { PracticeButton } from "./lesson";
 import { Markdown } from "./markdown";
@@ -21,7 +22,7 @@ export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequen
   const { workspace, openNote, studyNotes } = useKnowledge()!;
   const articleRef = useRef<HTMLElement>(null);
   const { head, subtitle } = splitNoteTitle(note.title);
-  const { body, sources, cover } = useMemo(() => entryParts(note.content), [note.content]);
+  const { body, sources, cover, prompt, solution } = useMemo(() => entryParts(note.content), [note.content]);
   const { headings, active, jump } = useOutline(articleRef, "pane-section", note.content);
   const cards = workspace.cards.filter(card => card.noteId === note.id);
   return <section className="sb-pane" data-reader-entry={note.id} aria-label="Eintrag"><div className="sb-pane-layout">
@@ -30,19 +31,21 @@ export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequen
         <h2 className="entry-title">{head}{subtitle && <span className="entry-title-sub">{subtitle}</span>}</h2>
         {note.summary && <p className="entry-summary">{note.summary}</p>}
         <div className="sb-pane-actions">
+          <GuideButton note={note} sequence={sequence} />
           <PracticeButton note={note} />
           {cards.length > 0 && <Button variant={languageOf(workspace, note.topicId) ? "outline" : "default"} onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
           <Button variant="outline" onClick={() => openNote(note.id, sequence)}><Maximize2 size={16} aria-hidden="true" />Lesemodus <em>{readingMinutes(note.content)} Min.</em></Button>
         </div>
       </EntryHeading>
-      <SpokenArea topicId={note.topicId}><Markdown content={body || "Diese Notiz wartet noch auf deinen ersten Gedanken."} headingPrefix="pane-section" /></SpokenArea>
+      <SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="pane-section" /></SpokenArea>
       <EntrySources content={sources} />
+      <EntryPractice note={note} cards={cards} prompt={prompt} solution={solution} />
+      {next && <button type="button" className="sb-pane-next" onClick={onNext}><span><small>Als Nächstes</small><strong>{splitNoteTitle(next.title).head}</strong></span><ArrowRight size={20} aria-hidden="true" /></button>}
     </article>
     <aside className="sb-pane-side" aria-label="Zum Eintrag">
       {headings.length > 2 && <div className="entry-outline"><nav aria-label="In diesem Eintrag">{headings.filter(heading => heading.level < 4).map(heading => <button key={heading.id} type="button" className={heading.level > 2 ? "outline-subheading" : undefined} aria-current={active === heading.id ? "location" : undefined} onClick={() => jump(heading.id)}>{heading.title}</button>)}</nav></div>}
       <EntryCards cards={cards} />
       <RelatedEntries notes={relatedNotes(workspace.notes, note)} onOpen={openNote} />
     </aside>
-    {next && <button type="button" className="sb-pane-next" onClick={onNext}><span><small>Als Nächstes</small><strong>{splitNoteTitle(next.title).head}</strong></span><ArrowRight size={20} aria-hidden="true" /></button>}
   </div></section>;
 }

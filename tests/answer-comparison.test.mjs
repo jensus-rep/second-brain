@@ -5,6 +5,43 @@ import { recordCardReview } from "../lib/brain/learning-tutor.ts";
 import { answerComparisonInputSchema, answerComparisonResultSchema, answerResponseFingerprint,
   referenceAnswer, referenceAnswerComparison, comparisonForCardReview } from "../lib/brain/answer-comparison.ts";
 import { AnswerComparisonConflict, createAnswerComparisonRuntime } from "../lib/server/answer-comparison.ts";
+import { advanceGuide, guidePosition, guidedRoute, progressOf, startGuide, wordHints } from "../lib/brain/guided-reading.ts";
+
+test("guided reading resumes by section, checks the active source and never stores a draft", async () => {
+  const first = { id: "one", title: "Ein Projekt", content: "## Ziele\n" + "Ein Projekt hat ein Ziel. ".repeat(20) + "\n\n## Grenzen\n" + "Zeit und Budget sind begrenzt. ".repeat(20),
+    summary: "Ein Projekt hat ein Ziel.", topicId: null, archived: false, favorite: false, relatedIds: [], tags: [], createdAt: timestamp, updatedAt: timestamp };
+  const second = { ...first, id: "two" };
+  let w = startGuide(data({ notes: [first, second], cards: [card("card1", { noteId: first.id }), card("other")] }), { ids: ["one", "missing", "two"] });
+  const progress = () => guidePosition(w, first).progress;
+  assert.equal(progress().section, "Ziele");
+  assert.deepEqual(guidedRoute(w).ids, ["one", "two"]);
+  const initial = progress();
+  w = workspaceSchema.parse(advanceGuide(w, initial, "next"));
+  assert.equal(progress().phase, "check");
+  assert.equal(w.noteReads[0].section, "Ziele");
+  assert.throws(() => advanceGuide(w, initial, "next"));
+  const { runtime, state } = harness({ workspace: w });
+  const request = { noteId: "one", section: "Ziele", phase: "check", revision: 7, response: "Mein privater Entwurf" };
+  await assert.rejects(runtime("owner", { ...request, noteId: "two" }), AnswerComparisonConflict);
+  await assert.rejects(runtime("owner", { ...request, section: "Grenzen" }), AnswerComparisonConflict);
+  await assert.rejects(runtime("owner", { ...request, answer: "Fremde Antwort" }));
+  assert.equal(state.calls.length, 0);
+  assert.equal((await runtime("owner", request)).source, "llm");
+  assert.equal(JSON.parse(JSON.parse(state.calls[0][1].body).input).question, card().question);
+  assert.equal((await harness({ workspace: w, enabled: false }).runtime("owner", request)).source, "reference");
+  assert.equal(JSON.stringify(w).includes(request.response), false);
+  w = advanceGuide(w, progress(), "next");
+  assert.equal(progress().section, "Grenzen");
+  w = advanceGuide(w, progress(), "next");
+  w = advanceGuide(w, progress(), "next");
+  assert.equal(progress().phase, "apply");
+  w = workspaceSchema.parse(advanceGuide(w, progress(), "confident"));
+  assert.equal(progress().level, "confident");
+  assert.deepEqual(w.guidedReading.ids, ["two"]);
+  assert.equal(progressOf(w, { ...first, content: "Ganz anderer Inhalt" }), undefined);
+  assert.equal(progressOf(w, { ...first, favorite: true }).level, "confident");
+  assert.deepEqual(wordHints("Zeit und Budget", "Mein Budget"), { matched: ["Budget"], review: ["Zeit"] });
+});
 
 const timestamp = "2026-10-11T10:00:00.000Z";
 const card = (id = "card1", overrides = {}) => ({

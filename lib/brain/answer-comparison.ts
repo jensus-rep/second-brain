@@ -10,6 +10,11 @@ export const answerComparisonInputSchema = z.object({
   sessionId: id, cardId: id, response: z.string().trim().min(1).max(1500),
 }).strict();
 export type AnswerComparisonInput = z.infer<typeof answerComparisonInputSchema>;
+export const guideComparisonSchema = answerComparisonInputSchema.omit({ sessionId: true, cardId: true }).extend({
+  noteId: id, phase: z.enum(["check", "apply"]), section: z.string().max(200),
+}).strict();
+export const comparisonRequestSchema = z.union([answerComparisonInputSchema, guideComparisonSchema]);
+export type ComparisonRequest = z.infer<typeof comparisonRequestSchema>;
 
 export const answerComparisonSchema = z.object({
   source: z.enum(["llm", "reference"]),

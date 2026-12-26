@@ -56,7 +56,9 @@
 .diagram-zoom > img { width: 100%; min-height: 90px; max-height: 500px; object-fit: contain; }
 .diagram-loading { text-align: center; color: var(--muted-foreground); padding: 35px; font-size: 14px; }
 .diagram-error { color: var(--muted-foreground); font-size: 14px; line-height: 1.7; }.diagram-error > p { margin: 10px 0; }.diagram-error summary { cursor: pointer; }.diagram-error pre { font-size: 12px; white-space: pre-wrap; }
-.markdown-table-scroll { max-width: 100%; min-width: 0; overflow-x: auto; margin: 1.5em 0; }
+.markdown-table { container: md-table / inline-size; min-width: 0; margin: 1.5em 0; }
+.markdown-table-scroll { max-width: 100%; min-width: 0; overflow-x: auto; }
+.table-layout-toggle { display: none; }
 .markdown-table-scroll:focus-visible { outline: 2px solid var(--accent-emphasis); outline-offset: 3px; }
 .markdown-table-scroll table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.6; text-align: left; }
 .markdown-table-scroll th, .markdown-table-scroll td { min-width: 8rem; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
@@ -64,6 +66,25 @@
 .markdown-table-scroll th { color: var(--foreground); font-weight: 650; border-bottom: 2px solid var(--border); }
 .markdown-table-scroll th:first-child, .markdown-table-scroll td:first-child { padding-left: 0; }
 .markdown-table-scroll th:last-child, .markdown-table-scroll td:last-child { padding-right: 0; }
+.markdown-table-scroll tbody tr:nth-child(even) { background: var(--k-soft); }
+@container md-table (width < 36rem) {
+  .table-layout-toggle:has(+ .markdown-table-scroll td[data-label]) {
+    display: flex; align-items: center; gap: 7px; min-height: 44px; margin-left: auto;
+    color: var(--foreground-soft); font-size: .875rem; font-weight: 550;
+  }
+  .markdown-table-scroll:not([data-grid]):has(td[data-label]) {
+    & table, & tbody, & tr, & td { display: block; width: 100%; }
+    & thead:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & tbody { display: grid; gap: 14px; }
+    & tr { background: white; border: 1px solid var(--border); border-radius: 14px; }
+    & td { min-width: 0; padding: 10px 14px; overflow-wrap: anywhere; text-align: left !important; }
+    & td:first-child { border-radius: 13px 13px 0 0; background: var(--k-soft); font-weight: 600; }
+    & td:last-child { border-bottom: 0; }
+    & td::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--foreground-soft); font-size: .8125rem; font-weight: 550; }
+    & td:empty::after { content: "–"; }
+    & td code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
+}
 .prose-brain input[type="checkbox"] { margin-right: 8px; }.prose-brain hr { border-top: 1px solid var(--border); margin: 22px 0; }
 .flashcards-intro { display: flex; justify-content: space-between; align-items: center; gap: 30px; padding: 30px 32px; border: 1px solid var(--accent); background: linear-gradient(115deg,var(--accent),var(--surface-subtle)); border-radius: 15px; margin-bottom: 34px; }
 .flashcards-intro .eyebrow { font-size: 11px; color: var(--muted-foreground); margin-bottom: 13px; }

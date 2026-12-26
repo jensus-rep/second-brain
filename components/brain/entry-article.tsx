@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { ChevronDown, FileText, Link2 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { splitSources } from "@/lib/brain/content-blocks";
+import { entryTask } from "@/lib/brain/entry-practice";
 import { imageShape, leadImage, rememberShape } from "@/lib/brain/media";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import type { Note } from "@/lib/brain/model";
@@ -13,7 +14,7 @@ import { Figure } from "./visual";
 /** What an entry is made of: the title image, the text and its sources. */
 export function entryParts(content: string) {
   const split = splitSources(content), cover = leadImage(split.body);
-  return { body: cover ? cover.rest : split.body, sources: split.sources, cover };
+  return { ...entryTask(cover ? cover.rest : split.body), sources: split.sources, cover };
 }
 
 export const relatedNotes = (notes: Note[], note: Note) => notes.filter(item => note.relatedIds.includes(item.id) || item.relatedIds.includes(note.id));

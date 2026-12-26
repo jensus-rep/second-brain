@@ -23,7 +23,9 @@ try {
   const nextNote = { ...base, id: crypto.randomUUID(), title: "QA Nächster Leseeintrag", topicId: topic.id, tags: [], content: "## Nächster Gedanke\n\n" + "Eine weitere Erklärung zum gemeinsamen Thema.\n\n".repeat(24) };
   const archived = { ...base, id: crypto.randomUUID(), title: "QA Archivgedanke", content: "Archivierter Eintrag.", topicId: null, archived: true, tags: ["nurimarchiv"] };
   const collection = { id: crypto.randomUUID(), title: "QA Lesereihenfolge", description: "Eine gezielte Auswahl in eigener Reihenfolge.", noteIds: [nextNote.id, note.id], cardIds: [], questionIds: [], pathIds: [] };
-  assert.equal((await page.request.put(origin + "/api/brain", { headers: { Origin: origin }, data: { revision: snapshot.revision, workspace: { ...snapshot.workspace, topics: [...snapshot.workspace.topics, topic], notes: [...snapshot.workspace.notes, note, second, nextNote, archived], learningCollections: [...snapshot.workspace.learningCollections, collection] } } })).status(), 200);
+  note.content += "\n\n> **Deine Aufgabe:** Beschreibe einen Anwendungsfall.";
+  const card = { id: crypto.randomUUID(), question: "Was ist der erste Schritt?", answer: "Den Fall eingrenzen.", noteId: note.id, dueAt: now, intervalDays: 0, reviews: 0 };
+  assert.equal((await page.request.put(origin + "/api/brain", { headers: { Origin: origin }, data: { revision: snapshot.revision, workspace: { ...snapshot.workspace, topics: [...snapshot.workspace.topics, topic], notes: [...snapshot.workspace.notes, note, second, nextNote, archived], cards: [...snapshot.workspace.cards, card], learningCollections: [...snapshot.workspace.learningCollections, collection] } } })).status(), 200);
   await page.reload({ waitUntil: "networkidle" });
   await mkdir(".sites-runtime/qa", { recursive: true });
 
@@ -33,6 +35,12 @@ try {
   // A topic opens as a Gebiet: its entries on the left, the chosen one beside them.
   const area = page.getByRole("region", { name: topic.title, exact: true }), pane = page.getByRole("region", { name: "Eintrag", exact: true });
   await expect(area.locator(".sb-entry")).toHaveCount(2);
+  await area.locator(".sb-entry").filter({ hasText: note.title }).click();
+  await pane.getByRole("button", { name: "Aufgabe starten" }).click();
+  await pane.getByRole("button", { name: "Mündlich beantwortet" }).click();
+  await pane.getByRole("button", { name: "Abschließen", exact: true }).click();
+  await pane.locator(".sb-pane-next").click();
+  await expect(pane.getByRole("article", { name: nextNote.title })).toBeVisible();
   const openEntry = async title => { await area.locator(".sb-entry").filter({ hasText: title }).click(); await expect(pane.getByRole("article", { name: title, exact: true })).toBeVisible(); await pane.getByRole("button", { name: /^Lesemodus/ }).click(); };
   await openEntry(note.title);
   let reader = page.getByRole("dialog", { name: note.title, exact: true });
@@ -113,6 +121,27 @@ try {
   await reader.locator(".mobile-outline nav button").last().click();
   assert.equal(await page.evaluate(() => document.activeElement?.id), ids.at(-1));
   const mobileNext = reader.getByRole("button", { name: `Nächsten Eintrag öffnen: ${nextNote.title}`, exact: true });
+  const practice = reader.locator(".entry-practice");
+  await expect(practice).toContainText("Beschreibe einen Anwendungsfall.");
+  await practice.getByRole("button", { name: "Aufgabe starten" }).click();
+  const draft = practice.getByRole("textbox");
+  await expect(draft).toBeFocused();
+  await draft.fill("Mein Beispiel");
+  await draft.press("ArrowLeft");
+  await practice.getByRole("button", { name: "Zum Selbstcheck" }).click();
+  await expect(practice).toContainText("Selbstcheck");
+  await practice.getByRole("button", { name: "Überarbeiten" }).click();
+  await expect(draft).toHaveValue("Mein Beispiel");
+  await practice.getByRole("button", { name: "Zum Selbstcheck" }).click();
+  await practice.getByRole("button", { name: "Mit Lernkarten vertiefen" }).click();
+  await expect(practice).toContainText(card.question);
+  await expect(practice).not.toContainText(card.answer);
+  await expect(draft).toHaveValue("");
+  await practice.getByRole("button", { name: "Mündlich beantwortet" }).click();
+  await expect(practice).toContainText(card.answer);
+  await practice.getByRole("button", { name: "Abschließen", exact: true }).click();
+  await expect(practice).toContainText("Übung abgeschlossen");
+  await page.screenshot({ path: ".sites-runtime/qa/entry-done-mobile.png" });
   await mobileNext.scrollIntoViewIfNeeded();
   const nextBounds = await mobileNext.boundingBox();
   const actionsBounds = await reader.locator(".reader-mobile-actions").boundingBox();
@@ -120,6 +149,7 @@ try {
   await expect(page).toHaveURL(origin + "/#note=" + note.id);
   await mobileNext.click();
   await expect(nextReader).toBeVisible();
+  await expect(nextReader.getByRole("button", { name: "Aufgabe starten" })).toBeVisible();
   await expect.poll(() => nextReader.locator(".entry-scroll").evaluate(element => element.scrollTop)).toBe(0);
   await expect(nextReader.locator(".entry-article")).toBeFocused();
   await expect(page).toHaveURL(origin + "/#note=" + nextNote.id);

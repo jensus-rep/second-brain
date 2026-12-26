@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getSessionUser, sameOrigin } from "@/lib/server/auth";
 import { readWorkspace, readWorkspaceRevision } from "@/lib/brain/storage";
-import { answerComparisonInputSchema } from "@/lib/brain/answer-comparison";
+import { comparisonRequestSchema } from "@/lib/brain/answer-comparison";
 import { AnswerComparisonConflict, createAnswerComparisonRuntime } from "@/lib/server/answer-comparison";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return response({ error: "Ungültiger Ursprung." }, 403);
   if (!request.headers.get("content-type")?.includes("application/json")) return response({ error: "JSON erwartet." }, 415);
   try {
-    const input = answerComparisonInputSchema.parse(JSON.parse(await readInput(request)));
+    const input = comparisonRequestSchema.parse(JSON.parse(await readInput(request)));
     return response(await compare(user.userId, input));
   } catch (error) {
     if (error instanceof RequestTooLarge) return response({ error: "Die Anfrage ist zu groß." }, 413);

@@ -13,6 +13,7 @@ import { findStop, type CourseStop } from "@/lib/brain/area-course";
 import { cardStatusIndex, studyRound } from "@/lib/brain/card-status";
 import { chronological, noteDates } from "@/lib/brain/content-blocks";
 import { dailyTopics } from "@/lib/brain/daily-package";
+import { startGuide } from "@/lib/brain/guided-reading";
 import { roundTopic } from "@/lib/brain/daily-round";
 import type { LanguageCourse } from "@/lib/brain/language-course";
 import { areaTopicId, languageAreas } from "@/lib/brain/languages";
@@ -57,6 +58,7 @@ const CourseLessonView = dynamic(() => load.lesson().then(m => m.CourseLessonVie
 const AreaView = dynamic(() => load.area().then(m => m.AreaView), { loading: ViewLoading });
 const SearchDialog = dynamic(() => load.search().then(m => m.SearchDialog));
 const NoteReader = dynamic(() => load.reader().then(m => m.NoteReader));
+const GuidedReader = dynamic(() => import("./guided-reader").then(m => m.GuidedReader));
 const Flashcards = dynamic(() => load.cards().then(m => m.Flashcards), { loading: ViewLoading });
 const FlashcardEditor = dynamic(() => load.cards().then(m => m.FlashcardEditor));
 const Quizzes = dynamic(() => load.quizzes().then(m => m.Quizzes), { loading: ViewLoading });
@@ -128,6 +130,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const [library, setLibrary] = useState<LibraryFilter>(ALL_ENTRIES);
   const [preview, setPreview] = useState<EntryRequest | null>(null);
   const [sequence, setSequence] = useState<string[]>();
+  const [guidedId, setGuidedId] = useState<string>();
   const [readerDirection, setReaderDirection] = useState<"forward" | "backward">();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [search, setSearch] = useState<{ open: boolean; preset: { query: string } | null }>({ open: false, preset: null });
@@ -311,7 +314,17 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     openTutor: () => openTutor(), search: openSearch, draftNote: (title, content) => newNote(view === "area" ? route.topicId : null, { title, content }) });
 
   const status = useMemo(() => cardStatusIndex(w, clock), [w, clock]);
-  const knowledge: KnowledgeApi = { workspace: w, status, openNote: (id, ids) => openNote(id, ids), previewNote, studyNotes, studyCards, openLesson };
+  async function guide(id: string, ids?: string[], pathId?: string) {
+    const target = w.notes.find(item => item.id === id);
+    if (!target || saving) return;
+    const list = readingOrder(w.notes, target, ids ?? (noteId === id ? sequence : undefined)).map(item => item.id);
+    const selection = { ids: list.slice(list.indexOf(id)), pathId: pathId ?? (view === "paths" ? route.pathId : undefined) };
+    if (await save(state => startGuide(state, selection), "")) {
+      setPreview(null);
+      setGuidedId(id);
+    }
+  }
+  const knowledge: KnowledgeApi = { workspace: w, save, saving, guide, status, openNote: (id, ids) => openNote(id, ids), previewNote, studyNotes, studyCards, openLesson };
   const shell: ShellApi = {
     go, leave, openLibrary, openSearch: () => openSearch(), openTransfer: () => setShowTransfer(true), openKeys: () => setShowKeys(true),
     signOut() { if (answersOpen.current) toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde."); else void signOut(); }, transferDisabled: answersPending,
@@ -348,7 +361,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   }
   function content(): ReactNode {
     switch (view) {
-      case "home": return <KnowledgeLandscape workspace={w} onReady={landscape.showMap} onNewNote={() => newNote()}
+      case "home": return <KnowledgeLandscape workspace={w} now={clock} onReady={landscape.showMap} onNewNote={() => newNote()}
         today={daily && (daily.status.stage !== "ready" || daily.status.proposal) ? { label: daily.round.finished ? "Für heute geschafft" : `Heute: ${roundTopic(w, daily.status)}`, done: daily.round.finished } : null} />;
       case "today": return today();
       // Without a round to go on with, the course of the language or Heute offers the next one.
@@ -406,7 +419,9 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     {!focused && <BottomBar view={view} />}
     <Toaster position="bottom-right" richColors />
     <EntrySheet request={preview} onClose={() => setPreview(null)} />
-    {note && editor?.kind !== "note" && editor?.kind !== "card" && <NoteReader key={note.id} note={note} direction={readerDirection} nextNote={order[position + 1]} previousNote={order[position - 1]} position={position < 0 || order.length < 2 ? undefined : { index: position + 1, total: order.length }}
+    {guidedId && <GuidedReader key={guidedId} id={guidedId} revision={brain.revision} onClose={() => setGuidedId(undefined)} />}
+    {!guidedId && note && editor?.kind !== "note" && editor?.kind !== "card" && <NoteReader key={note.id} note={note} direction={readerDirection} nextNote={order[position + 1]} previousNote={order[position - 1]} position={position < 0 || order.length < 2 ? undefined : { index: position + 1, total: order.length }}
+      objective={view === "paths" ? w.paths.find(path => path.id === route.pathId)?.steps.find(step => step.noteId === note.id)?.objective : undefined}
       closeLabel={focused || LEARNING_VIEWS.has(view) ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={closeNote} onOpen={openNote} onTurn={id => openNote(id, undefined, true)} from={w.notes.find(item => item.id === fromId)} onBack={backToNote} onEdit={() => setEditor({ kind: "note", note })} onFlashcard={() => newCard(note)}
       onFavorite={() => changeNote(note, { favorite: !note.favorite }, note.favorite ? "Favorit entfernt" : "Als Favorit gespeichert")} onArchive={() => changeNote(note, { archived: !note.archived }, note.archived ? "Notiz wiederhergestellt" : "Notiz archiviert")}
       onTopic={openArea} onTag={tag => openLibrary({ tag, state: note.archived ? "archive" : "all" })} />}

@@ -157,6 +157,14 @@ export const languageRoundSchema = z.object({
   }
 });
 export const noteReadSchema = z.object({ noteId: id, section: z.string().max(200), readAt: z.string().datetime() });
+export const entryProgressSchema = z.object({
+  id, version: z.string().regex(/^[a-f0-9]{16}$/), section: z.string().max(200),
+  phase: z.enum(["read", "check", "apply", "done"]),
+  level: z.enum(["started", "read", "practiced", "confident"]),
+  support: z.literal(true).optional(),
+  reviews: z.array(z.object({ section: z.string().max(200), kind: z.enum(["check", "apply"]), due: calendarDate }))
+    .max(1000).refine(items => new Set(items.map(item => JSON.stringify([item.section, item.kind]))).size === items.length).optional(),
+});
 export const tutorWeekSchema = z.object({
   startedOn: calendarDate, collectionId: id.nullable(), subject: title,
   checkpointQuestionIds: z.array(id).min(1).max(6),
@@ -296,6 +304,8 @@ export const workspaceSchema = z.object({
   // The latest round of every language.
   languageRounds: z.array(languageRoundSchema).max(20).optional(),
   noteReads: z.array(noteReadSchema).max(1000).optional(),
+  entryProgress: z.array(entryProgressSchema).max(1000).refine(rows => new Set(rows.map(row => row.id)).size === rows.length).optional(),
+  guidedReading: z.object({ ids: z.array(id).min(1).max(1000), pathId: id.optional() }).optional(),
   cardReviewDays: z.array(cardReviewDaySchema).max(3000).optional(),
   cardReviewEvents: z.array(cardReviewEventSchema).max(1500).optional(),
   tutorCheckpointDecisions: z.array(tutorCheckpointDecisionSchema).max(300).optional(),
@@ -387,6 +397,7 @@ export const workspaceSchema = z.object({
 });
 export type Topic = z.infer<typeof topicSchema>;
 export type Note = z.infer<typeof noteSchema>;
+export type EntryProgress = z.infer<typeof entryProgressSchema>;
 export type LearningPath = z.infer<typeof pathSchema>;
 export type Flashcard = z.infer<typeof flashcardSchema>;
 export type FlashcardPriority = NonNullable<Flashcard["priority"]>;

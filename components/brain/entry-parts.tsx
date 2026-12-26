@@ -18,10 +18,41 @@ import { getTopicAncestors } from "@/lib/brain/topics";
 import { cn } from "@/lib/utils";
 import { FigureThumb } from "./diagram";
 import { useKnowledge } from "./knowledge-context";
+import { guidedRoute, guidePosition, progressOf } from "@/lib/brain/guided-reading";
 import { PracticeButton } from "./lesson";
 import { Markdown } from "./markdown";
 import { SideSheet } from "./side-sheet";
 
+const levels = { started: "Begonnen", read: "Gelesen", practiced: "Geübt", confident: "Sicher verstanden" };
+
+export function GuideResume() {
+  const { workspace, guide, saving } = useKnowledge()!;
+  const route = guidedRoute(workspace);
+  const resume = workspace.notes.find(note => note.id === route?.ids[0]);
+  if (!resume || !route) return null;
+  const { index, sections, progress } = guidePosition(workspace, resume);
+  const label = progress.support ? "Noch einmal üben" : progress.phase === "apply" ? "Anwendung" : progress.phase === "check" ? "Verständnisfrage" : "Abschnitt";
+  return <section className="guide-resume" aria-label="Geführtes Lernen">
+    <div><small>{progress.phase === "apply" ? label : `${label} ${index + 1} von ${sections.length}`}</small>
+      <strong>{resume.title}</strong></div>
+    <Button disabled={saving} onClick={() => guide(resume.id, route.ids, route.pathId)}>Weiterlernen</Button>
+  </section>;
+}
+
+export function EntryLevel({ note }: { note: Note }) {
+  const { workspace } = useKnowledge()!;
+  const progress = progressOf(workspace, note), level = progress?.level;
+  return <span className="entry-level" data-level={level}>{progress?.reviews?.length ? "Zum Wiederholen" : level ? levels[level] : "Noch nicht begonnen"}</span>;
+}
+
+export function GuideButton({ note, sequence }: { note: Note; sequence?: string[] }) {
+  const { workspace, guide, saving } = useKnowledge()!;
+  if (note.archived) return null;
+  const saved = progressOf(workspace, note);
+  return <Button variant="outline" type="button" disabled={saving} onClick={() => guide(note.id, sequence)}>
+    {saved?.phase === "done" ? "Erneut lernen" : saved ? "Weiterlernen" : "Geführt lernen"}
+  </Button>;
+}
 /** Dark for secure cards, grey for cards being learned; the rest is new. */
 export function CardBar({ status, className }: { status: CardStatus; className?: string }) {
   const { cards, fresh, secure } = status, learning = cards - fresh - secure;
@@ -82,6 +113,7 @@ function EntryPreview({ note, sequence, cardId }: { note: Note; sequence?: strin
     {subtitle && <p className="sb-preview-subtitle">{subtitle}</p>}
     <p className="sb-preview-text">{note.summary || noteExcerpt(note.content)}</p>
     <div className="sb-preview-actions">
+      <GuideButton note={note} sequence={sequence} />
       <PracticeButton note={note} />
       <Button variant={languageOf(workspace, note.topicId) || noteLessons(note).length ? "outline" : "default"} onClick={() => openNote(note.id, sequence)}>Lesen <em>{readingMinutes(note.content)} Min.</em></Button>
       {cards.length > 0 && <Button variant="outline" onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}

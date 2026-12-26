@@ -2,6 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { areaChain, areaTimeline, blockKind, chronological, decisionState, fencedBlocks, noteDates, parseBlock, splitSources, termOrigins } from "../lib/brain/content-blocks.ts";
 import { imageShape, leadImage, noteByline, rememberShape } from "../lib/brain/media.ts";
+import { entryTask } from "../lib/brain/entry-practice.ts";
+
+test("reading practice separates a standalone task without changing examples or adjacent sections", () => {
+  const example = "```md\n> **Deine Aufgabe:** Beispiel\n```";
+  const task = "> **Deine Aufgabe (Kursübung):** Nenne **zwei** Gründe.";
+  const result = entryTask([example, task, "## Danach\nText"].join("\r\n\r\n"));
+  assert.equal(result.prompt, "Nenne **zwei** Gründe.");
+  assert.ok(result.body.includes(example) && result.body.includes("## Danach"));
+  assert.equal(entryTask(example).prompt, undefined);
+  assert.equal(entryTask(task + "\n> Weiter").prompt, undefined);
+  const exercise = "## Aktiv üben\n\n1. Übersetze.\n\n**Musterlösungen:** 1. *Ja.*\n\nWeitere Hinweise.";
+  assert.deepEqual(entryTask(exercise), { body: exercise, prompt: "1. Übersetze.", solution: "1. *Ja.*" });
+  assert.equal(entryTask(exercise.replace("Musterlösungen", "Lösung")).solution, "1. *Ja.*");
+  assert.equal(entryTask("**Deine Aufgabe**: Erkläre das.").prompt, "Erkläre das.");
+});
 
 const chain = { begriffe: [{ name: "Frage", typ: "konstrukt", text: "Roter Faden" }], stationen: [
   { id: "1", titel: "Fragen", thema: "sub", ergebnis: ["Frage"] },

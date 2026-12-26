@@ -14,7 +14,8 @@ import { areaTopicId } from "@/lib/brain/languages";
 import type { RoundStepId } from "@/lib/brain/rounds";
 import type { ThinkingFocus } from "@/lib/brain/model";
 import { AreaCourseRows, type AreaCourseActions } from "./area-course";
-import { CardBar, EntryPicture } from "./entry-parts";
+import { CardBar, EntryPicture, GuideResume } from "./entry-parts";
+import { GuideReviews } from "./guide-reviews";
 import { useKnowledge } from "./knowledge-context";
 import { CourseList, type StartLanguage } from "./language-course";
 import { StartButton, Stations } from "./round-parts";
@@ -49,6 +50,8 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
   const next = status.nextTopicId === status.topicId ? "" : `: ${roundTopic(workspace, { topicId: status.nextTopicId })}`;
   return <div className="sb-today">
     <PageHead title="Heute"><TopicChoice areas={areas.map(area => ({ ...area, focused: area.focused && chosen }))} topicId={status.topicId} onChoose={chooseTopic} onFocus={changeFocus} /></PageHead>
+    <GuideResume />
+    <GuideReviews now={now} />
     <div className="sb-day">
       <section className={"sb-round-card" + (reading ? " is-pictured" : "")} aria-label="Runde für heute">
         {/* Rated cards come back on their own day; everything else can be looked at again. */}

@@ -13,7 +13,7 @@ import type { Route } from "@/lib/brain/routes";
 import { fold, searchTerms } from "@/lib/brain/search-all";
 import { flattenTopics, getTopicAncestors, getTopicDescendantIds } from "@/lib/brain/topics";
 import { EntryPane } from "./entry-pane";
-import { CardBar, CardCount, EntryThumb } from "./entry-parts";
+import { CardBar, CardCount, EntryLevel, EntryThumb } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { useShell } from "./shell";
 import { usePlace } from "./use-place";
@@ -117,7 +117,7 @@ function Branch({ folder, now, wide, selectedId, onSelect, listRef }: { listRef:
       {group.notes.map(note => { const { head, subtitle } = splitNoteTitle(note.title);
         return <button key={note.id} type="button" className="sb-entry" data-reader-entry={wide ? undefined : note.id} aria-pressed={wide ? selectedId === note.id : undefined}
           onClick={() => wide ? onSelect(note.id) : previewNote(note.id, { sequence: folder.notes.map(item => item.id) })}>
-          <span><strong>{head}</strong>{subtitle && <small>{subtitle}</small>}</span>
+          <span><strong>{head}</strong>{subtitle && <small>{subtitle}</small>}<EntryLevel note={note} /></span>
           <small><CardCount status={status.ofNote(note.id)} /></small>
           {!wide && <ChevronRight size={17} aria-hidden="true" />}
         </button>; })}

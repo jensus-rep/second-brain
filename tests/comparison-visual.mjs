@@ -57,14 +57,19 @@ try {
     await page.setViewportSize({ width, height: 1000 });
     assert.equal(await reader.locator(".entry-scroll").evaluate(element => element.scrollWidth > element.clientWidth), false, `No horizontal overflow at ${width}px`);
     await expect(reader.locator(".markdown-table-scroll").first()).toBeVisible();
-    assert.ok(await reader.locator("table th").first().evaluate(element => element.getBoundingClientRect().width >= 127), `Columns remain readable at ${width}px`);
-    if (width === 320) {
+    if (width <= 390) {
       const scroller = reader.locator(".markdown-table-scroll").first();
+      assert.equal(await scroller.evaluate(element => element.scrollWidth > element.clientWidth), false, "Rows fit without sideways scrolling");
+      await expect(scroller.locator("td").nth(1)).toHaveAttribute("data-label", "Erklärung");
+      await expect(scroller.locator("td").first()).toHaveCSS("display", "block");
+      await expect(reader.locator("table").last().locator("td").first()).toHaveAttribute("data-label", "Spalte 1");
+      await reader.getByRole("button", { name: "Als Tabelle anzeigen" }).first().click();
       assert.equal(await scroller.evaluate(element => element.scrollWidth > element.clientWidth), true, "Wide tables scroll within the article");
       await scroller.focus();
       await page.keyboard.press("ArrowRight");
       await expect.poll(() => scroller.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
-    }
+      await reader.getByRole("button", { name: "Als Liste anzeigen" }).first().click();
+    } else assert.ok(await reader.locator("table th").first().evaluate(element => element.getBoundingClientRect().width >= 127), `Columns remain readable at ${width}px`);
     if (width === 390 || width === 1440) await reader.locator(".entry-scroll").screenshot({ path: `.sites-runtime/qa/comparison-${width}.png` });
   }
   await reader.getByRole("button", { name: "Bearbeiten", exact: true }).click();

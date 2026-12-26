@@ -7,7 +7,8 @@ import type { Workspace } from "@/lib/brain/model";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { knowledgeMap, layoutAreas, packCircles, shortTitle } from "@/lib/brain/knowledge-map";
 import { cn } from "@/lib/utils";
-import { isDarkShare, shareColor } from "./entry-parts";
+import { GuideResume, isDarkShare, shareColor } from "./entry-parts";
+import { GuideReviews } from "./guide-reviews";
 import { PageHead, ViewLink } from "./shell";
 
 const NUMBERS = ["kein", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
@@ -61,7 +62,8 @@ function revealMap(svg: SVGSVGElement) {
 }
 
 /** The start page: every Gebiet is a ring, every folder a circle in it, and each of them opens with one tap. */
-export function KnowledgeLandscape({ workspace, today, onNewNote, onReady }: {
+export function KnowledgeLandscape({ workspace, today, now, onNewNote, onReady }: {
+  now: number;
   workspace: Workspace; today: { label: string; done: boolean } | null; onNewNote: () => void;
   onReady: (svg: SVGSVGElement, data: ReturnType<typeof knowledgeMap>) => boolean;
 }) {
@@ -101,6 +103,8 @@ export function KnowledgeLandscape({ workspace, today, onNewNote, onReady }: {
         {today && <Button asChild className="landscape-today"><ViewLink to={{ view: "today" }}><span>{today.label}</span>{today.done ? <Check size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}</ViewLink></Button>}
       </div>
     </PageHead>
+    <GuideResume />
+    <GuideReviews now={now} dueOnly />
     {count > 0 && <>
       <svg ref={svgRef} className="landscape-map" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Alle Gebiete"
         onFocusCapture={event => {

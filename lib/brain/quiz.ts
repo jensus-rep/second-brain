@@ -1,7 +1,7 @@
 import type { LearningReminder, QuizQuestion, QuizRun, Workspace } from "./model.ts";
 
 export const difficultyLabels = ["", "Grundlagen", "Anwendung", "Transfer"];
-export function isCorrect(question: QuizQuestion, selected: string[]) {
+export function isCorrect(question: Pick<QuizQuestion, "correctOptionIds">, selected: string[]) {
   return selected.length === question.correctOptionIds.length && question.correctOptionIds.every(id => selected.includes(id));
 }
 const key = (subject: string, concept: string) => `${subject.trim().toLocaleLowerCase("de")}::${concept.trim().toLocaleLowerCase("de")}`;
