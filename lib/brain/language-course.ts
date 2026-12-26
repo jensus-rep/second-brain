@@ -222,7 +222,7 @@ export function finishLanguageTask(workspace: Workspace, roundId: string, done: 
 }
 /** The tick of a learning path. In the course it also passes over a step that is known already, or closes a round that only waits for its task. */
 export const tickStep = (workspace: Workspace, stepId: string, done: boolean, now = new Date()): Workspace => settleLanguageRounds(withTick(workspace, stepId, done), now);
-function withTick(workspace: Workspace, stepId: string, done: boolean): Workspace {
+export function withTick(workspace: Workspace, stepId: string, done: boolean): Workspace {
   if (workspace.completedStepIds.includes(stepId) === done || !workspace.paths.some(path => path.steps.some(step => step.id === stepId))) return workspace;
   return { ...workspace, completedStepIds: done ? [...workspace.completedStepIds, stepId] : workspace.completedStepIds.filter(id => id !== stepId) };
 }

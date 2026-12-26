@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { rootTopicId } from "@/lib/brain/areas";
 import { answerDailyQuestion, dailyPackageStatus, markDailyReading, setDailyFocus, setDailyTopic, startDailyPackage, type DailyStatus } from "@/lib/brain/daily-package";
 import { dailyRound, type DailyRound } from "@/lib/brain/daily-round";
+import { areaCourses, finishLesson, type AreaCourse } from "@/lib/brain/area-course";
 import { answerLanguageQuestion, finishLanguageTask, languageCourse, markLanguageReading, startLanguageRound, tickStep, type LanguageCourse } from "@/lib/brain/language-course";
 import { languageAreas } from "@/lib/brain/languages";
 import type { Workspace } from "@/lib/brain/model";
@@ -70,6 +71,18 @@ export type LanguageState = {
   answer: (roundId: string, questionId: string, optionIds: string[]) => void; finishTask: (roundId: string, done: boolean) => void;
   tick: (stepId: string, done: boolean) => void;
 };
+
+export type LessonState = { courses: AreaCourse[]; finish: (id: string, missed: number, exercises: number) => void; tick: (stepId: string, done: boolean) => void };
+
+/** The courses of the Gebiete that hold lessons. Without a place that shows them there are none. */
+export function useLessons({ workspace, store }: RoundSteps, shown: boolean): LessonState {
+  const courses = useMemo(() => shown ? areaCourses(workspace) : [], [shown, workspace]);
+  return {
+    courses,
+    finish(id, missed, exercises) { const at = clock(); void store(state => finishLesson(state, id, missed, exercises, at)); },
+    tick(stepId, done) { const at = clock(); void store(state => tickStep(state, stepId, done, at)); },
+  };
+}
 
 /** The language courses: all of them, or those that belong to one folder. Without a place that shows them there are none. */
 export function useLanguages({ workspace, store }: RoundSteps, now: number, place: "all" | { topicId: string } | null): LanguageState {

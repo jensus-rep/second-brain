@@ -31,7 +31,7 @@ const SECTIONS: { view: BrainView; label: string; icon: LucideIcon }[] = [
   { view: "library", label: "Bibliothek", icon: Library },
 ];
 // A Gebiet opens from the map, a round from Heute. The tools behind the account button belong to no section.
-const sectionOf = (view: BrainView): BrainView => view === "area" ? "home" : view === "round" ? "today" : view;
+const sectionOf = (view: BrainView): BrainView => view === "area" ? "home" : view === "round" || view === "lesson" ? "today" : view;
 
 /** The tools for keeping the collection in order; learning itself starts from the three sections. */
 const TOOLS: { view: BrainView; label: string; icon: LucideIcon }[] = [

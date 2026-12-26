@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { decisionState, parseBlock, type BlockKind, type Decision, type Sentences, type Simulation, type Sorting, type TimelineBlock } from "@/lib/brain/content-blocks";
 import type { Figure } from "@/lib/brain/figure-schema";
+import { stepMinutes, type CourseLesson } from "@/lib/brain/course-lesson";
 import { ChainView } from "./chain";
+import { LessonCard } from "./course-lesson";
 import { FigureBlock } from "./diagram";
 import { useSpoken } from "./spoken";
 import { TimelineInNote } from "./timeline";
@@ -14,6 +16,7 @@ export function LearningBlock({ kind, source }: { kind: BlockKind; source: strin
   const parsed = useMemo(() => parseBlock(kind, source), [kind, source]);
   if (!parsed.ok) return <div className="learning-block-error" role="note"><p>{parsed.error}</p><pre>{source}</pre></div>;
   if (kind === "schaubild") return <FigureBlock figure={parsed.data as Figure} />;
+  if (kind === "lektion") { const { id, titel, ziel, schritte } = parsed.data as CourseLesson; return <LessonCard id={id} title={titel} goal={ziel} minutes={stepMinutes(schritte)} />; }
   return <div className={"learning-block is-" + kind}>
     {kind === "kette" ? <ChainView chain={parsed.data as Extract<typeof parsed.data, { stationen: unknown }>} />
       : kind === "entscheidung" ? <DecisionBlock data={parsed.data as Decision} />

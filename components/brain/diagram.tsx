@@ -105,18 +105,18 @@ function Zoomable({ preview, viewer, title = "Diagramm" }: { preview: ReactNode;
 
 const THUMB_WIDTH = 380;
 /** A figure as a small picture: the whole drawing, fitted into its frame. */
-export const FigureThumb = memo(function FigureThumb({ source }: { source: string }) {
+export const FigureThumb = memo(function FigureThumb({ source, figure }: { source?: string; figure?: Figure }) {
   const frameRef = useRef<HTMLSpanElement>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   useEffect(() => {
-    const parsed = parseBlock("schaubild", source), frame = frameRef.current;
-    if (!parsed.ok || !frame) return;
+    const parsed = source ? parseBlock("schaubild", source) : null, shown = figure ?? (parsed?.ok ? parsed.data as Figure : null), frame = frameRef.current;
+    if (!shown || !frame) return;
     let active = true;
     const family = getComputedStyle(frame).fontFamily;
-    const draw = () => { if (active) setDrawing(drawFigure(parsed.data as Figure, THUMB_WIDTH, measureIn(family))); };
+    const draw = () => { if (active) setDrawing(drawFigure(shown, THUMB_WIDTH, measureIn(family))); };
     void fontReady(family).then(draw, draw);
     return () => { active = false; };
-  }, [source]);
+  }, [source, figure]);
   return <span ref={frameRef} className="figure-thumb" aria-hidden="true">{drawing && <DrawingImage drawing={drawing} width="100%" height="100%" />}</span>;
 });
 

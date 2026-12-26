@@ -1,11 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CardStatus } from "@/lib/brain/card-status";
 import { useMedia } from "@/hooks/use-media";
 import { formatNumber, plural } from "@/lib/brain/format";
-import type { CourseRound, CourseStage, CourseUnit, LanguageCourse } from "@/lib/brain/language-course";
+import type { CourseRound, CourseUnit, LanguageCourse } from "@/lib/brain/language-course";
 import type { RoundStepId } from "@/lib/brain/rounds";
 import { CardBar } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
@@ -23,16 +24,16 @@ function roundTitle(round: CourseRound | null): string {
 }
 
 /** The stages as rows of parts, one for each step: dark once it is done, grey as soon as it was begun. */
-export function StageBars({ stages }: { stages: CourseStage[] }) {
+export function StageBars({ stages }: { stages: { id: string; title: string; units: { id: string; done: boolean; begun?: boolean }[]; done: number }[] }) {
   return <ul className="sb-stage-bars">{stages.map(({ id, title, units, done }) => <li key={id}>
     <span>{title}</span><span role="img" aria-label={`${done} von ${units.length} geschafft`}>{units.map(unit => <i key={unit.id} className={unit.done ? "is-done" : unit.begun ? "is-begun" : undefined} />)}</span>
   </li>)}</ul>;
 }
 
 /** Every language with the step it is at, how far its sentences are and the way into its next round. On its own page each shows its stages, with all steps where there is room. */
-export function CourseList({ courses, onStart, onTick }: { courses: LanguageCourse[]; onStart: StartLanguage; onTick?: LanguageState["tick"] }) {
+export function CourseList({ courses, onStart, onTick, children }: { courses: LanguageCourse[]; onStart: StartLanguage; onTick?: LanguageState["tick"]; children?: ReactNode }) {
   const roomy = useMedia("(width >= 1240px)");
-  return <ul className="sb-courses">{courses.map(course => { const { topicId, title, round, status } = course, label = round?.saved ? "Weiter" : "Starten";
+  return <ul className="sb-courses">{children}{courses.map(course => { const { topicId, title, round, status } = course, label = round?.saved ? "Weiter" : "Starten";
     return <li key={topicId}>
       <ViewLink to={{ view: "area", topicId }}><strong>{title}</strong><span>{roundTitle(round)}</span></ViewLink>
       {round && <Button variant="outline" aria-label={`${title}: ${label}, ${plural(round.minutes, "Minute", "Minuten")}`} onClick={() => onStart(course)}>{label} <em>{round.minutes} Min.</em></Button>}

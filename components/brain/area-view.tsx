@@ -13,6 +13,8 @@ import type { LearningAction } from "@/lib/brain/learning-resume";
 import type { Topic } from "@/lib/brain/model";
 import type { AreaTab, Route } from "@/lib/brain/routes";
 import { getTopicAncestors } from "@/lib/brain/topics";
+import type { AreaCourse } from "@/lib/brain/area-course";
+import { AreaCourseView, type AreaCourseActions } from "./area-course";
 import { AreaPractice } from "./area-practice";
 import { AreaScript } from "./area-script";
 import { ChainArea } from "./chain-area";
@@ -28,11 +30,11 @@ const TAB_LABELS: Record<AreaTab, string> = { course: "Kurs", entries: "Einträg
 
 /**
  * One Gebiet or one language with everything that belongs to it: its entries, practising them and its script.
- * A language starts with its course, a Gebiet around languages with a way into each of them.
+ * A language and a Gebiet with lessons start with their course, a Gebiet around languages with a way into each of them.
  * The entries are a chain where their order is fixed, a timeline with galleries where they have dates, otherwise folders.
  */
-export function AreaView({ root, focusId, tab, languages, now, saving, onAction, onNewNote, onRead, onStartLanguage }: {
-  root: Topic; focusId: string; tab: Route["tab"]; languages: LanguageState; now: number; saving: boolean;
+export function AreaView({ root, focusId, tab, languages, lessons, lessonActions, now, saving, onAction, onNewNote, onRead, onStartLanguage }: {
+  root: Topic; focusId: string; tab: Route["tab"]; languages: LanguageState; lessons: AreaCourse | undefined; lessonActions: AreaCourseActions; now: number; saving: boolean;
   onAction: (action: LearningAction) => void; onNewNote: () => void; onRead: (scriptId: string, chapterId?: string) => void; onStartLanguage: StartLanguage;
 }) {
   const { workspace, status } = useKnowledge()!;
@@ -52,7 +54,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
   const { courses } = languages, course = courses.find(item => item.topicId === root.id);
   const hasTests = useMemo(() => [...subjectAreas(workspace).values()].includes(root.id), [workspace, root.id]);
   const scripts = (workspace.scripts ?? []).filter(script => script.status === "ready" && areaTopicId(workspace, script.topicId) === root.id);
-  const tabs: AreaTab[] = [...(courses.length ? ["course" as const] : []), ...(entries || !courses.length ? ["entries" as const] : []), ...(cards || hasTests ? ["practice" as const] : []), ...(scripts.length ? ["script" as const] : [])];
+  const tabs: AreaTab[] = [...(courses.length || lessons ? ["course" as const] : []), ...(entries || !courses.length ? ["entries" as const] : []), ...(cards || hasTests ? ["practice" as const] : []), ...(scripts.length ? ["script" as const] : [])];
   const shown = tab && tabs.includes(tab) ? tab : tabs[0];
   // The first tab needs no address of its own.
   const addressOf = (id: AreaTab): Route["tab"] => id === "course" || id === tabs[0] ? undefined : id;
@@ -65,7 +67,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
       </div>}
       <Button variant="outline" size="icon" onClick={onNewNote} aria-label="Neue Notiz" title="Neue Notiz"><Plus aria-hidden="true" /></Button>
     </PageHead>
-    {shown === "course" ? course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} onStart={onStartLanguage} onTick={languages.tick} />
+    {shown === "course" ? lessons ? <AreaCourseView course={lessons} actions={lessonActions} /> : course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} onStart={onStartLanguage} onTick={languages.tick} />
       : shown === "practice" ? <AreaPractice area={root} now={now} saving={saving} onAction={onAction} />
       : shown === "script" ? <AreaScript scripts={scripts} onRead={onRead} />
       : chain ? <ChainArea chain={chain} focusTopicId={focusId} />

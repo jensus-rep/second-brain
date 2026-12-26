@@ -13,10 +13,10 @@ const weekOf = (day: number) => Math.floor((day + 3) / 7);
 export const REST_DAYS_PER_WEEK = 2;
 export const SECURE_INTERVAL_DAYS = 7;
 
-/** A learning day: a finished daily package, language round or thinking round. */
+/** A learning day: a finished daily package, language round, lesson or thinking round. */
 export function activeDates(workspace: Workspace): Set<string> {
   return new Set([
-    ...(workspace.dailyPackageDays ?? []).filter(day => day.completed > 0 || !!day.languages).map(day => day.date),
+    ...(workspace.dailyPackageDays ?? []).filter(day => day.completed > 0 || !!day.languages || !!day.lessons).map(day => day.date),
     ...(workspace.thinking?.days ?? []).filter(day => day.rounds > 0).map(day => day.date),
   ]);
 }
@@ -86,6 +86,7 @@ const GROUPS: { group: string; steps: number[]; title: (n: number, last: boolean
   { group: "Serie", steps: [3, 7, 14, 30, 60, 100, 200, 365], title: n => `${n} Tage in Serie`, value: (_, best) => best },
   { group: "Karten", steps: [25, 50, 100, 250, 500, 1000, 2000], title: n => `${n} Karten sicher`, value: workspace => workspace.cards.filter(card => card.reviews > 0 && card.intervalDays >= SECURE_INTERVAL_DAYS).length },
   { group: "Tagesrunden", steps: [1, 10, 50, 100, 250], title: n => n === 1 ? "Erste Tagesrunde" : `${n} Tagesrunden`, value: workspace => (workspace.dailyPackageDays ?? []).reduce((sum, day) => sum + day.completed, 0) },
+  { group: "Lektionen", steps: [1, 5, 10, 25, 50], title: n => n === 1 ? "Erste Lektion" : `${n} Lektionen`, value: workspace => workspace.lessonResults?.length ?? 0 },
   { group: "Denkrunden", steps: [1, 10, 25, 50, 100, 250], title: n => n === 1 ? "Erste Denkrunde" : `${n} Denkrunden`, value: workspace => totalRounds(workspace.thinking) },
   { group: "Denkstufe", steps: [3, 5, 7, 9, 10], title: n => `Stufe ${n} in einer Disziplin`, value: workspace => Math.max(0, ...(workspace.thinking?.levels ?? []).map(level => level.level)) },
   { group: "Werkzeuge", steps: [5, 10, 20, THINKING_TOOLS.length], title: (n, last) => last ? "Alle Denkwerkzeuge entdeckt" : `${n} Denkwerkzeuge entdeckt`, value: workspace => workspace.thinking?.tools.length ?? 0 },

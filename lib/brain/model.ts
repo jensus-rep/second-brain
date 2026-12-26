@@ -138,7 +138,9 @@ export const dailyPackageSchema = z.object({
 });
 // The Gebiet chosen for one day; null mixes them. Without a choice the packages take turns in the Gebiete of the focus.
 export const dailyTopicSchema = z.object({ topicId: id.nullable(), updatedAt: z.string().datetime() });
-export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional() });
+export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional() });
+/** A finished lesson of a course: its best stars and when it was last played. The lesson itself is a block in a note. */
+export const lessonResultSchema = z.object({ id, stars: z.number().int().min(1).max(3), count: z.number().int().min(1), at: z.string().datetime() });
 /** One round of a language course: a part of one step, or only sentences to repeat. The last round of a step closes it. */
 export const languageRoundSchema = z.object({
   id, language: languageSchema, noteId: id.nullable(), stepId: id.nullable(), last: z.boolean(),
@@ -243,7 +245,7 @@ export const learningCollectionSchema = z.object({
 });
 // Denktraining: tasks are generated, so only levels, day totals and a short
 // result log are stored. The workspace is close to its size limit.
-export const THINKING_FAMILIES = ["zahlenreihen", "buchstaben", "matrizen", "schluesse", "wenn-dann", "anordnung", "kopfrechnen", "prozent", "tabellen", "situationen"] as const;
+export const THINKING_FAMILIES = ["zahlenreihen", "buchstaben", "matrizen", "schluesse", "wenn-dann", "anordnung", "kopfrechnen", "prozent", "tabellen", "situationen", "ausreisser", "wahrheit", "codes"] as const;
 export const THINKING_FOCUS = ["mix", "muster", "logik", "mathe", "sozial"] as const;
 const thinkingFamily = z.enum(THINKING_FAMILIES);
 export const thinkingSchema = z.object({
@@ -298,6 +300,7 @@ export const workspaceSchema = z.object({
   cardReviewEvents: z.array(cardReviewEventSchema).max(1500).optional(),
   tutorCheckpointDecisions: z.array(tutorCheckpointDecisionSchema).max(300).optional(),
   thinking: thinkingSchema.optional(),
+  lessonResults: z.array(lessonResultSchema).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length, "Jede Lektion hat nur ein Ergebnis.").optional(),
   alphabet: alphabetSchema.optional(),
 }).superRefine((data, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -397,6 +400,7 @@ export type TutorSession = z.infer<typeof tutorSessionSchema>;
 export type TutorWeek = z.infer<typeof tutorWeekSchema>;
 export type DailyPackage = z.infer<typeof dailyPackageSchema>;
 export type LearningDay = z.infer<typeof dailyPackageDaySchema>;
+export type LessonResult = z.infer<typeof lessonResultSchema>;
 export type LanguageRound = z.infer<typeof languageRoundSchema>;
 export type CardReviewDay = z.infer<typeof cardReviewDaySchema>;
 export type CardReviewEvent = z.infer<typeof cardReviewEventSchema>;

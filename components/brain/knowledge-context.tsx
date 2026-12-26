@@ -15,6 +15,8 @@ export type KnowledgeApi = {
   /** Starts a card round with the cards of these notes. */
   studyNotes: (noteIds: string[]) => void;
   studyCards: (cardIds: string[]) => void;
+  /** Opens a lesson of a course. */
+  openLesson: (id: string) => void;
 };
 
 export const KnowledgeContext = createContext<KnowledgeApi | null>(null);

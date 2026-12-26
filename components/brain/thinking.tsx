@@ -265,13 +265,14 @@ export function useThinkingPlay(confirmed: Workspace, save: SaveWorkspace) {
     if (!outcomes.length) before.current = reached();
     setPlaying(true);
   }
-  /** Goes on with the open round of today, otherwise starts a new one. */
-  function start(focus: ThinkingFocus = "mix", timed = false) {
-    if (thinkingToday(workspace, clock()).openRound) { resume(); return; }
-    const step: PendingThinkingStep = { kind: "start", id: crypto.randomUUID(), focus, timed, at: new Date() };
+  /** Goes on with the open round of today, otherwise starts a new one. With `only` an open round of another kind makes room. */
+  function start(focus: ThinkingFocus = "mix", timed = false, only = false) {
+    const open = thinkingToday(workspace, clock()).openRound;
+    if (open && !(only && open.focus !== focus)) { resume(); return; }
+    const step: PendingThinkingStep = { kind: "start", id: crypto.randomUUID(), focus, timed, at: new Date(), replace: !!open };
     before.current = reached();
     setOutcomes([]); setSummary(null); setPlaying(true);
-    store(step, current => startThinkingRound(current, step.id, step.focus, step.timed, step.at), () => {
+    store(step, current => startThinkingRound(current, step.id, step.focus, step.timed, step.at, step.replace), () => {
       setPlaying(false);
       toast.error("Die Runde konnte nicht gestartet werden. Bitte versuche es noch einmal.", { id: "thinking-unsaved" });
     });
@@ -293,10 +294,12 @@ export function useThinkingPlay(confirmed: Workspace, save: SaveWorkspace) {
   return { workspace, active: playing && !summary, summary, attempt, start, resume, answer, pause, finished };
 }
 
-export function ThinkingTraining({ workspace: confirmed, save, saving, now, onBack, onStudyChange }: {
-  workspace: Workspace; save: SaveWorkspace; saving: boolean; now: number; onBack: () => void; onStudyChange: (active: boolean) => void;
+export function ThinkingTraining({ workspace: confirmed, save, saving, now, begin, onBegun, onBack, onStudyChange }: {
+  workspace: Workspace; save: SaveWorkspace; saving: boolean; now: number;
+  /** The kind of round to start with, chosen before the training was opened. */
+  begin?: ThinkingFocus; onBegun: () => void; onBack: () => void; onStudyChange: (active: boolean) => void;
 }) {
-  const [focus, setFocus] = useState<ThinkingFocus>("mix");
+  const [focus, setFocus] = useState<ThinkingFocus>(begin ?? "mix");
   const [timed, setTimed] = useState(false);
   const [spelling, setSpelling] = useState(false);
   const { workspace, active, summary, attempt, start, resume, answer, pause, finished } = useThinkingPlay(confirmed, save);
@@ -304,6 +307,14 @@ export function ThinkingTraining({ workspace: confirmed, save, saving, now, onBa
   const round = today.openRound;
   useEffect(() => { onStudyChange(active || !!summary || spelling); }, [active, summary, spelling, onStudyChange]);
   useEffect(() => () => onStudyChange(false), [onStudyChange]);
+  useEffect(() => {
+    if (!begin) return;
+    let current = true;
+    queueMicrotask(() => { if (current) { onBegun(); start(begin, false, true); } });
+    return () => { current = false; };
+  }, [begin, onBegun, start]);
+  // Nothing of the overview flashes up on the way into a round.
+  if (begin) return null;
 
   if (spelling) return <div className="thinking-view"><AlphabetRound workspace={workspace} save={save} onClose={() => setSpelling(false)} /></div>;
   if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} onAgain={() => start(focus, timed)} onBack={onBack} /></div>;
