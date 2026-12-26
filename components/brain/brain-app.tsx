@@ -36,6 +36,7 @@ import { GlossaryProvider } from "./term-preview";
 import { TopicTree } from "./topic-tree";
 import { useAssistantTools } from "./use-assistant-tools";
 import { useNavigation } from "./use-navigation";
+import { useLandscapeMotion } from "./use-landscape-motion";
 import { useDailyRound, useLanguages, useRoundSteps } from "./use-rounds";
 
 // Views that are not on the first screen load on demand and are fetched in the
@@ -112,6 +113,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const brain = useBrain(cacheKey);
   const { workspace: w, loading, saving, save } = brain;
   const [clock, setClock] = useState(currentTime);
+  const landscape = useLandscapeMotion();
 
   const [launch, setLaunch] = useState<Launch>({});
   const [studying, setStudying] = useState(false);
@@ -122,6 +124,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const [library, setLibrary] = useState<LibraryFilter>(ALL_ENTRIES);
   const [preview, setPreview] = useState<EntryRequest | null>(null);
   const [sequence, setSequence] = useState<string[]>();
+  const [readerDirection, setReaderDirection] = useState<"forward" | "backward">();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [search, setSearch] = useState<{ open: boolean; preset: { query: string } | null }>({ open: false, preset: null });
   const [showTransfer, setShowTransfer] = useState(false);
@@ -141,6 +144,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
       return !answersOpen.current;
     },
     onEnter(next, from) {
+      landscape.depart(next, from);
       visits.current++; setClock(currentTime()); setLaunch({}); setStudying(false); setPreview(null); setSearch(current => current.open ? { ...current, open: false } : current);
       // Choosing the open library again shows everything; coming back from elsewhere keeps the choice.
       if (next.view === "library" && from.view === "library") setLibrary(ALL_ENTRIES);
@@ -172,6 +176,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const position = note ? order.indexOf(note) : -1;
   function openNote(id: string, ids?: string[]) {
     if (id === noteId) return;
+    setReaderDirection(order[position + 1]?.id === id ? "forward" : order[position - 1]?.id === id ? "backward" : undefined);
     // Following a link inside an entry keeps the order it was opened in.
     if (!noteId || ids) setSequence(ids && [...new Set(ids)]);
     setPreview(null);
@@ -327,12 +332,12 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   }
   function area(): ReactNode {
     const root = w.topics.find(topic => topic.id === areaTopicId(w, route.topicId));
-    return root ? <AreaView key={root.id} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
+    return root ? <AreaView key={root.id} onReady={landscape.showArea} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
       : <Empty><EmptyTitle>Dieses Gebiet gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "home" }, { replace: true })}>Zum Start</Button></Empty>;
   }
   function content(): ReactNode {
     switch (view) {
-      case "home": return <KnowledgeLandscape workspace={w} onNewNote={() => newNote()}
+      case "home": return <KnowledgeLandscape workspace={w} onReady={landscape.showMap} onNewNote={() => newNote()}
         today={daily && (daily.status.stage !== "ready" || daily.status.proposal) ? { label: daily.round.finished ? "Für heute geschafft" : `Heute: ${roundTopic(w, daily.status)}`, done: daily.round.finished } : null} />;
       case "today": return today();
       // Without a round to go on with, the course of the language or Heute offers the next one.
@@ -387,7 +392,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     {!focused && <BottomBar view={view} />}
     <Toaster position="bottom-right" richColors />
     <EntrySheet request={preview} onClose={() => setPreview(null)} />
-    {note && editor?.kind !== "note" && editor?.kind !== "card" && <NoteReader key={note.id} note={note} nextNote={order[position + 1]} previousNote={order[position - 1]} position={position < 0 || order.length < 2 ? undefined : { index: position + 1, total: order.length }}
+    {note && editor?.kind !== "note" && editor?.kind !== "card" && <NoteReader key={note.id} note={note} direction={readerDirection} nextNote={order[position + 1]} previousNote={order[position - 1]} position={position < 0 || order.length < 2 ? undefined : { index: position + 1, total: order.length }}
       closeLabel={focused || LEARNING_VIEWS.has(view) ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={closeNote} onOpen={openNote} onEdit={() => setEditor({ kind: "note", note })} onFlashcard={() => newCard(note)}
       onFavorite={() => changeNote(note, { favorite: !note.favorite }, note.favorite ? "Favorit entfernt" : "Als Favorit gespeichert")} onArchive={() => changeNote(note, { archived: !note.archived }, note.archived ? "Notiz wiederhergestellt" : "Notiz archiviert")}
       onTopic={openArea} onTag={tag => openLibrary({ tag, state: note.archived ? "archive" : "all" })} />}

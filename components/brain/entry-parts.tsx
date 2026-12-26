@@ -39,10 +39,11 @@ export function CardCount({ status: { cards, fresh, due } }: { status: CardStatu
 export const shareColor = (share: number) => `color-mix(in srgb, var(--foreground) ${Math.round(share * 100)}%, var(--k-soft))`;
 export const isDarkShare = (share: number) => share > .45;
 
-/** The first picture of an entry, otherwise the number of its cards. */
-export function EntryThumb({ note, status }: { note: Note; status: CardStatus }) {
+/** The first picture of an entry, with a document or its card count as fallback. */
+export function EntryThumb({ note, status }: { note: Note; status?: CardStatus }) {
   const image = useMemo(() => firstImage(note.content), [note.content]);
   if (image) return <span className="sb-thumb"><img src={image.src} alt="" loading="lazy" decoding="async" /></span>;
+  if (!status) return <span className="sb-thumb"><FileText size={20} aria-hidden="true" /></span>;
   const share = status.cards ? 1 - status.fresh / status.cards : 0;
   return <span className="sb-thumb"><i className={isDarkShare(share) ? "is-dark" : undefined} style={{ background: shareColor(share) }}>{status.cards || <FileText size={18} aria-hidden="true" />}</i></span>;
 }
@@ -74,7 +75,7 @@ function EntryPreview({ note, sequence, cardId }: { note: Note; sequence?: strin
   const image = firstImage(note.content);
   const figure = useMemo(() => image ? undefined : noteVisuals(note.content).find(visual => visual.kind === "block"), [image, note.content]);
   const cards = workspace.cards.filter(card => card.noteId === note.id);
-  return <div className="sb-preview">
+  return <div className="sb-preview" data-preview-entry={note.id}>
     {image && <div className="sb-preview-image"><img src={image.src} alt={image.alt} decoding="async" /></div>}
     <SheetTitle className="sb-preview-title">{head}</SheetTitle>
     {subtitle && <p className="sb-preview-subtitle">{subtitle}</p>}

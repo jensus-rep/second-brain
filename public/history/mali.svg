@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 248" width="680" height="496">
+  <title>Von Mali über Kairo nach Mekka, 1324</title>
+  <rect width="340" height="248" rx="18" fill="#d9ebef"/>
+  <path fill="#f3e3c3" d="M0 113L22 91 45 45 89 21 117 20 110 39 144 54 157 45 177 64 207 64 233 70 245 59 272 26 340 9V100L322 113 294 160 273 164 247 103 236 84 247 124 268 171 314 160 279 209 255 248H174L151 211 148 188 130 170 77 176 44 185 10 155Z"/>
+  <path fill="#dfe4be" d="M4 142Q57 120 102 151L143 168 79 175 44 185 10 155Z"/>
+  <path d="M222 212Q243 165 234 125L225 81 218 67M225 81L234 68" fill="none" stroke="#4387a1" stroke-width="3"/>
+  <g fill="#4a4134" font-family="Arial,sans-serif" font-size="16" font-weight="bold">
+    <text x="109" y="129" fill="#866535" letter-spacing="3">SAHARA</text>
+    <text x="15" y="204">Reich Mali</text><text x="185" y="48">Kairo</text><text x="277" y="122">Mekka</text>
+  </g>
+  <path d="M64 154Q109 61 225 81L266 129" stroke="#ab461b" stroke-width="4" stroke-dasharray="6 6" fill="none" stroke-linecap="round"/>
+  <path fill="#ab461b" d="M131 77L151 86 136 96ZM240 114L257 117 254 100Z"/>
+  <g fill="#fff" stroke="#ab461b" stroke-width="3"><circle cx="64" cy="154" r="6"/><circle cx="225" cy="81" r="6"/><circle cx="266" cy="129" r="6"/></g>
+  <path stroke="#574836" d="M58 162L48 186M221 55L225 73M273 128L285 125"/>
+</svg>

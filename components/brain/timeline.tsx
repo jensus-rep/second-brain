@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { areaTimeline, EVENT_KINDS, mergeTimeline, type EventKind, type Timeline, type TimelineEvent, type TimelineBlock } from "@/lib/brain/content-blocks";
 import { rootTopicId } from "@/lib/brain/areas";
 import { leadImage } from "@/lib/brain/media";
+import { HistoryFigure } from "./history-figure";
 import { useKnowledge } from "./knowledge-context";
 
 const KIND_LABELS: Record<EventKind, string> = { politik: "Politik & Krieg", kultur: "Religion & Kultur", wissen: "Wissen & Technik", handel: "Handel & Wirtschaft" };
@@ -395,6 +396,7 @@ export function TimelineView({ timeline, focus, noteId, standalone = false }: { 
       {selectedEvent ? <>
         <p className="tl-date">{fmtEvent(selectedEvent)}</p>
         {selectedEvent.text && <p>{selectedEvent.text}</p>}
+        <HistoryFigure event={selectedEvent} />
         {selectedEvent.why && <div><h4>Warum das wichtig ist</h4><p>{selectedEvent.why}</p></div>}
         {sameTime.length > 0 && <div><h4>Zur selben Zeit woanders</h4><ul>{sameTime.map(item => <li key={item.id}><button type="button" onClick={() => openEvent(item.id)}>{item.title}</button> <span>{regionNames(item.lane)}, {fmtEvent(item)}</span></li>)}</ul></div>}
       </> : selectedBridge ? <>

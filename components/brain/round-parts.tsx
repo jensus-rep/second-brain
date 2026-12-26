@@ -33,7 +33,7 @@ export function RoundHead({ steps, current, done, position, total, tools, onStep
         <i style={{ "--part": `${share * 100}%` } as CSSProperties} /><span>{step.title}</span>
       </button>;
     })}</div>
-    {position !== undefined && total > 1 && <span className="sb-round-count">{position}/{total}</span>}
+    {position !== undefined && total > 1 && <span className="sb-round-count"><span key={position}>{position}</span>/{total}</span>}
     {tools}
   </div>;
 }
@@ -62,5 +62,14 @@ export function Notice({ head, title, action, onAction }: { head: ReactNode; tit
 
 /** What a round brought, each as right ones out of all. */
 export function Results({ results }: { results: (readonly [string, [number, number] | null])[] }) {
-  return <dl>{results.map(([label, result]) => result && <div key={label}><dt>{label}</dt><dd>{result[0]}/{result[1]}</dd></div>)}</dl>;
+  return <dl>{results.map(([label, result]) => {
+    if (!result) return null;
+    const [correct, total] = result;
+    return <div key={label}>
+      <dt>{label}</dt>
+      <dd>{correct}/{total}
+        {total > 0 && <span className="sb-result-bar" aria-hidden="true"><i style={{ width: `${100 * correct / total}%` }} /></span>}
+      </dd>
+    </div>;
+  })}</dl>;
 }

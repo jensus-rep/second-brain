@@ -71,7 +71,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .study-card { animation: study-card-arrive 220ms ease-out both; }
   .study-question { animation: study-content-arrive 240ms cubic-bezier(.2, .8, .2, 1) both; }
-  .study-answer { animation: study-answer-arrive 240ms cubic-bezier(.2, .8, .2, 1) both; }
+  .study-answer { transform-origin: top; animation: study-unfold 280ms cubic-bezier(.2, .8, .2, 1) backwards; }
   .study-rating { animation: study-card-arrive 180ms ease-out both; }
   .study-position, .study-save-status { animation: study-card-arrive 180ms ease-out both; }
   .study-finished { animation: study-card-arrive 220ms ease-out both; }
@@ -90,6 +90,10 @@
 }
 @keyframes study-answer-arrive {
   from { opacity: .4; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes study-unfold {
+  from { opacity: .25; transform: perspective(900px) rotateX(-12deg) translateY(6px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes study-complete-arrive {

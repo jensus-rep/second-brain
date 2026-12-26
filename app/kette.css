@@ -395,6 +395,11 @@ aside.tl-detail { position: absolute; z-index: 5; top: 10px; right: 12px; width:
 .tl-detail-scroll { display: grid; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 18px; }
 .tl-detail h3 { font-size: 1.375rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
 .tl-detail h4 { margin-bottom: 3px; font-size: .875rem; font-weight: 600; }
+.tl-illustration { min-width: 0; margin: 4px 0; }
+.tl-illustration img { width: 100%; height: auto; }
+.tl-illustration figcaption { margin-top: 8px; }
+.tl-illustration small { display: block; margin-top: 6px; color: var(--k-muted); }
+.tl-illustration a { text-decoration: underline; text-underline-offset: 3px; }
 .tl-detail ul { display: grid; gap: 4px; padding: 0; list-style: none; }
 .tl-detail li span, .tl-date, .tl-now p { color: var(--k-muted); font-variant-numeric: tabular-nums; }
 .tl-detail li button { text-align: left; text-decoration: underline; text-decoration-color: var(--k-strong); text-underline-offset: 3px; }

@@ -12,7 +12,7 @@ test("every view is reached again through its own address", () => {
 });
 
 test("a Gebiet keeps its folder and its tab, without a tab it opens on the first", () => {
-  for (const tab of ["entries", "practice", "script"]) {
+  for (const tab of ["entries", "list", "practice", "script"]) {
     const route = { view: "area", topicId: "ordner & mehr/ä", tab };
     assert.deepEqual(parseRoute(routeHash(route)), route);
   }

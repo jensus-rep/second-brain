@@ -24,7 +24,7 @@ export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequen
   const { body, sources, cover } = useMemo(() => entryParts(note.content), [note.content]);
   const { headings, active, jump } = useOutline(articleRef, "pane-section", note.content);
   const cards = workspace.cards.filter(card => card.noteId === note.id);
-  return <section className="sb-pane" aria-label="Eintrag"><div className="sb-pane-layout">
+  return <section className="sb-pane" data-reader-entry={note.id} aria-label="Eintrag"><div className="sb-pane-layout">
     <article className="entry-article" ref={articleRef} aria-label={note.title}>
       <EntryHeading cover={cover} title={note.title}>
         <h2 className="entry-title">{head}{subtitle && <span className="entry-title-sub">{subtitle}</span>}</h2>

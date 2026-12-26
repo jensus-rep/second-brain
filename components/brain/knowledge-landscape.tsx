@@ -23,8 +23,48 @@ function nameLines(title: string, radius: number, fontSize: number): string[] {
   return (lines.length + 1) * fontSize * 1.25 <= radius * 1.3 ? lines : [];
 }
 
+/** Draw the rings in a short wave, then unpack each cluster from its own centre. */
+function revealMap(svg: SVGSVGElement) {
+  const groups = svg.querySelectorAll<SVGGElement>("g");
+  const step = Math.min(85, 260 / Math.max(1, groups.length - 1));
+  const easeOut = "cubic-bezier(.2,.8,.25,1)";
+  groups.forEach((group, index) => {
+    const delay = index * step;
+    const ring = group.querySelector<SVGCircleElement>(".landscape-area")!;
+    ring.animate([
+      { transform: "scale(.28)", strokeDasharray: "1 1", strokeDashoffset: 1, stroke: "var(--accent-line)", opacity: 0 },
+      { opacity: 1, offset: .12 },
+      { transform: "scale(1)", strokeDashoffset: 0, stroke: "var(--accent-line)", offset: .68 },
+      { strokeDasharray: "1 1", stroke: "var(--k-line)" },
+    ], { delay, duration: 720, fill: "backwards", easing: "ease-out" });
+    group.querySelector(".landscape-title")!.animate([
+      { opacity: 0, transform: "translateY(9px)" },
+      { opacity: 1, transform: "none" },
+    ], { delay: delay + 170, duration: 350, fill: "backwards", easing: easeOut });
+
+    const folders = group.querySelectorAll<SVGCircleElement>(".landscape-folder");
+    const stagger = Math.min(42, 140 / Math.max(1, folders.length - 1));
+    folders.forEach((folder, position) => {
+      const dx = ring.cx.baseVal.value - folder.cx.baseVal.value;
+      const dy = ring.cy.baseVal.value - folder.cy.baseVal.value;
+      folder.parentElement!.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(.08)`, opacity: 0, easing: easeOut },
+        { transform: "scale(1.035)", opacity: 1, offset: .73, easing: "ease-out" },
+        { transform: "none", opacity: 1 },
+      ], { delay: delay + 135 + position * stagger, duration: 540, fill: "backwards" });
+    });
+  });
+  for (const link of svg.querySelectorAll(".landscape-link")) {
+    link.animate([{ opacity: 0, transform: "scale(0)" }, { opacity: 1, transform: "none" }],
+      { delay: 340, duration: 470, fill: "backwards", easing: easeOut });
+  }
+}
+
 /** The start page: every Gebiet is a ring, every folder a circle in it, and each of them opens with one tap. */
-export function KnowledgeLandscape({ workspace, today, onNewNote }: { workspace: Workspace; today: { label: string; done: boolean } | null; onNewNote: () => void }) {
+export function KnowledgeLandscape({ workspace, today, onNewNote, onReady }: {
+  workspace: Workspace; today: { label: string; done: boolean } | null; onNewNote: () => void;
+  onReady: (svg: SVGSVGElement, data: ReturnType<typeof knowledgeMap>) => boolean;
+}) {
   const data = useMemo(() => knowledgeMap(workspace), [workspace]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -44,6 +84,10 @@ export function KnowledgeLandscape({ workspace, today, onNewNote }: { workspace:
   }, [data.areas.length]);
 
   const count = data.areas.length;
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (svg && size.width && size.height && onReady(svg, data)) revealMap(svg);
+  }, [onReady, size, data]);
   const hover = (target: { title: string; notes: number }) => ({ onPointerEnter: () => setHovered(target), onPointerLeave: () => setHovered(null), onFocus: () => setHovered(target), onBlur: () => setHovered(null) });
   // A dotted way runs from edge to edge, never through a ring.
   const way = (from: number, to: number) => {
@@ -58,13 +102,18 @@ export function KnowledgeLandscape({ workspace, today, onNewNote }: { workspace:
       </div>
     </PageHead>
     {count > 0 && <>
-      <svg ref={svgRef} className="landscape-map" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Alle Gebiete">
+      <svg ref={svgRef} className="landscape-map" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Alle Gebiete"
+        onFocusCapture={event => {
+          if (event.target.matches(":focus-visible")) {
+            for (const animation of event.currentTarget.getAnimations({ subtree: true })) animation.finish();
+          }
+        }}>
         {data.links.map(([a, b]) => <line key={`${a}-${b}`} {...way(a, b)} className="landscape-link" />)}
         {data.areas.map((area, index) => {
           const circle = circles[index];
           return <g key={area.id}>
             <ViewLink to={{ view: "area", topicId: area.id }} aria-label={`${area.title}, ${plural(area.notes, "Eintrag", "Einträge")}`} {...hover(area)}>
-              <circle cx={circle.x} cy={circle.y} r={circle.r} className="landscape-area" />
+              <circle cx={circle.x} cy={circle.y} r={circle.r} pathLength={1} className="landscape-area" />
               <text x={circle.x} y={circle.y - circle.r - 10} fontSize={width < 560 ? 14 : 17} className="landscape-title">{shortTitle(area.title)}</text>
             </ViewLink>
             {area.folders.map((folder, folderIndex) => {

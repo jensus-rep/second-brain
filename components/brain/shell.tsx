@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Archive, Brain, CalendarCheck, ChevronLeft, ClipboardCheck, FileText, FolderTree, GraduationCap, KeyRound, Layers3, Library, LogOut, Map as MapIcon, Network, Package, Route as RouteIcon, Search, UserRound, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -32,6 +32,34 @@ const SECTIONS: { view: BrainView; label: string; icon: LucideIcon }[] = [
 ];
 // A Gebiet opens from the map, a round from Heute. The tools behind the account button belong to no section.
 const sectionOf = (view: BrainView): BrainView => view === "area" ? "home" : view === "round" ? "today" : view;
+
+/** Measure the links after the label weights change, including wrapped tabs. */
+export function useSlidingMarker(current: string) {
+  const nav = useRef<HTMLElement>(null);
+  const previous = useRef(current);
+  useLayoutEffect(() => {
+    const from = nav.current?.querySelector(`a[data-tab="${previous.current}"]`);
+    previous.current = current;
+    const marker = nav.current?.querySelector(".sb-tab-marker");
+    if (!from || !marker || from.contains(marker) || !window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const start = from.getBoundingClientRect(), end = marker.parentElement!.getBoundingClientRect();
+    if (!start.width || !end.width) return;
+    marker.animate([
+      { transform: `translate(${start.left - end.left}px,${start.top - end.top}px) scaleX(${start.width / end.width})` },
+      { transform: "none" },
+    ], { duration: 250, easing: "cubic-bezier(.22,.8,.25,1)" });
+  }, [current]);
+  return nav;
+}
+
+function SectionLink({ section, current, mobile }: { section: typeof SECTIONS[number]; current: BrainView; mobile?: boolean }) {
+  const { view, label, icon: Icon } = section;
+  const selected = current === view;
+  return <ViewLink data-tab={view} to={{ view }} aria-current={selected ? "page" : undefined}>
+    {selected && <span className="sb-tab-marker" aria-hidden="true" />}
+    {mobile && <Icon aria-hidden="true" />}{label}
+  </ViewLink>;
+}
 
 /** The tools for keeping the collection in order; learning itself starts from the three sections. */
 const TOOLS: { view: BrainView; label: string; icon: LucideIcon }[] = [
@@ -77,11 +105,12 @@ function AccountMenu({ className }: { className?: string }) {
 export function AppHeader({ view, saveLabel, saving }: { view: BrainView; saveLabel: string; saving: boolean }) {
   const { openSearch } = useShell();
   const current = sectionOf(view);
+  const nav = useSlidingMarker(current);
   return <header className="atlas-header">
     <div className="sb-header">
       <ViewLink to={{ view: "home" }} className="sb-brand" aria-label="Second Brain Startseite"><img src="/brand/second-brain-mark.svg" alt="" width={28} height={28} /><span>Second Brain</span></ViewLink>
-      <nav className="sb-sections" aria-label="Hauptbereiche">
-        {SECTIONS.map(section => <ViewLink key={section.view} to={{ view: section.view }} aria-current={current === section.view ? "page" : undefined}>{section.label}</ViewLink>)}
+      <nav ref={nav} className="sb-sections" aria-label="Hauptbereiche">
+        {SECTIONS.map(section => <SectionLink key={section.view} section={section} current={current} />)}
       </nav>
       <span className={cn("save-state", saving && "is-saving", saveLabel === "Gespeichert" && "sr-only")} role="status">{saveLabel}</span>
       <button type="button" className="sb-search-field" aria-label="Suche öffnen" onClick={openSearch}><Search size={18} aria-hidden="true" /><span>Suchen</span><kbd>Strg K</kbd></button>
@@ -94,9 +123,9 @@ export function AppHeader({ view, saveLabel, saving }: { view: BrainView; saveLa
 export function BottomBar({ view }: { view: BrainView }) {
   const { openSearch } = useShell();
   const current = sectionOf(view);
-  const [start, today, library] = SECTIONS.map(({ view: target, label, icon: Icon }) =>
-    <ViewLink key={target} to={{ view: target }} aria-current={current === target ? "page" : undefined}><Icon aria-hidden="true" />{label}</ViewLink>);
-  return <nav className="sb-bar" aria-label="Hauptnavigation">
+  const nav = useSlidingMarker(current);
+  const [start, today, library] = SECTIONS.map(section => <SectionLink key={section.view} section={section} current={current} mobile />);
+  return <nav ref={nav} className="sb-bar" aria-label="Hauptnavigation">
     {start}{today}
     <button type="button" onClick={openSearch}><Search aria-hidden="true" />Suche</button>
     {library}

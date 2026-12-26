@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 248" width="680" height="496">
+<title>Wie Reis in den Norden gelangte</title>
+<style>text{font:600 16px Arial,sans-serif;fill:#28231e}.water{stroke:#137497;stroke-width:6;fill:none;stroke-linecap:round}.ink{stroke:#77482c;stroke-width:2;stroke-linejoin:round;fill:none}</style>
+<defs>
+ <pattern id="brick" width="40" height="20" patternUnits="userSpaceOnUse"><rect width="40" height="20" fill="#d89e73"/><path d="M0 0H40M0 10H40M20 0V10M0 10V20" stroke="#fff1df" stroke-width="2"/></pattern>
+ <linearGradient id="clay" x2=".3" y2="1"><stop stop-color="#f2c897"/><stop offset="1" stop-color="#ce8958"/></linearGradient>
+ <path id="wedge" d="M0 -13L39 0 0 13 6 0Z" fill="#80432b" stroke="#f8d7ac" stroke-width="2"/><path id="facet" d="M0 -13L39 0 6 0Z" fill="#542d21"/>
+</defs>
+<rect width="340" height="248" rx="18" fill="#faf6ee"/>
+
+<path fill="#e3e9d7" d="M0 0H322Q340 0 340 18V38L295 62 318 84 279 102 314 142 300 180 323 206 290 248H18Q0 248 0 230Z"/>
+<path fill="#cfe5eb" d="M340 35L295 62 318 84 279 102 314 142 300 180 323 206 290 248H322Q340 248 340 230Z"/>
+<path class="water" d="M2 95Q30 100 48 70T110 63Q137 92 174 85T273 101L294 92M3 178Q45 143 84 179T165 186Q203 165 234 181T310 175"/>
+<path d="M244 219L222 179 231 137 145 87 166 32" stroke="#984713" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<path d="M152 45L169 19 175 51ZM192 109L166 99 180 124ZM210 198L221 174 235 193Z" fill="#984713"/>
+<g fill="#fff" stroke="#984713" stroke-width="3"><circle cx="145" cy="87" r="6"/><circle cx="222" cy="179" r="6"/></g>
+<text x="23" y="30">Gelber Fluss</text><text x="187" y="31">Norden</text>
+<text x="27" y="123">Luoyang</text><path d="M105 115L139 92" class="ink"/>
+<text x="23" y="156">Jangtse</text><text x="30" y="222">Reis aus dem Süden</text>
+<text x="193" y="64" style="fill:#843a11">Kaiserkanal</text>
+
+</svg>

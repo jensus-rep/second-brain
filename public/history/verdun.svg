@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 248" width="680" height="496">
+  <title>Die drei Reichsteile von 843 im Vergleich</title>
+  <rect width="340" height="248" rx="18" fill="#f6f5f0"/>
+  <defs>
+    <path id="reich" d="M8 54L39 61 55 42 79 38 92 14 116 25 134 16 151 44 132 64 147 84 125 97 103 97 111 117 137 138 127 148 100 124 82 100 55 116 27 119 35 83 11 73Z"/>
+    <clipPath id="gebiet"><use href="#reich"/></clipPath>
+  </defs>
+  <g font-family="Arial,sans-serif" font-size="16" font-weight="bold" fill="#292827">
+    <text x="17" y="25">Vor der Teilung</text><text x="196" y="25">Nach der Teilung</text>
+    <use href="#reich" x="3" y="21" fill="#b5b4ac"/>
+    <g transform="translate(176 21)" clip-path="url(#gebiet)">
+      <use href="#reich" fill="#edac63"/>
+      <path d="M0 0H63L70 45 55 71 80 110 62 146H0Z" fill="#417e93" stroke="white" stroke-width="3"/>
+      <path d="M94 0L91 41 82 65 96 87 124 91H160V0Z" fill="#53775e" stroke="white" stroke-width="3"/>
+    </g>
+    <path d="M153 98H180M171 90L180 98 171 106" stroke="#554f43" stroke-width="3" fill="none"/>
+    <circle cx="24" cy="182" r="6" fill="#417e93"/><text x="40" y="188">Westreich · Karl der Kahle</text>
+    <circle cx="24" cy="207" r="6" fill="#edac63"/><text x="40" y="213">Mittelreich · Lothar I.</text>
+    <circle cx="24" cy="232" r="6" fill="#53775e"/><text x="40" y="238">Ostreich · Ludwig der Deutsche</text>
+  </g>
+</svg>

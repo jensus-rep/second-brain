@@ -123,6 +123,10 @@ try {
   await expect.poll(() => nextReader.locator(".entry-scroll").evaluate(element => element.scrollTop)).toBe(0);
   await expect(nextReader.locator(".entry-article")).toBeFocused();
   await expect(page).toHaveURL(origin + "/#note=" + nextNote.id);
+  const progress = nextReader.locator(".entry-read-progress");
+  await expect.poll(() => progress.evaluate(element => element.getBoundingClientRect().width)).toBe(0);
+  await nextReader.locator(".entry-scroll").evaluate(element => { element.scrollTop = element.scrollHeight / 2; });
+  await expect.poll(() => progress.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(0);
   await page.goBack();
   await expect(page).toHaveURL(origin + "/#note=" + note.id);
   await expect(reader).toBeVisible();

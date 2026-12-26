@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { Archive, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers3, List, MoreHorizontal, Pencil, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -19,9 +19,27 @@ import { useOutline } from "./use-outline";
 
 // Related notes remount the reader; only the first one in a reading session plays the entrance.
 let mountedReaders = 0;
+const SWIPE_THRESHOLD = 60;
 const date = (value: string) => new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(value));
 
-export function NoteReader({ note, nextNote, previousNote, position, closeLabel = "Zur Übersicht", workspace, saving, onClose, onOpen, onEdit, onFlashcard, onFavorite, onArchive, onTopic, onTag }: {
+/** Re-measure on close: the reader may now show a neighbour, or the phone may have rotated. */
+function readerSource(reader: HTMLElement, id: string, opening: boolean) {
+  const key = CSS.escape(id);
+  const preview = opening && document.querySelector(`[data-preview-entry="${key}"]`)?.closest(".sb-sheet");
+  const source = preview || document.querySelector(`main [data-reader-entry="${key}"]`);
+  const rect = source?.getBoundingClientRect();
+  if (!rect || !rect.width || rect.bottom < 24 || rect.top > innerHeight - 24 || rect.right <= 0 || rect.left >= innerWidth) {
+    reader.style.removeProperty("--reader-source");
+    reader.removeAttribute("data-anchored");
+    return;
+  }
+  const edges = [rect.top, innerWidth - rect.right, innerHeight - rect.bottom, rect.left];
+  reader.style.setProperty("--reader-source", edges.map(edge => Math.max(0, edge) + "px").join(" "));
+  reader.setAttribute("data-anchored", "");
+}
+
+export function NoteReader({ note, nextNote, previousNote, position, direction, closeLabel = "Zur Übersicht", workspace, saving, onClose, onOpen, onEdit, onFlashcard, onFavorite, onArchive, onTopic, onTag }: {
+  direction?: "forward" | "backward";
   note: Note; workspace: Workspace; saving: boolean; onClose: () => void; onOpen: (id: string) => void;
   nextNote?: Pick<Note, "id" | "title">;
   previousNote?: Pick<Note, "id" | "title">;
@@ -33,11 +51,17 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const progress = useRef<HTMLDivElement>(null);
+  const swipeHint = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ x: number; y: number; top: number; animate: boolean } | null>(null);
   const { headings, active: activeHeading, jump: jumpTo } = useOutline(articleRef, "entry-section", note.id + note.content, scrollRef);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [mobileOutlineOpen, setMobileOutlineOpen] = useState(false);
   const outlineJumpRef = useRef(false);
   const [entrance] = useState(() => mountedReaders > 0 ? "is-switch" : "is-enter");
+  const anchorReader = useCallback((reader: HTMLDivElement | null) => {
+    if (reader && entrance === "is-enter") readerSource(reader, note.id, true);
+  }, [entrance, note.id]);
   const [open, setOpen] = useState(true);
   const closeTimer = useRef<number | undefined>(undefined);
   const topic = workspace.topics.find(t => t.id === note.topicId);
@@ -76,11 +100,88 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
 
   function requestClose() {
     if (!open) return;
+    const reader = scrollRef.current?.closest<HTMLElement>(".entry-reader");
+    if (reader) readerSource(reader, note.id, false);
     setOpen(false);
     closeTimer.current = window.setTimeout(onClose, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240);
   }
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0, behavior: "instant" }); }, [note.id, note.content]);
+
+  // The dialog portal can mount after the reader's first effect.
+  const trackReading = useCallback((scroll: HTMLDivElement | null) => {
+    scrollRef.current = scroll;
+    if (!scroll) return;
+    const update = () => {
+      const range = scroll.scrollHeight - scroll.clientHeight;
+      const ratio = range > 0 ? Math.max(0, Math.min(1, scroll.scrollTop / range)) : 0;
+      if (progress.current) progress.current.style.transform = `scaleX(${ratio})`;
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(scroll);
+    if (articleRef.current) observer.observe(articleRef.current);
+    scroll.addEventListener("scroll", update, { passive: true });
+    return () => { scrollRef.current = null; observer.disconnect(); scroll.removeEventListener("scroll", update); };
+  }, []);
+
+  function resetSwipe() {
+    swipe.current = null;
+    if (swipeHint.current) delete swipeHint.current.dataset.side;
+    const scroll = scrollRef.current;
+    if (!scroll?.style.translate) return;
+    const offset = scroll.style.translate;
+    scroll.style.removeProperty("translate");
+    if (window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      scroll.animate([{ translate: offset }, { translate: "0px" }], { duration: 160, easing: "ease-out" });
+    }
+  }
+
+  function startSwipe(event: TouchEvent<HTMLDivElement>) {
+    resetSwipe();
+    const target = event.target as Element;
+    if (!position || event.touches.length !== 1 || !event.currentTarget.contains(target) ||
+      target.closest('a,button,input,textarea,select,[contenteditable],video,audio,svg,canvas,.timeline,[role="slider"],.markdown-table-scroll')) return;
+    const { clientX: x, clientY: y } = event.touches[0];
+    if (x < 28 || x > innerWidth - 28 || (window.visualViewport?.scale ?? 1) > 1) return;
+    // Let horizontally scrollable figures and code blocks handle their own gestures.
+    for (let node: Element | null = target; node && node !== event.currentTarget; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return;
+    }
+    swipe.current = { x, y, top: event.currentTarget.scrollTop,
+      animate: window.matchMedia("(prefers-reduced-motion: no-preference)").matches };
+  }
+
+  function moveSwipe(event: TouchEvent<HTMLDivElement>) {
+    const start = swipe.current;
+    if (!start) return;
+    if (event.touches.length !== 1 || window.getSelection()?.isCollapsed === false) {
+      resetSwipe();
+      return;
+    }
+    const dx = event.touches[0].clientX - start.x, dy = event.touches[0].clientY - start.y;
+    if (Math.abs(dy) > Math.max(10, Math.abs(dx) / 2)) return resetSwipe();
+    if (!start.animate || (Math.abs(dx) < 6 && !event.currentTarget.style.translate)) return;
+    const neighbour = dx < 0 ? nextNote : previousNote;
+    const offset = (neighbour ? 78 : 15) * Math.tanh(dx / 90);
+    event.currentTarget.style.translate = `${offset}px`;
+    const hint = swipeHint.current;
+    if (hint) {
+      if (Math.abs(offset) < 28) delete hint.dataset.side;
+      else hint.dataset.side = dx < 0 ? "right" : "left";
+      hint.toggleAttribute("data-ready", Math.abs(dx) >= SWIPE_THRESHOLD);
+    }
+  }
+
+  function endSwipe(event: TouchEvent<HTMLDivElement>) {
+    const start = swipe.current;
+    resetSwipe();
+    if (!start || !open || event.touches.length ||
+      Math.abs(event.currentTarget.scrollTop - start.top) > 8 || window.getSelection()?.isCollapsed === false) return;
+    const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < Math.max(SWIPE_THRESHOLD, Math.abs(dy) * 2)) return;
+    const neighbour = dx < 0 ? nextNote : previousNote;
+    if (neighbour) onOpen(neighbour.id);
+  }
 
   function jump(id: string) {
     outlineJumpRef.current = mobileOutlineOpen;
@@ -103,7 +204,7 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
   </>;
 
   return <Dialog open={open} onOpenChange={value => { if (!value) requestClose(); }}>
-    <DialogContent className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }}>
+    <DialogContent ref={anchorReader} className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }}>
       <header className="entry-toolbar">
         <DialogClose asChild><Button variant="ghost" className="reader-back"><X size={17} /><span>Schließen</span></Button></DialogClose>
         {pager}
@@ -114,7 +215,10 @@ export function NoteReader({ note, nextNote, previousNote, position, closeLabel 
           </DropdownMenuContent></DropdownMenu>
         </div>
       </header>
-      <div className="entry-scroll" ref={scrollRef}>
+      <div ref={progress} className="entry-read-progress" aria-hidden="true" />
+      {position && <div ref={swipeHint} className="entry-swipe-hint" aria-hidden="true"><ChevronRight size={20} /></div>}
+      <div className="entry-scroll" ref={trackReading} data-direction={direction}
+        onTouchStart={startSwipe} onTouchMove={moveSwipe} onTouchCancel={resetSwipe} onTouchEnd={endSwipe}>
         {pager && <div className="entry-pager-mobile">{pager}</div>}
         <div className={"entry-layout " + (headings.length > 2 ? "with-outline" : "")}>
           <article className="entry-article" ref={articleRef} tabIndex={-1}>

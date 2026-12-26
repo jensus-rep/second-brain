@@ -239,6 +239,9 @@ try {
   await today.getByRole("button", { name: "Nur 3 Karten", exact: true }).click();
   await rateCards(3);
   await expect(done.locator("dl")).toContainText("3/3");
+  await expect.poll(() => done.locator(".sb-result-bar i").evaluate(fill => fill.getBoundingClientRect().width / fill.parentElement.clientWidth)).toBeCloseTo(1);
+  await fits("Runde geschafft");
+  await shot("done-mobile");
   await done.getByRole("button", { name: "Fertig", exact: true }).click();
   await expect(station("Karten").getByRole("img", { name: "erledigt", exact: true })).toBeVisible();
 

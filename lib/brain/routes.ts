@@ -1,5 +1,5 @@
 /** The parts of a Gebiet; a language starts with its course. */
-export type AreaTab = "course" | "entries" | "practice" | "script";
+export type AreaTab = "course" | "entries" | "list" | "practice" | "script";
 export type BrainView = "home" | "today" | "round" | "area" | "library" | "flashcards" | "quizzes" | "thinking" | "tutor" | "scripts" | "collections" | "paths" | "topics" | "connections";
 /**
  * Where the learner is. A Gebiet may be opened on one of its folders and on one of its tabs, without
@@ -12,7 +12,7 @@ const NAMES: Partial<Record<BrainView, string>> = {
   today: "heute", round: "runde", library: "bibliothek", flashcards: "karten", quizzes: "tests", thinking: "denktraining", tutor: "tutor",
   scripts: "skripte", collections: "sammlungen", paths: "lernpfade", topics: "themen", connections: "verbindungen",
 };
-const TABS = { entries: "eintraege", practice: "ueben", script: "skript" } satisfies Record<NonNullable<Route["tab"]>, string>;
+const TABS = { entries: "eintraege", list: "liste", practice: "ueben", script: "skript" } satisfies Record<NonNullable<Route["tab"]>, string>;
 const ITEMS = [["scripts", "scriptId", "#script="], ["collections", "collectionId", "#sammlung="], ["paths", "pathId", "#lernpfad="]] as const;
 
 /** Every view has an address, so back, reload and a saved link lead to the same place. The start page has none. */

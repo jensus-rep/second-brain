@@ -70,7 +70,7 @@ export function LibraryView({ filter, onFilter, onNewNote, loading }: { filter: 
     </div>
     {shown.length > 0 ? <div className={"sb-rows" + (pictures ? " is-gallery" : "")}>
       {shown.slice(0, count).map(({ note, status: cards, areaId }) => { const { head, subtitle } = splitNoteTitle(note.title);
-        return <button key={note.id} type="button" className="sb-row" onClick={() => previewNote(note.id, { sequence: shown.map(row => row.note.id) })}>
+        return <button key={note.id} type="button" className="sb-row" data-reader-entry={note.id} onClick={() => previewNote(note.id, { sequence: shown.map(row => row.note.id) })}>
           {pictures ? <EntryPicture content={note.content} fallback={head.slice(0, 1)} /> : <EntryThumb note={note} status={cards} />}
           <span className="sb-row-text"><strong>{head}</strong><small>{subtitle || note.summary}</small></span>
           <span className="sb-row-side"><span><CardCount status={cards} /></span>{!filter.areaId && <small>{titles.get(areaId)}</small>}</span>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 248" width="680" height="496">
+<title>Vom Waschplatz zum Straßenkanal</title>
+<style>text{font:600 16px Arial,sans-serif;fill:#28231e}.water{stroke:#137497;stroke-width:6;fill:none;stroke-linecap:round}.ink{stroke:#77482c;stroke-width:2;stroke-linejoin:round;fill:none}</style>
+<defs>
+ <pattern id="brick" width="40" height="20" patternUnits="userSpaceOnUse"><rect width="40" height="20" fill="#d89e73"/><path d="M0 0H40M0 10H40M20 0V10M0 10V20" stroke="#fff1df" stroke-width="2"/></pattern>
+ <linearGradient id="clay" x2=".3" y2="1"><stop stop-color="#f2c897"/><stop offset="1" stop-color="#ce8958"/></linearGradient>
+ <path id="wedge" d="M0 -13L39 0 0 13 6 0Z" fill="#80432b" stroke="#f8d7ac" stroke-width="2"/><path id="facet" d="M0 -13L39 0 6 0Z" fill="#542d21"/>
+</defs>
+<rect width="340" height="248" rx="18" fill="#faf6ee"/>
+
+<path d="M0 112H150V149H340V230Q340 248 322 248H18Q0 248 0 230Z" fill="#e9d8bd"/>
+<path fill="url(#brick)" d="M0 57H29V90L138 102V29H164V120H137L0 108ZM137 149H164V195H214V161H236V218H137ZM285 163H308V218H235V197H285Z"/>
+<path d="M28 89L137 101V109L28 98Z" fill="#78bfd2"/>
+<path d="M164 151H340" stroke="#967150" stroke-width="4"/>
+<path d="M215 149H272V162H215ZM276 149H330V162H276Z" fill="#99735b"/>
+<path class="water" d="M49 89L123 97Q148 102 149 130L151 137Q154 171 187 171H216Q230 171 240 193H281"/>
+<path fill="#137497" d="M99 83L119 97 96 105ZM174 159L194 171 174 183ZM262 181L282 193 262 205Z"/>
+<text x="15" y="37">Waschplatz</text><text x="188" y="130">Straße</text>
+<text x="15" y="149">Hausabfluss</text><text x="154" y="239">Abgedeckter Kanal</text>
+
+</svg>

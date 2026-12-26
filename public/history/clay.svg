@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 248" width="680" height="496">
+<title>Vom Griffel zum Zeichen</title>
+<style>text{font:600 16px Arial,sans-serif;fill:#28231e}.water{stroke:#137497;stroke-width:6;fill:none;stroke-linecap:round}.ink{stroke:#77482c;stroke-width:2;stroke-linejoin:round;fill:none}</style>
+<defs>
+ <pattern id="brick" width="40" height="20" patternUnits="userSpaceOnUse"><rect width="40" height="20" fill="#d89e73"/><path d="M0 0H40M0 10H40M20 0V10M0 10V20" stroke="#fff1df" stroke-width="2"/></pattern>
+ <linearGradient id="clay" x2=".3" y2="1"><stop stop-color="#f2c897"/><stop offset="1" stop-color="#ce8958"/></linearGradient>
+ <path id="wedge" d="M0 -13L39 0 0 13 6 0Z" fill="#80432b" stroke="#f8d7ac" stroke-width="2"/><path id="facet" d="M0 -13L39 0 6 0Z" fill="#542d21"/>
+</defs>
+<rect width="340" height="248" rx="18" fill="#faf6ee"/>
+
+<text x="19" y="30">1 · Eindrücken</text><text x="184" y="30">2 · Abheben</text>
+<rect x="14" y="87" width="145" height="49" rx="13" fill="url(#clay)"/><rect x="178" y="87" width="147" height="49" rx="13" fill="url(#clay)"/>
+<g class="ink"><path fill="#e4b770" d="M30 53L54 43 102 99 68 111Z"/><path fill="#f3d396" d="M54 43L68 49 102 99Z"/><path fill="#ac7036" d="M68 111L102 99 73 91Z"/></g>
+<path d="M118 51V79M110 71L118 79 126 71" stroke="#bc4e10" stroke-width="4" fill="none"/>
+<g transform="translate(225 111) scale(1.45)"><use href="#wedge"/><use href="#facet"/></g>
+<text x="19" y="167">3 · Keile kombinieren</text>
+<rect x="14" y="178" width="311" height="58" rx="13" fill="url(#clay)"/>
+<g transform="translate(61 207)"><use href="#wedge"/><use href="#facet"/></g>
+<path d="M122 207H149M140 199L149 207 140 215" class="ink"/>
+<g transform="translate(186 195) scale(.8)"><use href="#wedge"/><use href="#facet"/></g>
+<g transform="translate(186 217) scale(.8)"><use href="#wedge"/><use href="#facet"/></g>
+<g transform="translate(237 192) rotate(90) scale(.8)"><use href="#wedge"/><use href="#facet"/></g>
+
+</svg>

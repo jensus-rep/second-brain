@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 248" width="680" height="496">
+  <title>Wasserwege durch eine Inka-Terrasse im Querschnitt</title>
+  <defs>
+    <pattern id="sand" width="12" height="10" patternUnits="userSpaceOnUse"><rect width="12" height="10" fill="#efd39a"/><path d="M2 3h2m4 4h2" stroke="#96603c" stroke-width="2"/></pattern>
+    <pattern id="fels" width="52" height="34" patternUnits="userSpaceOnUse"><rect width="52" height="34" fill="#c1b6a4"/><path d="M0 0H52M0 17H52M18 0L15 17M40 17L45 34" stroke="#766752" stroke-width="2"/></pattern>
+  </defs>
+  <rect width="340" height="248" rx="18" fill="#f7f5eb"/>
+  <path d="M0 36H55L70 86H267L285 198H340V230Q340 248 322 248H18Q0 248 0 230Z" fill="#dcd1b8"/>
+  <path d="M0 36H55L70 86H267L285 198H340" stroke="#66864b" stroke-width="7" fill="none"/>
+  <path d="M70 90H254V121H81Z" fill="#9c603c"/>
+  <path d="M81 121H254V151H92Z" fill="url(#sand)"/>
+  <path d="M92 151H254V181H104Z" fill="#c39b75"/>
+  <path d="M104 181H254V214H116Z" fill="url(#fels)"/>
+  <path d="M28 34H55L115 215H78ZM230 85H268L287 215H253Z" fill="url(#fels)" stroke="#756957" stroke-width="2"/>
+  <path d="M168 20l-7 16m25-16-7 16m25-16-7 16m-36 8-7 16m25-16-7 16m25-16-7 16" stroke="#227596" stroke-width="4" stroke-linecap="round"/>
+  <path d="M180 76V192Q180 203 194 203H226" fill="none" stroke="#f8f6e8" stroke-width="9"/>
+  <path d="M180 76V192Q180 203 194 203H226" fill="none" stroke="#00658e" stroke-width="5"/>
+  <path d="M170 127L180 145 190 127ZM214 193L232 203 214 213Z" fill="#00658e"/>
+  <g font-family="Arial,sans-serif" font-size="16" font-weight="bold" fill="#33271d">
+    <text x="91" y="45" fill="#00658e">Regen</text><text x="221" y="61">Stützmauer</text>
+    <path d="M248 67L254 92" stroke="#44392e" stroke-width="2"/>
+    <text x="94" y="111" fill="#fff">Erde</text><text x="103" y="141">Sand</text><text x="114" y="171">Kies</text>
+    <text x="115" y="236">Grobe Steine</text>
+  </g>
+</svg>

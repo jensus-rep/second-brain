@@ -78,7 +78,17 @@ export function ChainView({ chain, focusTopicId, noteId, selectedId, onSelect }:
       <div className="chain-side is-right">{station.rechts && <span className="chain-item chain-text">{station.rechts}</span>}{station.ergebnis?.map(name => chip(name, station, true))}</div>
       {expanded && !station.wege?.length && <div className="chain-panel">
         {station.details?.map(detail => <div className="chain-entry" key={detail.titel}><b>{detail.titel}</b><p>{detail.text}</p></div>)}
-        {notes.map(note => { const { head, subtitle } = splitNoteTitle(note.title), own = knowledge!.workspace.cards.filter(card => card.noteId === note.id).length; return note.id === noteId ? null : <button type="button" className="chain-entry" key={note.id} aria-pressed={onSelect ? note.id === selectedId : undefined} onClick={() => onSelect ? onSelect(note.id) : knowledge!.openNote(note.id, notes.map(item => item.id))}><b>{head}</b><em>{own > 0 && `${own} ${own === 1 ? "Karte" : "Karten"}`}</em>{/* Beside the chain the entry itself follows, its name is enough. */}<p>{onSelect ? subtitle : note.summary}</p></button>; })}
+        {notes.map(note => {
+          if (note.id === noteId) return null;
+          const { head, subtitle } = splitNoteTitle(note.title);
+          const own = knowledge!.workspace.cards.filter(card => card.noteId === note.id).length;
+          return <button type="button" className="chain-entry" key={note.id} data-reader-entry={onSelect ? undefined : note.id}
+            aria-pressed={onSelect ? note.id === selectedId : undefined}
+            onClick={() => onSelect ? onSelect(note.id) : knowledge!.openNote(note.id, notes.map(item => item.id))}>
+            <b>{head}</b><em>{own > 0 && `${own} ${own === 1 ? "Karte" : "Karten"}`}</em>
+            <p>{onSelect ? subtitle : note.summary}</p>
+          </button>;
+        })}
       </div>}
       {expanded && !!station.wege?.length && <div className="chain-paths">{station.wege.map(renderStation)}</div>}
       <div className="chain-gate">{station.wege?.length ? <button type="button" className="chain-check" aria-expanded={expanded} onClick={() => toggle(station.id)}>∥ {station.wege.length} Wege</button>
