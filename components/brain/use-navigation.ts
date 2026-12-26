@@ -3,16 +3,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { noteHash, parseNoteHash, parseRoute, routeHash, type Route } from "@/lib/brain/routes";
 
-/** What the browser keeps with every address: how many places lie behind it and, for an open entry, how many entries it is above which view. */
-type Place = { step: number; noteDepth: number; below: string };
+/** What the browser keeps with every address: how many places lie behind it and, for an open entry, how many entries it is above which view and from which entry a link led to it. */
+type Place = { step: number; noteDepth: number; below: string; from: string };
 function place(): Place {
-  const { step = 0, noteDepth = 0, below = "" } = (window.history.state ?? {}) as Partial<Place>;
-  return { step, noteDepth, below };
+  const { step = 0, noteDepth = 0, below = "", from = "" } = (window.history.state ?? {}) as Partial<Place>;
+  return { step, noteDepth, below, from };
 }
 // The start page has no hash; its bare address keeps the query of the page.
 const address = (hash: string) => hash || window.location.pathname + window.location.search;
-const push = (hash: string, noteDepth = 0, below = "") => window.history.pushState({ step: place().step + 1, noteDepth, below }, "", address(hash));
-const replaceWith = (hash: string) => window.history.replaceState({ step: place().step, noteDepth: 0, below: "" }, "", address(hash));
+const push = (hash: string, noteDepth = 0, below = "", from = "") => window.history.pushState({ step: place().step + 1, noteDepth, below, from }, "", address(hash));
+const replaceWith = (hash: string) => window.history.replaceState({ step: place().step, noteDepth: 0, below: "", from: "" }, "", address(hash));
 
 /**
  * The place in the app: a view and, above it, an open entry. Both have an address, so back, reload
@@ -21,6 +21,8 @@ const replaceWith = (hash: string) => window.history.replaceState({ step: place(
 export function useNavigation({ mayLeave, onEnter }: { mayLeave: () => boolean; onEnter: (route: Route, from: Route) => void }) {
   const [route, setRoute] = useState<Route>({ view: "home" });
   const [noteId, setNoteId] = useState<string | null>(null);
+  /** The entry whose link led to the open one. */
+  const [fromId, setFromId] = useState("");
   const shown = useRef(route);
   const handlers = useRef({ mayLeave, onEnter });
   useLayoutEffect(() => { handlers.current = { mayLeave, onEnter }; });
@@ -52,10 +54,12 @@ export function useNavigation({ mayLeave, onEnter }: { mayLeave: () => boolean; 
     else go(fallback, { replace: true });
   }, [go]);
 
-  const openNote = useCallback((id: string) => {
-    push(noteHash(id), place().noteDepth + 1, routeHash(shown.current));
+  const openNote = useCallback((id: string, from = "") => {
+    push(noteHash(id), place().noteDepth + 1, routeHash(shown.current), from);
     setNoteId(id);
+    setFromId(from);
   }, []);
+  const backToNote = useCallback(() => window.history.back(), []);
 
   /** Back to the view below, past all entries that were opened one from another. */
   const closeNote = useCallback(() => {
@@ -77,6 +81,7 @@ export function useNavigation({ mayLeave, onEnter }: { mayLeave: () => boolean; 
         enter(target);
       }
       setNoteId(id);
+      setFromId(id ? place().from : "");
     }
     read();
     window.addEventListener("popstate", read);
@@ -84,5 +89,5 @@ export function useNavigation({ mayLeave, onEnter }: { mayLeave: () => boolean; 
     return () => { window.removeEventListener("popstate", read); window.removeEventListener("hashchange", read); };
   }, [enter]);
 
-  return { route, noteId, go, leave, openNote, closeNote };
+  return { route, noteId, fromId, go, leave, openNote, backToNote, closeNote };
 }

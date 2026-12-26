@@ -29,15 +29,15 @@ function stored(revision) {
 
 /**
  * The JSON body of a save. A PATCH is rebuilt into the complete workspace from the local
- * database at its base revision, so tests can inspect it like a full upload. While a request
+ * database at its base revision or from an intercepted workspace. While a request
  * is held in a route handler the database is still at that revision.
  */
-export function brainBody(request) {
+export function brainBody(request, interceptedWorkspace) {
   const raw = request.postDataBuffer() ?? Buffer.alloc(0);
   const body = JSON.parse((raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw).toString("utf8"));
   if (request.method() !== "PATCH") return body;
   const { revision, set, items, unset } = body;
   const changes = { set, items, unset };
-  const base = stored(revision);
+  const base = interceptedWorkspace ?? stored(revision);
   return { revision, changes, workspace: base ? applyWorkspaceChanges(base, changes) ?? undefined : undefined };
 }

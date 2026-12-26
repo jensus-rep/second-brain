@@ -4,8 +4,8 @@ export type ThinkingBranch = "muster" | "logik" | "mathe" | "sozial";
 export type ThinkingTool = { id: string; branch: ThinkingBranch; title: string; summary: string; example: string };
 
 export const BRANCHES: { id: ThinkingBranch; title: string; description: string }[] = [
-  { id: "muster", title: "Muster", description: "Zahlen-, Buchstaben- und Figurenreihen" },
-  { id: "logik", title: "Logik", description: "Schlüsse, Wenn-dann und Reihenfolgen" },
+  { id: "muster", title: "Muster", description: "Reihen, Figuren und Ausreißer" },
+  { id: "logik", title: "Logik", description: "Schlüsse, Reihenfolgen und Rätsel" },
   { id: "mathe", title: "Mathe", description: "Kopfrechnen, Prozent und Tabellen" },
   { id: "sozial", title: "Sozial", description: "Situationen einschätzen und reagieren" },
 ];
@@ -22,6 +22,7 @@ export const THINKING_TOOLS: ThinkingTool[] = [
   { id: "merkmale-trennen", branch: "muster", title: "Merkmale einzeln prüfen", summary: "Eine Figur hat mehrere Merkmale: Form, Anzahl, Füllung, Lage. Prüfe jedes Merkmal für sich, statt die ganze Figur auf einmal zu betrachten.", example: "Erst nur die Anzahl ansehen, dann nur die Füllung, dann nur die Form." },
   { id: "jeder-einmal", branch: "muster", title: "Jeder Wert einmal pro Zeile", summary: "Häufig kommt in jeder Zeile und jeder Spalte jeder Wert genau einmal vor, wie beim Sudoku. Der fehlende Wert ist der, der noch fehlt.", example: "Zeile: Kreis, Dreieck, ? → in den anderen Zeilen gibt es auch Quadrate → Quadrat" },
   { id: "zeile-spalte", branch: "muster", title: "Zeilen und Spalten vergleichen", summary: "Ändert sich ein Merkmal nur von links nach rechts oder nur von oben nach unten? Dann hängt es an der Spalte oder an der Zeile.", example: "Alle Figuren der rechten Spalte haben drei Elemente → das leere Feld auch." },
+  { id: "gemeinsamkeit", branch: "muster", title: "Das Gemeinsame suchen", summary: "Suche nicht die fremde Figur, sondern die Regel, die für fast alle gilt. Manchmal steckt sie in einem Merkmal, manchmal darin, dass zwei Merkmale zusammengehören.", example: "Kreise sind grau, Quadrate sind leer → ein graues Quadrat passt nicht." },
   { id: "mengen-zeichnen", branch: "logik", title: "Mengen als Kreise zeichnen", summary: "Zeichne jeden Begriff als Kreis. „Alle A sind B“ heißt: Kreis A liegt in Kreis B. „Einige“ heißt: Die Kreise überschneiden sich, und dort gibt es etwas.", example: "Alle Bloks sind Trume: der Blok-Kreis liegt ganz im Trum-Kreis." },
   { id: "gegenbeispiel", branch: "logik", title: "Ein Gegenbeispiel suchen", summary: "Ein Schluss folgt nur dann zwingend, wenn es keine Welt gibt, in der alle Aussagen stimmen und der Schluss trotzdem falsch ist. Findest du eine solche Welt, folgt er nicht.", example: "Alle Hunde sind Tiere, einige Tiere fliegen. Folgt: Einige Hunde fliegen? Nein, Vögel reichen als fliegende Tiere." },
   { id: "umkehrfehler", branch: "logik", title: "Vorsicht beim Umdrehen", summary: "Aus „Alle A sind B“ folgt nicht „Alle B sind A“. Aus „Wenn A, dann B“ folgt nicht „Wenn B, dann A“. „Einige“ und „Keine“ darf man dagegen umdrehen.", example: "Alle Rosen sind Blumen, aber nicht alle Blumen sind Rosen." },
@@ -30,6 +31,8 @@ export const THINKING_TOOLS: ThinkingTool[] = [
   { id: "oder-ausschluss", branch: "logik", title: "Oder richtig lesen", summary: "„A oder B“ heißt meist: mindestens eines von beiden, vielleicht beide. Fällt eines weg, muss das andere gelten. Gilt eines, kann das andere trotzdem gelten.", example: "Tee oder Kaffee ist da. Kein Tee → also Kaffee. Tee ist da → über den Kaffee weißt du nichts." },
   { id: "fallunterscheidung", branch: "logik", title: "Alle Fälle durchgehen", summary: "Steht eine Oder-Aussage im Raum, prüfe jeden Fall einzeln. Kommt in jedem Fall dasselbe heraus, ist es sicher.", example: "Bus oder Bahn; mit beiden bin ich um 8 da → ich bin um 8 da." },
   { id: "reihenfolge-leiter", branch: "logik", title: "Eine Leiter zeichnen", summary: "Für Reihenfolgen schreibe die Namen als Leiter untereinander. Trage zuerst die festen Paare ein und schiebe dann die anderen dazu.", example: "A > B, C > A → C oben, dann A, dann B." },
+  { id: "annehmen-pruefen", branch: "logik", title: "Annehmen und prüfen", summary: "Nimm eine Möglichkeit als wahr an und rechne durch, was daraus folgt. Gibt es einen Widerspruch, ist sie ausgeschlossen. Bleibt nur eine übrig, hast du die Lösung.", example: "Angenommen, Bea war es: Dann wären zwei Aussagen wahr, es darf aber nur eine sein → Bea war es nicht." },
+  { id: "ausschliessen", branch: "logik", title: "Möglichkeiten ausschließen", summary: "Ein Versuch ohne Treffer sagt oft am meisten: Er streicht mehrere Möglichkeiten auf einmal. Beginne deshalb mit dem Hinweis, der am meisten ausschließt.", example: "2 5 8 hat keinen Treffer → 2, 5 und 8 kommen im Code nicht vor." },
   { id: "zerlegen", branch: "mathe", title: "Zerlegen", summary: "Zerlege eine schwere Rechnung in leichte Teile und setze sie wieder zusammen.", example: "23 × 17 = 23 × 10 + 23 × 7 = 230 + 161 = 391" },
   { id: "runden-ausgleichen", branch: "mathe", title: "Runden und ausgleichen", summary: "Rechne mit einer runden Nachbarzahl und gleiche den Unterschied danach aus.", example: "49 × 6 = 50 × 6 − 6 = 294" },
   { id: "binomisch", branch: "mathe", title: "Abstand zur Mitte", summary: "Liegen zwei Zahlen gleich weit um eine runde Mitte, gilt (m − d)(m + d) = m² − d².", example: "48 × 52 = 50² − 2² = 2500 − 4 = 2496" },

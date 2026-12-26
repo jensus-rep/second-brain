@@ -24,7 +24,9 @@ export function cardText(card: Pick<Flashcard, "question" | "answer">): { questi
 
 // Addresses of pictures and links are no text; diagrams and tables stay searchable, a figure with its words only.
 const figureWords = (block: string) => block.replace(/"(?:[a-z]+"\s*:|(?:kreis|kasten|linie|pfeil|bogen|pfad|mensch|nummer) [^"]*")/g, " ").replace(/"text [\d.-]+ [\d.-]+ (?:links|mitte|rechts) [\d.]+ (?:fett |normal )?/g, '"').replace(/```schaubild\s*\{\s*"[a-z]+"/, " ");
-const words = (markdown: string) => fold(markdown.replace(/^```schaubild\b[\s\S]*?^```/gm, figureWords).replace(/\]\([^)\s]*/g, "] "));
+/** A lesson is found by its title and its goal; its exercises repeat the entry. */
+const lessonWords = (block: string) => ` ${[...block.matchAll(/"(?:titel|ziel)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].slice(0, 2).map(match => match[1]).join(" ")} `;
+const words = (markdown: string) => fold(markdown.replace(/^```lektion\b[\s\S]*?^```/gm, lessonWords).replace(/^```schaubild\b[\s\S]*?^```/gm, figureWords).replace(/\]\([^)\s]*/g, "] "));
 type Prepared = { title: string; lead: string; text: string };
 const prepared = new WeakMap<object, Prepared>();
 function prepare<T extends object>(item: T, texts: (item: T) => Prepared): Prepared {

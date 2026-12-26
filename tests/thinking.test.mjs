@@ -217,7 +217,7 @@ test("progress and milestones come from stored learning data", () => {
     thinking: { levels: [{ family: "matrizen", level: 5, streak: 0, solved: 4, attempts: 6 }], days: [{ date: "2026-12-22", rounds: 1, solved: 4, tasks: 6 }], results: [], tools: ["differenzen"], round: null } };
   assert.deepEqual([...activeDates(workspace)].sort(), ["2026-12-21", "2026-12-22"]);
   const areas = areaProgress(workspace);
-  assert.equal(areas.find(area => area.id === "denken-muster").value, 3, "average of 5, 2 and 2");
+  assert.equal(areas.find(area => area.id === "denken-muster").value, 5, "only practised disciplines count");
   const result = milestones(workspace, now.getTime());
   assert.ok(result.achieved.some(item => item.title === "Erste Denkrunde"));
   assert.ok(result.achieved.some(item => item.title === "Erste Tagesrunde"));

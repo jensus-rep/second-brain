@@ -9,6 +9,7 @@ import { Empty, EmptyTitle } from "@/components/ui/empty";
 import { LoadingLine, StartLoading, ViewLoading } from "./loading";
 import { Toaster } from "@/components/ui/sonner";
 import { areaScope } from "@/lib/brain/area-practice";
+import { findStop, type CourseStop } from "@/lib/brain/area-course";
 import { cardStatusIndex, studyRound } from "@/lib/brain/card-status";
 import { chronological, noteDates } from "@/lib/brain/content-blocks";
 import { dailyTopics } from "@/lib/brain/daily-package";
@@ -17,12 +18,13 @@ import type { LanguageCourse } from "@/lib/brain/language-course";
 import { areaTopicId, languageAreas } from "@/lib/brain/languages";
 import { collectionItems, learningCollections } from "@/lib/brain/learning-collections";
 import { recommendLearning, type LearningAction } from "@/lib/brain/learning-resume";
-import { DAILY_PACKAGE_DECK, newFlashcard, type Flashcard, type LearningPath, type Note, type Topic, type Workspace } from "@/lib/brain/model";
+import { DAILY_PACKAGE_DECK, newFlashcard, type Flashcard, type LearningPath, type Note, type ThinkingFocus, type Topic, type Workspace } from "@/lib/brain/model";
 import type { RoundStepId } from "@/lib/brain/rounds";
 import type { BrainView, Route } from "@/lib/brain/routes";
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
 import { useBrain } from "@/lib/brain/use-brain";
 import { clearCachedWorkspace } from "@/lib/brain/workspace-cache";
+import type { AreaCourseActions } from "./area-course";
 import { EntrySheet, type EntryRequest } from "./entry-parts";
 import { KnowledgeContext, type KnowledgeApi } from "./knowledge-context";
 import { KnowledgeLandscape } from "./knowledge-landscape";
@@ -37,12 +39,12 @@ import { TopicTree } from "./topic-tree";
 import { useAssistantTools } from "./use-assistant-tools";
 import { useNavigation } from "./use-navigation";
 import { useLandscapeMotion } from "./use-landscape-motion";
-import { useDailyRound, useLanguages, useRoundSteps } from "./use-rounds";
+import { useDailyRound, useLanguages, useLessons, useRoundSteps } from "./use-rounds";
 
 // Views that are not on the first screen load on demand and are fetched in the
 // background once the app is idle, so switching to them stays instant.
 const load = {
-  today: () => import("./today-view"), round: () => import("./daily-round"), language: () => import("./language-round"), area: () => import("./area-view"), search: () => import("./search-dialog"),
+  today: () => import("./today-view"), round: () => import("./daily-round"), language: () => import("./language-round"), lesson: () => import("./course-lesson"), area: () => import("./area-view"), search: () => import("./search-dialog"),
   reader: () => import("./note-reader"), cards: () => import("./flashcards"), quizzes: () => import("./quizzes"), thinking: () => import("./thinking"),
   scripts: () => import("./scripts"), tutor: () => import("./learning-tutor"), collections: () => import("./learning-collections"),
   paths: () => import("./learning-paths"), connections: () => import("./knowledge-connections"), editors: () => import("./editors"),
@@ -51,6 +53,7 @@ const load = {
 const TodayView = dynamic(() => load.today().then(m => m.TodayView), { loading: ViewLoading });
 const DailyRound = dynamic(() => load.round().then(m => m.DailyRound), { loading: ViewLoading });
 const LanguageRound = dynamic(() => load.language().then(m => m.LanguageRound), { loading: ViewLoading });
+const CourseLessonView = dynamic(() => load.lesson().then(m => m.CourseLessonView), { loading: ViewLoading });
 const AreaView = dynamic(() => load.area().then(m => m.AreaView), { loading: ViewLoading });
 const SearchDialog = dynamic(() => load.search().then(m => m.SearchDialog));
 const NoteReader = dynamic(() => load.reader().then(m => m.NoteReader));
@@ -72,11 +75,12 @@ const AccessKeysDialog = dynamic(() => load.keys().then(m => m.AccessKeysDialog)
 function preloadViews() { for (const loader of Object.values(load)) void loader().catch(() => undefined); }
 
 type CollectionView = "flashcards" | "quizzes";
-/** What the card or test view does as soon as it opens, and the view it leads back to. */
+/** What the card, test or thinking view does as soon as it opens, and the view it leads back to. */
 type Launch = {
   cards?: { request: number; mode: "due" | "all"; ids?: string[] };
   resume?: number;
   quiz?: QuizLaunchRequest;
+  thinking?: ThinkingFocus;
   result?: { id: string; runId: string; collectionId?: string };
   returnTo?: Route;
 };
@@ -138,7 +142,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const answersOpen = useRef(false);
   const [answersPending, setAnswersPending] = useState(false);
   const onAnswersPending = useCallback((pending: boolean) => { answersOpen.current = pending; setAnswersPending(pending); }, []);
-  const { route, noteId, go, leave, openNote: showNote, closeNote } = useNavigation({
+  const { route, noteId, fromId, go, leave, openNote: showNote, backToNote, closeNote } = useNavigation({
     mayLeave() {
       if (answersOpen.current) toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde.");
       return !answersOpen.current;
@@ -174,13 +178,14 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   // Reading
   const order = useMemo(() => note ? readingOrder(w.notes, note, sequence) : [], [w.notes, note, sequence]);
   const position = note ? order.indexOf(note) : -1;
-  function openNote(id: string, ids?: string[]) {
+  function openNote(id: string, ids?: string[], turning = false) {
     if (id === noteId) return;
     setReaderDirection(order[position + 1]?.id === id ? "forward" : order[position - 1]?.id === id ? "backward" : undefined);
     // Following a link inside an entry keeps the order it was opened in.
     if (!noteId || ids) setSequence(ids && [...new Set(ids)]);
     setPreview(null);
-    showNote(id);
+    // A link can be gone back; turning to the neighbour is a step along the row.
+    showNote(id, noteId && !turning ? noteId : "");
   }
   const previewNote: KnowledgeApi["previewNote"] = (id, options) => setPreview({ noteId: id, ...options });
   function openLibrary(filter: Partial<LibraryFilter>) { if (go({ view: "library" })) setLibrary({ ...ALL_ENTRIES, ...filter }); }
@@ -261,12 +266,18 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const onCardsStudied = useCallback((active: boolean) => { setStudying(active); if (active) consumeLaunch({ cards: undefined }); }, [consumeLaunch]);
   const onCardsResumed = useCallback(() => consumeLaunch({ resume: undefined }), [consumeLaunch]);
   const onQuizLaunched = useCallback(() => consumeLaunch({ quiz: undefined }), [consumeLaunch]);
+  const onThinkingBegun = useCallback(() => consumeLaunch({ thinking: undefined }), [consumeLaunch]);
   const onResultShown = useCallback(() => consumeLaunch({ result: undefined }), [consumeLaunch]);
 
   // The round of the day and the courses of the languages
   const steps = useRoundSteps(w, save), ready = brain.revision >= 0;
   const daily = useDailyRound(steps, clock, DAILY_VIEWS.has(view) && ready);
   const languages = useLanguages(steps, clock, !ready ? null : view === "today" ? "all" : (view === "area" || view === "round") && route.topicId ? { topicId: route.topicId } : null);
+  const lessons = useLessons(steps, ready && (view === "today" || view === "area" || view === "lesson"));
+  const lessonOpen = view === "lesson" ? findStop(lessons.courses, route.lessonId) : null;
+  const openLesson = (lessonId: string) => { go({ view: "lesson", lessonId }, { replace: view === "lesson" }); };
+  const lessonActions: AreaCourseActions = { open: (stop: CourseStop) => stop.kind === "read" ? openNote(stop.noteId) : openLesson(stop.id), tick: lessons.tick };
+  function startThinking(focus: ThinkingFocus) { if (go({ view: "thinking" })) setLaunch({ thinking: focus }); }
   // A round of a language stays open until it is left, also with its result.
   const languageOpen = view === "round" ? languages.courses.find(course => course.topicId === route.topicId && course.latest) : undefined;
   function startLanguage({ topicId, language, round }: LanguageCourse, step: RoundStepId | null = null) {
@@ -300,7 +311,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     openTutor: () => openTutor(), search: openSearch, draftNote: (title, content) => newNote(view === "area" ? route.topicId : null, { title, content }) });
 
   const status = useMemo(() => cardStatusIndex(w, clock), [w, clock]);
-  const knowledge: KnowledgeApi = { workspace: w, status, openNote, previewNote, studyNotes, studyCards };
+  const knowledge: KnowledgeApi = { workspace: w, status, openNote: (id, ids) => openNote(id, ids), previewNote, studyNotes, studyCards, openLesson };
   const shell: ShellApi = {
     go, leave, openLibrary, openSearch: () => openSearch(), openTransfer: () => setShowTransfer(true), openKeys: () => setShowKeys(true),
     signOut() { if (answersOpen.current) toast.info("Speichere zuerst die offenen Antworten in deiner Lernrunde."); else void signOut(); }, transferDisabled: answersPending,
@@ -321,18 +332,18 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
 
   // Navigation intent already describes the learning scene on its first render.
   // Child effects report later updates, such as pausing a card round.
-  const focused = roundOpen || !!languageOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
-    || view === "quizzes" && (studying || !!launch.quiz || !!launch.result || w.quizRuns.some(run => !run.finishedAt)) || view === "thinking" && studying;
+  const focused = roundOpen || !!languageOpen || !!lessonOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
+    || view === "quizzes" && (studying || !!launch.quiz || !!launch.result || w.quizRuns.some(run => !run.finishedAt)) || view === "thinking" && (studying || !!launch.thinking);
   const createButton = (label: string, onClick: () => void) => <Button variant="outline" size="icon" aria-label={label} title={label} disabled={loading} onClick={onClick}><Plus aria-hidden="true" /></Button>;
 
   function today(): ReactNode {
     if (!daily) return null;
     if (roundOpen) return <DailyRound daily={daily} firstStep={roundStep} revision={brain.revision} save={steps.save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onExit={() => leave({ view: "today" })} />;
-    return <TodayView daily={daily} courses={languages.courses} now={clock} onStart={startRound} onStartLanguage={startLanguage} onReviewStep={reviewStep}><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go({ view: "quizzes" })} /></TodayView>;
+    return <TodayView daily={daily} courses={languages.courses} lessons={lessons.courses} now={clock} onStart={startRound} onStartLanguage={startLanguage} onStartThinking={startThinking} onOpenLesson={lessonActions.open} onReviewStep={reviewStep}><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go({ view: "quizzes" })} /></TodayView>;
   }
   function area(): ReactNode {
     const root = w.topics.find(topic => topic.id === areaTopicId(w, route.topicId));
-    return root ? <AreaView key={root.id} onReady={landscape.showArea} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
+    return root ? <AreaView key={root.id} onReady={landscape.showArea} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} lessons={lessons.courses.find(course => course.topicId === root.id)} lessonActions={lessonActions} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
       : <Empty><EmptyTitle>Dieses Gebiet gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "home" }, { replace: true })}>Zum Start</Button></Empty>;
   }
   function content(): ReactNode {
@@ -343,6 +354,9 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
       // Without a round to go on with, the course of the language or Heute offers the next one.
       case "round": return !route.topicId ? today() : languageOpen ? <LanguageRound course={languageOpen} languages={languages} firstStep={roundStep} revision={brain.revision} save={steps.save} saving={saving} onAction={onAction} onOpenNote={openNote}
         onContinue={() => startLanguage(languageOpen)} onExit={() => leave({ view: "area", topicId: languageOpen.topicId })} /> : area();
+      case "lesson": return lessonOpen ? <CourseLessonView key={lessonOpen.stop.id} course={lessonOpen.course} stage={lessonOpen.stage} stop={lessonOpen.stop} onFinish={(missed, exercises) => lessons.finish(lessonOpen.stop.id, missed, exercises)}
+        onOpen={lessonActions.open} onOpenNote={openNote} onExit={() => leave({ view: "area", topicId: lessonOpen.course.topicId })} />
+        : <Empty><EmptyTitle>Diese Lektion gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "today" }, { replace: true })}>Zu Heute</Button></Empty>;
       case "library": return <LibraryView filter={library} onFilter={setLibrary} loading={loading} onNewNote={() => newNote(library.areaId)} />;
       case "area": return area();
       case "scripts": return <Scripts workspace={w} save={save} saving={saving} selectedId={route.scriptId ?? null} startChapterId={route.chapterId} onSelect={openScript} onLeave={() => leave({ view: "scripts" })} onOpenNote={openNote} />;
@@ -350,7 +364,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
         onOpenCards={id => openOverview("flashcards", id)} onOpenQuizzes={id => openOverview("quizzes", id)} onStartCards={id => startCards(id, "due")} onOpenPath={pathId => go({ view: "paths", pathId })} onOpenScript={openScript} />;
       case "tutor": return tutorLaunching ? <LearningTransition title="Deine kurze Lernrunde wird vorbereitet …" description="Dein Tutor stellt die passenden Karten und Fragen zusammen." />
         : <LearningTutor mode={tutorMode} onModeChange={setTutorMode} revision={brain.revision} onOpenCollections={() => go({ view: "collections" })} workspace={w} save={save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onOpenCollection={id => go({ view: "collections", collectionId: id })} onViewResult={openResult} />;
-      case "thinking": return <ThinkingTraining workspace={w} save={save} saving={saving} now={clock} onBack={() => leave({ view: "today" })} onStudyChange={setStudying} />;
+      case "thinking": return <ThinkingTraining workspace={w} save={save} saving={saving} now={clock} begin={launch.thinking} onBegun={onThinkingBegun} onBack={() => leave({ view: "today" })} onStudyChange={setStudying} />;
       case "flashcards": return <Flashcards revision={brain.revision} workspace={w} save={save} saving={saving} onLearningAction={onAction} onBackToTutor={() => openTutor()} onExit={launch.returnTo && (() => leave(launch.returnTo!))}
         onEdit={card => setEditor({ kind: "card", card })} onStudyChange={onCardsStudied} onOpenNote={openNote} collectionId={collectionId} onCollectionChange={setCollectionId} startRequest={launch.cards?.request} startMode={launch.cards?.mode} startCardIds={launch.cards?.ids}
         resumeRequest={launch.resume} onResumeRequestConsumed={onCardsResumed} onBackToCollection={collectionId ? () => go({ view: "collections", collectionId }) : undefined} />;
@@ -383,7 +397,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     <AppHeader view={view} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : answersPending ? "Antworten offen" : "Gespeichert"} />
     {loading && !waiting && <LoadingLine className="sb-refresh" />}
     <main className={"brain-main" + (focused ? " is-studying" : "")}>
-      <div key={view} className={"workspace-content" + (roundOpen || languageOpen ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
+      <div key={view} className={"workspace-content" + (roundOpen || languageOpen || lessonOpen ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
         {!focused && toolHead()}
         {brain.error && <div className="error-banner" role="alert"><p>{brain.error}</p><Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void brain.load()}>Aktuellen Stand laden</Button></div>}
         {waiting ? <StartLoading /> : content()}
@@ -393,7 +407,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     <Toaster position="bottom-right" richColors />
     <EntrySheet request={preview} onClose={() => setPreview(null)} />
     {note && editor?.kind !== "note" && editor?.kind !== "card" && <NoteReader key={note.id} note={note} direction={readerDirection} nextNote={order[position + 1]} previousNote={order[position - 1]} position={position < 0 || order.length < 2 ? undefined : { index: position + 1, total: order.length }}
-      closeLabel={focused || LEARNING_VIEWS.has(view) ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={closeNote} onOpen={openNote} onEdit={() => setEditor({ kind: "note", note })} onFlashcard={() => newCard(note)}
+      closeLabel={focused || LEARNING_VIEWS.has(view) ? "Zurück zum Lernen" : "Zur Übersicht"} workspace={w} saving={saving} onClose={closeNote} onOpen={openNote} onTurn={id => openNote(id, undefined, true)} from={w.notes.find(item => item.id === fromId)} onBack={backToNote} onEdit={() => setEditor({ kind: "note", note })} onFlashcard={() => newCard(note)}
       onFavorite={() => changeNote(note, { favorite: !note.favorite }, note.favorite ? "Favorit entfernt" : "Als Favorit gespeichert")} onArchive={() => changeNote(note, { archived: !note.archived }, note.archived ? "Notiz wiederhergestellt" : "Notiz archiviert")}
       onTopic={openArea} onTag={tag => openLibrary({ tag, state: note.archived ? "archive" : "all" })} />}
     {editor?.kind === "card" && <FlashcardEditor card={editor.card} workspace={w} save={save} saving={saving} collectionId={view === "flashcards" ? collectionId : undefined} onClose={() => setEditor(null)} />}

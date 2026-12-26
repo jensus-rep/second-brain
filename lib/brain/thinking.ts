@@ -3,6 +3,7 @@ import { checkAnswer, createRng, FAMILY_INFO, type ThinkingTask } from "./thinki
 import { conditionalTask, orderingTask, syllogismTask } from "./thinking-logic.ts";
 import { mentalTask, percentTask, tableTask } from "./thinking-math.ts";
 import { letterSeriesTask, matrixTask, numberSeriesTask } from "./thinking-patterns.ts";
+import { codeTask, outlierTask, truthTask } from "./thinking-riddles.ts";
 import { socialTask } from "./thinking-social.ts";
 import type { ThinkingBranch } from "./thinking-tools.ts";
 import { tutorDate } from "./learning-tutor.ts";
@@ -14,16 +15,23 @@ export const START_LEVEL = 2;
 const PLACEMENT_ATTEMPTS = 5;
 
 export const BRANCH_FAMILIES: Record<ThinkingBranch, ThinkingFamily[]> = {
-  muster: ["zahlenreihen", "buchstaben", "matrizen"],
-  logik: ["schluesse", "wenn-dann", "anordnung"],
+  muster: ["zahlenreihen", "buchstaben", "matrizen", "ausreisser"],
+  logik: ["schluesse", "wenn-dann", "anordnung", "wahrheit", "codes"],
   mathe: ["kopfrechnen", "prozent", "tabellen"],
   sozial: ["situationen"],
 };
 
 export const emptyThinking = (): Thinking => ({ levels: [], days: [], results: [], tools: [], round: null });
 
+const average = (levels: { level: number }[]) => levels.reduce((sum, item) => sum + item.level, 0) / levels.length;
+const practised = (thinking: Thinking | undefined, branch: ThinkingBranch) => (thinking?.levels ?? []).filter(item => BRANCH_FAMILIES[branch].includes(item.family));
+
+/** A discipline that is new starts a little below the others of its branch, so it is neither dull nor a wall. */
 export function familyState(thinking: Thinking | undefined, family: ThinkingFamily) {
-  return thinking?.levels.find(item => item.family === family) ?? { family, level: START_LEVEL, streak: 0, solved: 0, attempts: 0 };
+  const known = thinking?.levels.find(item => item.family === family);
+  if (known) return known;
+  const others = practised(thinking, FAMILY_INFO[family].branch);
+  return { family, level: others.length ? Math.max(START_LEVEL, Math.round(average(others)) - 1) : START_LEVEL, streak: 0, solved: 0, attempts: 0 };
 }
 
 export function generateTask(family: ThinkingFamily, level: number, seed: string, seen: string[] = []): ThinkingTask {
@@ -38,6 +46,9 @@ export function generateTask(family: ThinkingFamily, level: number, seed: string
     case "prozent": return percentTask(seed, level);
     case "tabellen": return tableTask(seed, level);
     case "situationen": return socialTask(seed, level, seen);
+    case "ausreisser": return outlierTask(seed, level);
+    case "wahrheit": return truthTask(seed, level);
+    case "codes": return codeTask(seed, level);
   }
 }
 
@@ -69,10 +80,11 @@ export function currentTask(workspace: Workspace): ThinkingTask | null {
   return generateTask(family, familyState(workspace.thinking, family).level, `${round.id}:${round.answered}`, seen);
 }
 
-export function startThinkingRound(workspace: Workspace, id: string, focus: ThinkingFocus, timed: boolean, now = new Date()): Workspace {
+/** An open round of today goes on. Only `replace` puts a new one in its place; levels and results stay. */
+export function startThinkingRound(workspace: Workspace, id: string, focus: ThinkingFocus, timed: boolean, now = new Date(), replace = false): Workspace {
   const thinking = workspace.thinking ?? emptyThinking();
   const today = tutorDate(now);
-  if (thinking.round && thinking.round.date === today && thinking.round.answered < thinking.round.total) return workspace;
+  if (!replace && thinking.round && thinking.round.date === today && thinking.round.answered < thinking.round.total) return workspace;
   const total = focus === "sozial" ? SOCIAL_ROUND_TASKS : ROUND_TASKS;
   const round = { id, date: today, focus, timed, total, answered: 0, correct: 0, startedAt: now.toISOString() };
   return { ...workspace, thinking: thinkingSchema.parse({ ...thinking, round }) };
@@ -130,7 +142,7 @@ export function answerThinkingTask(workspace: Workspace, input: ThinkingAnswer, 
 
 /** A step of a round that is shown at once while it is still being saved. */
 export type PendingThinkingStep =
-  | { kind: "start"; id: string; focus: ThinkingFocus; timed: boolean; at: Date }
+  | { kind: "start"; id: string; focus: ThinkingFocus; timed: boolean; at: Date; replace?: boolean }
   | { kind: "answer"; input: ThinkingAnswer; at: Date };
 
 /**
@@ -141,7 +153,7 @@ export function withPendingThinking(workspace: Workspace, steps: PendingThinking
   let result = workspace;
   for (const step of steps) {
     if (step.kind === "start") {
-      if (result.thinking?.round?.id !== step.id) result = startThinkingRound(result, step.id, step.focus, step.timed, step.at);
+      if (result.thinking?.round?.id !== step.id) result = startThinkingRound(result, step.id, step.focus, step.timed, step.at, step.replace);
       continue;
     }
     if (result.thinking?.round?.id !== step.input.roundId || currentTask(result)?.id !== step.input.taskId) continue;
@@ -150,10 +162,11 @@ export function withPendingThinking(workspace: Workspace, steps: PendingThinking
   return result;
 }
 
+/** The level of a branch: the average of what was practised in it. */
 export function branchLevel(thinking: Thinking | undefined, branch: ThinkingBranch) {
-  const families = BRANCH_FAMILIES[branch];
-  const levels = families.map(family => familyState(thinking, family).level);
-  return { level: Math.round(levels.reduce((sum, value) => sum + value, 0) / levels.length * 10) / 10, families: families.map(family => ({ title: FAMILY_INFO[family].title, ...familyState(thinking, family) })) };
+  const known = practised(thinking, branch);
+  return { level: known.length ? Math.round(average(known) * 10) / 10 : START_LEVEL, practised: known.length > 0,
+    families: BRANCH_FAMILIES[branch].map(family => ({ title: FAMILY_INFO[family].title, ...familyState(thinking, family) })) };
 }
 
 export function thinkingToday(workspace: Workspace, now = Date.now()) {

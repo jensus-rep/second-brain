@@ -5,7 +5,6 @@ import { seedWorkspace } from "../lib/brain/seed.ts";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { brainBody, isBrainSave } from "./brain-request.mjs";
 import { openView, search } from "./navigation.mjs";
-import { applyWorkspaceChanges } from "../lib/brain/workspace-delta.ts";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("UI checks must use localhost.");
@@ -34,9 +33,9 @@ await page.route("**/*", async route => {
   if (["http:", "https:"].includes(url.protocol) && url.origin !== origin) return route.abort();
   if (url.pathname === "/api/brain") {
     if (isBrainSave(route.request())) {
-      const submitted = brainBody(route.request());
+      const submitted = brainBody(route.request(), workspace);
       if (submitted.revision !== revision) return route.fulfill({ status: 409, json: { error: "Revision geändert" } });
-      workspace = workspaceSchema.parse(submitted.workspace ?? applyWorkspaceChanges(workspace, submitted.changes));
+      workspace = workspaceSchema.parse(submitted.workspace);
       revision++;
       writes++;
     }

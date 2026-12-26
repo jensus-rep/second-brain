@@ -1,10 +1,10 @@
 import { drawDiagram } from "./diagram-drawing.ts";
 import { diagramForm } from "./diagram-graph.ts";
-import type { Drawing } from "./diagram-marks.ts";
+import { shifted, type Drawing } from "./diagram-marks.ts";
 import type { Measure } from "./diagram-text.ts";
 import { drawChart, drawEquation, drawPicture, drawTracks } from "./figure-charts.ts";
 import { drawComparison, drawDates, drawEffect, drawGrid, drawLayers, drawMatrix, drawOverlap, drawPillars, drawRings, drawScale, drawSpectrum, drawStairs } from "./figure-forms.ts";
-import type { Figure } from "./figure-schema.ts";
+import type { Figure, FigureOf } from "./figure-schema.ts";
 
 export function drawFigure(figure: Figure, width: number, measure: Measure): Drawing {
   const space = Math.max(240, Math.floor(width));
@@ -26,5 +26,12 @@ export function drawFigure(figure: Figure, width: number, measure: Measure): Dra
     case "spuren": return drawTracks(figure, space, measure);
     case "ablauf": return drawDiagram(diagramForm(figure.quelle)!, space, measure);
     case "bild": return drawPicture(figure, space, measure);
+    case "wandel": return drawStates(figure, space, measure)[figure.anfang];
   }
+}
+
+/** All states of a changing figure on sheets of one size, so nothing below them jumps. */
+export function drawStates(figure: FigureOf<"wandel">, width: number, measure: Measure): Drawing[] {
+  const drawings = figure.zustaende.map(state => drawFigure(state.bild, width, measure)), full = Math.max(...drawings.map(drawing => drawing.width)), height = Math.max(...drawings.map(drawing => drawing.height));
+  return drawings.map(drawing => ({ width: full, height, marks: shifted(drawing.marks, (full - drawing.width) / 2, 0) }));
 }

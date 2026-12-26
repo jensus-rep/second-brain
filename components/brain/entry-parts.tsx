@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
+import { noteLessons } from "@/lib/brain/area-course";
 import type { CardStatus } from "@/lib/brain/card-status";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { noteVisuals, splitNoteTitle } from "@/lib/brain/glossary";
@@ -82,7 +83,7 @@ function EntryPreview({ note, sequence, cardId }: { note: Note; sequence?: strin
     <p className="sb-preview-text">{note.summary || noteExcerpt(note.content)}</p>
     <div className="sb-preview-actions">
       <PracticeButton note={note} />
-      <Button variant={languageOf(workspace, note.topicId) ? "outline" : "default"} onClick={() => openNote(note.id, sequence)}>Lesen <em>{readingMinutes(note.content)} Min.</em></Button>
+      <Button variant={languageOf(workspace, note.topicId) || noteLessons(note).length ? "outline" : "default"} onClick={() => openNote(note.id, sequence)}>Lesen <em>{readingMinutes(note.content)} Min.</em></Button>
       {cards.length > 0 && <Button variant="outline" onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
     </div>
     {figure?.kind === "block" && <div className="sb-preview-figure"><Markdown content={figure.markdown} /></div>}

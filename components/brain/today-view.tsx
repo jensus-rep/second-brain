@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useMedia } from "@/hooks/use-media";
 import { Button } from "@/components/ui/button";
+import type { AreaCourse } from "@/lib/brain/area-course";
 import { areaStatus } from "@/lib/brain/area-practice";
 import { dailyTopics } from "@/lib/brain/daily-package";
 import { roundTopic } from "@/lib/brain/daily-round";
@@ -11,12 +12,15 @@ import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LanguageCourse } from "@/lib/brain/language-course";
 import { areaTopicId } from "@/lib/brain/languages";
 import type { RoundStepId } from "@/lib/brain/rounds";
+import type { ThinkingFocus } from "@/lib/brain/model";
+import { AreaCourseRows, type AreaCourseActions } from "./area-course";
 import { CardBar, EntryPicture } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { CourseList, type StartLanguage } from "./language-course";
 import { StartButton, Stations } from "./round-parts";
 import { SeriesCard } from "./series";
 import { PageHead, ViewLink } from "./shell";
+import { ThinkingPaths } from "./thinking-paths";
 import { TopicChoice, type TopicArea } from "./topic-choice";
 import type { DailyRoundState } from "./use-rounds";
 
@@ -24,12 +28,12 @@ import type { DailyRoundState } from "./use-rounds";
 function cardState({ status: { cards, fresh, due }, focused }: TopicArea): string {
   if (!cards) return "ohne Karten";
   if (!focused) return plural(cards, "Karte", "Karten");
-  return due ? `${formatNumber(due)} fällig` : fresh === cards ? "noch nicht begonnen" : "nichts fällig";
+  return due ? `${formatNumber(due)} fällig` : fresh === cards ? plural(cards, "neue Karte", "neue Karten") : "nichts fällig";
 }
 
-/** The day at a glance: its round as a chain of stations, the series, the languages and how every Gebiet stands. */
-export function TodayView({ daily: { workspace, status, round, chooseTopic, changeFocus }, courses, now, onStart, onStartLanguage, onReviewStep, children }: {
-  daily: DailyRoundState; courses: LanguageCourse[]; now: number; onStart: (options?: { step?: RoundStepId; short?: boolean }) => void; onStartLanguage: StartLanguage;
+/** The day at a glance: its round as a chain of stations, the series, then the ways to train something of one's own choice: thinking, the courses and every Gebiet. */
+export function TodayView({ daily: { workspace, status, round, chooseTopic, changeFocus }, courses, lessons, now, onStart, onStartLanguage, onStartThinking, onOpenLesson, onReviewStep, children }: {
+  daily: DailyRoundState; courses: LanguageCourse[]; lessons: AreaCourse[]; now: number; onStart: (options?: { step?: RoundStepId; short?: boolean }) => void; onStartLanguage: StartLanguage; onStartThinking: (focus: ThinkingFocus) => void; onOpenLesson: AreaCourseActions["open"];
   /** Looks at a station that is already done. */
   onReviewStep: (step: RoundStepId) => void; children?: ReactNode;
 }) {
@@ -61,7 +65,8 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
       <SeriesCard workspace={workspace} now={now} />
     </div>
     {children}
-    {courses.length > 0 && <section className="sb-today-side" aria-labelledby="sb-language-title"><h2 id="sb-language-title">Sprachen</h2><CourseList courses={courses} onStart={onStartLanguage} /></section>}
+    {courses.length + lessons.length > 0 && <section className="sb-today-side" aria-labelledby="sb-course-title"><h2 id="sb-course-title">Kurse</h2><CourseList courses={courses} onStart={onStartLanguage}><AreaCourseRows courses={lessons} onOpen={onOpenLesson} /></CourseList></section>}
+    <ThinkingPaths workspace={workspace} now={now} onStart={onStartThinking} />
     {sorted.length > 0 && <section aria-labelledby="sb-area-title">
       <h2 id="sb-area-title">Gebiete</h2>
       <div className="sb-area-list">{sorted.map(area => <ViewLink key={area.id} to={{ view: "area", topicId: area.id, ...(area.status.cards && { tab: "practice" as const }) }}>

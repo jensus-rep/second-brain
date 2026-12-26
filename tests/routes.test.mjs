@@ -27,6 +27,10 @@ test("the round of a language has its own address beside the round of the day", 
   assert.deepEqual([routeHash({ view: "round" }), parseRoute("#runde"), parseRoute("#runde=")], ["#runde", { view: "round" }, { view: "round" }]);
 });
 
+test("a lesson of a course has its own address", () => {
+  assert.deepEqual(parseRoute(routeHash({ view: "lesson", lessonId: "abschluss-swe & 1" })), { view: "lesson", lessonId: "abschluss-swe & 1" });
+});
+
 test("an open script, collection or path has its own address below its view", () => {
   for (const route of [{ view: "scripts", scriptId: "skript 1" }, { view: "collections", collectionId: "sammlung/ä" }, { view: "paths", pathId: "pfad&2" }]) {
     assert.deepEqual(parseRoute(routeHash(route)), route);

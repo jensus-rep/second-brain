@@ -32,6 +32,9 @@ export const FAMILY_INFO: Record<ThinkingFamily, { title: string; branch: Thinki
   prozent: { title: "Prozent und Dreisatz", branch: "mathe" },
   tabellen: { title: "Tabellen lesen", branch: "mathe" },
   situationen: { title: "Situationen", branch: "sozial" },
+  ausreisser: { title: "Ausreißer finden", branch: "muster" },
+  wahrheit: { title: "Wer lügt?", branch: "logik" },
+  codes: { title: "Zahlenschloss", branch: "logik" },
 };
 
 export type Rng = {

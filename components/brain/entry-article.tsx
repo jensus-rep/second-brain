@@ -5,6 +5,7 @@ import { ChevronDown, FileText, Link2 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { splitSources } from "@/lib/brain/content-blocks";
 import { imageShape, leadImage, rememberShape } from "@/lib/brain/media";
+import { splitNoteTitle } from "@/lib/brain/glossary";
 import type { Note } from "@/lib/brain/model";
 import { Markdown } from "./markdown";
 import { Figure } from "./visual";
@@ -31,5 +32,9 @@ export function EntrySources({ content }: { content: string }) {
 }
 
 export function RelatedEntries({ notes, onOpen }: { notes: Note[]; onOpen: (id: string) => void }) {
-  return notes.length ? <section className="entry-related"><h3><Link2 size={16} />Weiterlesen <span>{notes.length}</span></h3><div>{notes.map(note => <button key={note.id} onClick={() => onOpen(note.id)}><FileText size={17} /><span>{note.title}{note.archived && <small>Archiviert</small>}</span></button>)}</div></section> : null;
+  return notes.length ? <section className="entry-related"><h3><Link2 size={16} />Weiterlesen <span>{notes.length}</span></h3><div>{notes.map(note => {
+    const cover = leadImage(note.content), { head, subtitle } = splitNoteTitle(note.title);
+    return <button key={note.id} className={cover ? "has-picture" : undefined} onClick={() => onOpen(note.id)}>{cover ? <img src={cover.src} alt="" loading="lazy" decoding="async" /> : <FileText size={17} />}
+      <span>{cover && subtitle ? <><strong>{head}</strong><small>{subtitle}</small></> : note.title}{note.archived && <small>Archiviert</small>}</span></button>;
+  })}</div></section> : null;
 }

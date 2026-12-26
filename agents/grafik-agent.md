@@ -80,9 +80,19 @@ Ein Codeblock mit der Sprache `schaubild` enthält JSON. Maßgeblich ist [lib/br
 | `gleichung` | Rechnung mit erklärten Teilen | `zeilen: [["* 9,5 \| Erwartung", "=", …]]` |
 | `spuren` | gleichzeitige Vorgänge | `von`, `bis`, `spuren: [{titel, balken: [{von, bis, name}]}]` |
 | `ablauf` | Mermaid-Ablauf mit Titel und Erklärung | `quelle: "flowchart TD\n …"` |
+| `wandel` | dasselbe Bild in mehreren Zuständen, mit Regler oder Knöpfen | `zustaende: [{name, text, bild}]`, `regler: "Schwelle"`, `anfang` |
 | `bild` | freie Zeichnung auf einem 360 breiten Feld | `hoehe`, `teile: ["kreis 180 90 40 akzent", …]`, `legende` |
 
-Teile eines `bild`: `kreis x y r`, `kasten x y breite höhe [radius]`, `linie` und `pfeil` mit Punktpaaren, `bogen x1 y1 cx cy x2 y2`, `pfad` mit SVG-Pfad, `mensch x y höhe`, `nummer x y n`, `text x y links|mitte|rechts größe [fett] Wort`. Dahinter stehen bei Bedarf `akzent`, `tinte`, `linie`, `akzentlinie`, `flaeche`, `gestrichelt`, `dick` oder `fein`. Text im Bild mindestens in Größe 14.
+Teile eines `bild`: `kreis x y r`, `kasten x y breite höhe [radius]`, `linie` und `pfeil` mit Punktpaaren, `bogen x1 y1 cx cy x2 y2`, `pfad` mit SVG-Pfad, `mensch x y höhe`, `nummer x y n`, `text x y links|mitte|rechts größe [fett] Wort`. Dahinter stehen bei Bedarf `akzent`, `tinte`, `linie`, `akzentlinie`, `flaeche`, `gestrichelt`, `dick` oder `fein`. Text im Bild mindestens in Größe 14. Das Wort `schritt` als eigener Teil beginnt einen neuen Schritt.
+
+**Bewegung und Antippen.** Jede Zeichnung baut sich beim Lesen einmal in ihrer Lesereihenfolge auf. Ab drei Teilen führt ein Knopf Schritt für Schritt hindurch; der Akzent wandert mit. Das kommt aus der Zeichnung selbst und braucht keine Angaben. Schreibe die Einträge deshalb in der Reihenfolge, in der man sie erklären würde.
+
+**`wandel`** eignet sich, wenn sich etwas verändert: eine Größe wächst, ein Verfahren läuft, zwei Fälle unterscheiden sich an einer Stelle.
+
+- Mit `regler` (Name der Größe) liegen die Zustände auf einem Schieberegler, ohne ihn wählt man sie über Knöpfe. Namen kurz halten, Knöpfe höchstens fünf.
+- Alle Zustände haben dieselbe Form und möglichst dieselben Teile in derselben Reihenfolge. Dann gehen sie fließend ineinander über; was nur in einem Zustand vorkommt, blendet ein oder aus.
+- `text` je Zustand sagt in ein bis zwei kurzen Sätzen, was sich geändert hat. Zahlen werden berechnet, nicht geschätzt, und erfundene Daten als solche benannt.
+- Zwei bis sieben Zustände genügen meist (erlaubt sind 24). Ein `wandel` enthält keinen weiteren `wandel`.
 
 ````markdown
 ```schaubild

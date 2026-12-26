@@ -78,7 +78,7 @@ try {
   await open("#heute");
 
   console.log("Checking the packages leave languages to their course");
-  const today = region("Runde für heute"), languages = region("Sprachen"), areas = region("Gebiete");
+  const today = region("Runde für heute"), languages = region("Kurse"), areas = region("Gebiete");
   await expect(today.getByRole("listitem").filter({ hasText: "Karten" })).toContainText("2 fällig");
   await expect(languages.getByRole("listitem")).toHaveCount(2);
   assert.deepEqual(await areas.getByRole("link").locator("strong").allTextContents(), ["Feld A", "Feld B"], "languages are no Gebiet of the packages");

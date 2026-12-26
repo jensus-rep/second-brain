@@ -1,4 +1,4 @@
-import { boxPath, headPath, LINE, outlined, scaled, textMarks, type Drawing, type Mark } from "./diagram-marks.ts";
+import { boxPath, headPath, inPart, LINE, outlined, scaled, textMarks, type Drawing, type Mark } from "./diagram-marks.ts";
 import { readSteps, stepMarks, stepText, type Step } from "./diagram-steps.ts";
 import { wrapText, type Measure } from "./diagram-text.ts";
 
@@ -53,8 +53,7 @@ function drawSentence(steps: Step[], scene: Extract<Scene, { kind: "sentence" }>
     let x = inset;
     for (const index of row) {
       const { word, role, need } = built[index], w = need + extra;
-      marks.push(outlined(tile(x, y, w, h, index === 0 ? 20 : 6, index === parts.length - 1 ? 20 : 6), scene.accents.includes(index)), ...textMarks(word, x + w / 2, y + (h - word.height) / 2, "middle"));
-      if (role) marks.push(...textMarks(role, x + w / 2, y + h + 9, "middle"));
+      marks.push(...inPart(index, outlined(tile(x, y, w, h, index === 0 ? 20 : 6, index === parts.length - 1 ? 20 : 6), scene.accents.includes(index)), ...textMarks(word, x + w / 2, y + (h - word.height) / 2, "middle"), ...(role ? textMarks(role, x + w / 2, y + h + 9, "middle") : [])));
       x += w + gap;
     }
     y += h + Math.max(0, ...row.map(i => built[i].role ? built[i].role!.height + 9 : 0)) + 14;

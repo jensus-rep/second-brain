@@ -1,7 +1,7 @@
 import type { DiagramForm } from "./diagram-graph.ts";
 import { drawFlow } from "./diagram-flow.ts";
 import { topicSign } from "./diagram-signs.ts";
-import { boxPath, headPath, LINE, linePath, outlined, round as n, shifted, textMarks, type Drawing, type Mark } from "./diagram-marks.ts";
+import { boxPath, headPath, inPart, LINE, linePath, outlined, round as n, shifted, textMarks, type Drawing, type Mark } from "./diagram-marks.ts";
 import { drawScene } from "./diagram-scenes.ts";
 import { readSteps, stepMarks, stepText, type Step } from "./diagram-steps.ts";
 import { balancedText, wrapText, type Measure } from "./diagram-text.ts";
@@ -20,9 +20,8 @@ function stepsInRow(steps: Step[], texts: ReturnType<typeof stepText>[], width: 
   steps.forEach((step, index) => {
     const x = inset + index * column, end = x + column - (index === count - 1 ? tip : 7);
     const left = index ? `M${n(x)} ${inset}L${n(x + tip)} ${inset + bar / 2}L${n(x)} ${inset + bar}` : `M${n(x + r)} ${inset}A${r} ${r} 0 0 0 ${n(x)} ${inset + r}V${inset + bar - r}A${r} ${r} 0 0 0 ${n(x + r)} ${inset + bar}`;
-    marks.push(outlined(`${left}H${n(end)}L${n(end + tip)} ${inset + bar / 2}L${n(end)} ${inset}Z`, !index));
-    marks.push({ kind: "text", x: n((x + end + tip) / 2), y: inset + bar / 2 + 6.5, text: step.number, size: 18, weight: 700, anchor: "middle" });
-    marks.push(...stepMarks(texts[index], x + 1, bar + 16));
+    marks.push(...inPart(index, outlined(`${left}H${n(end)}L${n(end + tip)} ${inset + bar / 2}L${n(end)} ${inset}Z`, !index),
+      { kind: "text", x: n((x + end + tip) / 2), y: inset + bar / 2 + 6.5, text: step.number, size: 18, weight: 700, anchor: "middle" }, ...stepMarks(texts[index], x + 1, bar + 16)));
   });
   return { width, height: Math.ceil(bar + 18 + Math.max(...texts.map(text => text.height))), marks };
 }
@@ -37,15 +36,14 @@ function stepsInColumn(form: Extract<DiagramForm, { kind: "steps" }>, steps: Ste
   steps.forEach((step, index) => {
     const { top, bottom, middle } = rows[index], x = inset, right = band - inset, center = (x + right) / 2;
     const upper = index ? `M${x} ${n(top)}L${center} ${n(top + tip)}L${right} ${n(top)}` : `M${x} ${n(top + r)}A${r} ${r} 0 0 1 ${x + r} ${n(top)}H${right - r}A${r} ${r} 0 0 1 ${right} ${n(top + r)}`;
-    marks.push(outlined(`${upper}V${n(bottom)}L${center} ${n(bottom + tip)}L${x} ${n(bottom)}Z`, !index));
-    marks.push({ kind: "text", x: center, y: n(middle + 6.5), text: step.number, size: 18, weight: 700, anchor: "middle" });
-    marks.push(...stepMarks(texts[index], textX, middle - texts[index].height / 2));
+    marks.push(...inPart(index, outlined(`${upper}V${n(bottom)}L${center} ${n(bottom + tip)}L${x} ${n(bottom)}Z`, !index),
+      { kind: "text", x: center, y: n(middle + 6.5), text: step.number, size: 18, weight: 700, anchor: "middle" }, ...stepMarks(texts[index], textX, middle - texts[index].height / 2)));
   });
   let right = textX + Math.max(...texts.map(text => text.width));
   form.returns.forEach((back, index) => {
     const from = rows[back.from].middle, to = rows[back.to].middle, x = textX + Math.max(...texts.slice(back.to, back.from + 1).map(text => text.width)) + 34 + index * lane, start = x - 20, label = labels[index];
-    marks.push({ kind: "path", d: linePath([[start, from], [x, from], [x, to], [start, to]]), line: "accent", width: 2.5, dashed: back.dashed }, { kind: "path", d: headPath(start, to, -1, 0), line: "accent", width: 2.5 });
-    if (label) marks.push(...textMarks(label, x + 10, (from + to) / 2 - label.height / 2));
+    marks.push(...inPart(count + index, { kind: "path", d: linePath([[start, from], [x, from], [x, to], [start, to]]), line: "accent", width: 2.5, dashed: back.dashed, run: true }, { kind: "path", d: headPath(start, to, -1, 0), line: "accent", width: 2.5 },
+      ...(label ? textMarks(label, x + 10, (from + to) / 2 - label.height / 2) : [])));
     right = Math.max(right, x + 2 + (label ? 10 + label.width : 0));
   });
   return { width: Math.min(width, Math.ceil(right + 2)), height: Math.ceil(rows[count - 1].bottom + tip + inset), marks };
@@ -61,9 +59,9 @@ function drawMutual(texts: string[], width: number, measure: Measure): Drawing {
     const next = (index + 1) % places.length, [ox, oy] = places[next], length = Math.hypot(ox - x, oy - y), dx = (ox - x) / length, dy = (oy - y) / length;
     const edge = (box: { w: number; h: number }) => Math.min(dx ? box.w / 2 / Math.abs(dx) : Infinity, dy ? box.h / 2 / Math.abs(dy) : Infinity) + 6;
     const from = edge(boxes[index]), to = length - edge(boxes[next]);
-    marks.push({ kind: "path", d: `M${n(x + dx * from)} ${n(y + dy * from)}L${n(x + dx * to)} ${n(y + dy * to)}`, line: "ink" }, { kind: "path", d: headPath(x + dx * from, y + dy * from, -dx, -dy), line: "ink" }, { kind: "path", d: headPath(x + dx * to, y + dy * to, dx, dy), line: "ink" });
+    marks.push(...inPart(Math.max(index, next), { kind: "path", d: `M${n(x + dx * from)} ${n(y + dy * from)}L${n(x + dx * to)} ${n(y + dy * to)}`, line: "ink" }, { kind: "path", d: headPath(x + dx * from, y + dy * from, -dx, -dy), line: "ink" }, { kind: "path", d: headPath(x + dx * to, y + dy * to, dx, dy), line: "ink" }));
   });
-  places.forEach(([x, y], index) => marks.push(outlined(boxPath(x - boxes[index].w / 2, y - boxes[index].h / 2, boxes[index].w, boxes[index].h, 14)), ...textMarks(blocks[index], x, y - blocks[index].height / 2, "middle")));
+  places.forEach(([x, y], index) => marks.push(...inPart(index, outlined(boxPath(x - boxes[index].w / 2, y - boxes[index].h / 2, boxes[index].w, boxes[index].h, 14)), ...textMarks(blocks[index], x, y - blocks[index].height / 2, "middle"))));
   return { width, height: Math.ceil(Math.max(...places.map(([, y], index) => y + boxes[index].h / 2)) + 2), marks };
 }
 
@@ -78,25 +76,22 @@ function drawRing(form: Extract<DiagramForm, { kind: "ring" }>, width: number, m
   steps.forEach((step, index) => {
     const from = index * slice + gap / 2, to = (index + 1) * slice - gap / 2 - tip, half = from + (slice - gap) / 2;
     const arc = `M${p(outer, from)}A${n(outer)} ${n(outer)} 0 0 1 ${p(outer, to)}L${p(middle, to + tip)}L${p(inner, to)}A${n(inner)} ${n(inner)} 0 0 0 ${p(inner, from)}L${p(middle, from + tip)}Z`;
-    marks.push(outlined(arc, !index));
     const [x, y] = at(cx, cy, middle, half + tip / 2);
-    marks.push({ kind: "text", x: n(x), y: n(y + 6.5), text: step.number, size: 18, weight: 700, anchor: "middle" });
+    marks.push(...inPart(index, outlined(arc, !index), { kind: "text", x: n(x), y: n(y + 6.5), text: step.number, size: 18, weight: 700, anchor: "middle" }));
     if (!beside) return;
     const text = texts[index], ly = at(cx, cy, outer + 16, half)[1];
-    if (Math.abs(half - 180) < 12) { marks.push(...stepMarks(text, cx, cy + outer + 14, "middle")); height = Math.max(height, cy + outer + 16 + text.height); return; }
+    if (Math.abs(half - 180) < 12) { marks.push(...inPart(index, ...stepMarks(text, cx, cy + outer + 14, "middle"))); height = Math.max(height, cy + outer + 16 + text.height); return; }
     const y0 = ly - text.height / 2;
     top = Math.min(top, y0); height = Math.max(height, y0 + text.height + 4);
     // The ring is widest at the line of the text that lies nearest to its middle.
     const near = Math.max(0, y0 - cy, cy - y0 - text.height), away = Math.sqrt(Math.max(0, outer ** 2 - near ** 2)) + 18;
-    marks.push(...stepMarks(text, half < 180 ? cx + away : cx - away, y0, half < 180 ? "start" : "end"));
+    marks.push(...inPart(index, ...stepMarks(text, half < 180 ? cx + away : cx - away, y0, half < 180 ? "start" : "end")));
   });
   if (!beside) {
     let y = cy + outer + 26;
     steps.forEach((step, index) => {
       const text = texts[index], row = Math.max(30, text.height), x = 15;
-      marks.push(outlined(boxPath(x - 14, y + row / 2 - 14, 28, 28, 14), !index));
-      marks.push({ kind: "text", x, y: n(y + row / 2 + 5.5), text: step.number, size: 15, weight: 700, anchor: "middle" });
-      marks.push(...stepMarks(text, 44, y + (row - text.height) / 2));
+      marks.push(...inPart(index, outlined(boxPath(x - 14, y + row / 2 - 14, 28, 28, 14), !index), { kind: "text", x, y: n(y + row / 2 + 5.5), text: step.number, size: 15, weight: 700, anchor: "middle" }, ...stepMarks(text, 44, y + (row - text.height) / 2)));
       y += row + 12;
     });
     height = y - 8;
@@ -117,26 +112,27 @@ function drawChoice(form: Extract<DiagramForm, { kind: "choice" }>, width: numbe
   const card = (width - gap * (count - 1)) / count, row = card >= 120 ? build(card - 36, short ? 30 : 17) : null;
   const beside = !!row && row.every(answer => !answer.split && answer.head.lines.length <= 4);
   const cards = beside ? row! : build(width - 26 - 40, short ? 28 : 18);
-  const put = (answer: typeof cards[number], x: number, y: number, w: number, h: number) => {
-    marks.push(outlined(boxPath(x, y, w, h, 18)));
+  const put = (part: number, answer: typeof cards[number], x: number, y: number, w: number, h: number) => {
+    const own: Mark[] = [outlined(boxPath(x, y, w, h, 18))];
     let top = y + (h - answer.height) / 2;
-    if (answer.when) { marks.push(...textMarks(answer.when, x + 18, top)); top += answer.when.height + 5; }
-    marks.push(...textMarks(answer.head, x + 18, top)); top += answer.head.height + 5;
-    if (answer.more) marks.push(...textMarks(answer.more, x + 18, top));
+    if (answer.when) { own.push(...textMarks(answer.when, x + 18, top)); top += answer.when.height + 5; }
+    own.push(...textMarks(answer.head, x + 18, top)); top += answer.head.height + 5;
+    if (answer.more) own.push(...textMarks(answer.more, x + 18, top));
+    marks.push(...inPart(part, ...own));
   };
   const radius = form.asks ? qh / 2 : 18;
   if (beside) {
     const h = Math.max(...cards.map(answer => answer.height)) + 34, bus = inset + qh + 18, top = bus + 18, middle = width / 2;
-    cards.forEach((_, index) => { const x = card / 2 + index * (card + gap); marks.push({ kind: "path", d: linePath([[middle, inset + qh], [middle, bus], [x, bus], [x, top]]), line: "ink" }); });
-    marks.push(outlined(boxPath(middle - qw / 2, inset, qw, qh, radius), true), ...textMarks(question, middle, inset + 11, "middle"));
-    cards.forEach((answer, index) => put(answer, index * (card + gap) + inset, top, card - LINE, h));
+    cards.forEach((_, index) => { const x = card / 2 + index * (card + gap); marks.push({ kind: "path", d: linePath([[middle, inset + qh], [middle, bus], [x, bus], [x, top]]), line: "ink", run: true, part: index + 1 }); });
+    marks.push(...inPart(0, outlined(boxPath(middle - qw / 2, inset, qw, qh, radius), true), ...textMarks(question, middle, inset + 11, "middle")));
+    cards.forEach((answer, index) => put(index + 1, answer, index * (card + gap) + inset, top, card - LINE, h));
     return { width, height: Math.ceil(top + h + inset), marks };
   }
   let y = inset + qh + 14;
   const rows = cards.map(answer => { const h = answer.height + 28, row = { y, h }; y += h + 12; return row; });
-  rows.forEach(({ y: top, h }) => marks.push({ kind: "path", d: linePath([[13, inset + qh / 2], [13, top + h / 2], [27, top + h / 2]]), line: "ink" }));
-  marks.push(outlined(boxPath(inset, inset, qw, qh, radius), true), ...textMarks(question, inset + 22, inset + 11));
-  cards.forEach((answer, index) => put(answer, 27, rows[index].y, width - 28, rows[index].h));
+  rows.forEach(({ y: top, h }, index) => marks.push({ kind: "path", d: linePath([[13, inset + qh / 2], [13, top + h / 2], [27, top + h / 2]]), line: "ink", run: true, part: index + 1 }));
+  marks.push(...inPart(0, outlined(boxPath(inset, inset, qw, qh, radius), true), ...textMarks(question, inset + 22, inset + 11)));
+  cards.forEach((answer, index) => put(index + 1, answer, 27, rows[index].y, width - 28, rows[index].h));
   return { width, height: Math.ceil(y - 12 + inset), marks };
 }
 
@@ -152,9 +148,7 @@ function drawTopics(form: Extract<DiagramForm, { kind: "topics" }>, width: numbe
     const row = texts.slice(start, start + columns), h = Math.max(...row.map(text => text.height)) + 34 + (all ? sign + 14 : 0);
     row.forEach((text, offset) => {
       const x = inset + offset * (tile + gap), index = start + offset;
-      marks.push(outlined(boxPath(x, y, tile - LINE, h, 20)));
-      if (all) marks.push(...shifted(signs[index]!, x + 17, y + 17));
-      marks.push(...textMarks(text, x + 17, y + 17 + (all ? sign + 14 : 0)));
+      marks.push(...inPart(index, outlined(boxPath(x, y, tile - LINE, h, 20)), ...(all ? shifted(signs[index]!, x + 17, y + 17).map(mark => ({ ...mark, keep: true })) : []), ...textMarks(text, x + 17, y + 17 + (all ? sign + 14 : 0))));
     });
     y += h + gap;
   }

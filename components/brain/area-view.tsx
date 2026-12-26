@@ -4,14 +4,17 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { areaScope, areaStatus, subjectAreas } from "@/lib/brain/area-practice";
-import { areaChain, areaTimeline } from "@/lib/brain/content-blocks";
+import { areaChain } from "@/lib/brain/content-blocks";
 import { formatNumber } from "@/lib/brain/format";
+import { areaHistory } from "@/lib/brain/history";
 import { areaTopicId } from "@/lib/brain/languages";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LearningAction } from "@/lib/brain/learning-resume";
 import type { Topic } from "@/lib/brain/model";
 import type { AreaTab, Route } from "@/lib/brain/routes";
 import { getTopicAncestors } from "@/lib/brain/topics";
+import type { AreaCourse } from "@/lib/brain/area-course";
+import { AreaCourseView, type AreaCourseActions } from "./area-course";
 import { AreaPractice } from "./area-practice";
 import { AreaScript } from "./area-script";
 import { ChainArea } from "./chain-area";
@@ -27,19 +30,19 @@ const TAB_LABELS: Record<AreaTab, string> = { course: "Kurs", entries: "Übersic
 
 /**
  * One Gebiet or one language with everything that belongs to it: its entries, practising them and its script.
- * A language starts with its course, a Gebiet around languages with a way into each of them.
+ * A language and a Gebiet with lessons start with their course, a Gebiet around languages with a way into each of them.
  * The entries are a chain where their order is fixed, a timeline with galleries where they have dates, otherwise folders.
  */
-export function AreaView({ root, focusId, tab, languages, now, saving, onAction, onNewNote, onRead, onStartLanguage, onReady }: {
+export function AreaView({ root, focusId, tab, languages, lessons, lessonActions, now, saving, onAction, onNewNote, onRead, onStartLanguage, onReady }: {
   onReady: (area: HTMLElement | null) => void;
-  root: Topic; focusId: string; tab: Route["tab"]; languages: LanguageState; now: number; saving: boolean;
+  root: Topic; focusId: string; tab: Route["tab"]; languages: LanguageState; lessons: AreaCourse | undefined; lessonActions: AreaCourseActions; now: number; saving: boolean;
   onAction: (action: LearningAction) => void; onNewNote: () => void; onRead: (scriptId: string, chapterId?: string) => void; onStartLanguage: StartLanguage;
 }) {
   const { workspace, status } = useKnowledge()!;
   const { leave } = useShell();
   const { notes, topics } = workspace;
   const chain = useMemo(() => areaChain(notes, topics, root.id)?.chain, [notes, topics, root.id]);
-  const timeline = useMemo(() => chain ? null : areaTimeline(notes, topics, root.id), [chain, notes, topics, root.id]);
+  const timeline = useMemo(() => chain ? null : areaHistory(notes, topics, root.id), [chain, notes, topics, root.id]);
   const galleries = useMemo(() => timeline ? galleryTopics(notes, topics, root.id) : [], [timeline, notes, topics, root.id]);
   // Opened on a folder, the Gebiet starts with that folder's gallery.
   const galleryFor = (id: string) => [id, ...getTopicAncestors(topics, id).map(topic => topic.id)].find(topicId => galleries.some(topic => topic.id === topicId)) ?? "";
@@ -53,7 +56,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
   const hasTests = useMemo(() => [...subjectAreas(workspace).values()].includes(root.id), [workspace, root.id]);
   const scripts = (workspace.scripts ?? []).filter(script => script.status === "ready" && areaTopicId(workspace, script.topicId) === root.id);
   const tabs: AreaTab[] = [];
-  if (courses.length) tabs.push("course");
+  if (courses.length || lessons) tabs.push("course");
   if (entries || !courses.length) tabs.push("entries");
   if (entries) tabs.push("list");
   if (cards || hasTests) tabs.push("practice");
@@ -75,7 +78,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
       </div>}
       <Button variant="outline" size="icon" onClick={onNewNote} aria-label="Neue Notiz" title="Neue Notiz"><Plus aria-hidden="true" /></Button>
     </PageHead>
-    {shown === "course" ? course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} onStart={onStartLanguage} onTick={languages.tick} />
+    {shown === "course" ? lessons ? <AreaCourseView course={lessons} actions={lessonActions} /> : course ? <CourseView course={course} onStart={onStartLanguage} onTick={languages.tick} /> : <CourseList courses={courses} onStart={onStartLanguage} onTick={languages.tick} />
       : shown === "list" ? <EntryList root={root} />
       : shown === "practice" ? <AreaPractice area={root} now={now} saving={saving} onAction={onAction} />
       : shown === "script" ? <AreaScript scripts={scripts} onRead={onRead} />
@@ -85,7 +88,7 @@ export function AreaView({ root, focusId, tab, languages, now, saving, onAction,
           <button type="button" aria-pressed={!gallery} onClick={() => setGalleryId("")}>Zeitstrahl</button>
           {galleries.map(topic => <button key={topic.id} type="button" aria-pressed={gallery?.id === topic.id} onClick={event => { setGalleryId(topic.id); event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" }); }}>{topic.title}</button>)}
         </div>}
-        {gallery ? <Gallery key={gallery.id} topic={gallery} /> : <TimelineView timeline={timeline} standalone />}
+        {gallery ? <Gallery key={gallery.id} topic={gallery} /> : <TimelineView history={timeline} standalone />}
       </> : <EntryTree root={root} focusId={focusId} tab={addressOf("entries")} now={now} />}
   </section>;
 }

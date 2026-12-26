@@ -1,15 +1,16 @@
 "use client";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Expand, Network } from "lucide-react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Expand, Network, Pause, Play, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { parseBlock } from "@/lib/brain/content-blocks";
 import { isAllowedDiagram } from "@/lib/brain/diagram";
 import { drawDiagram } from "@/lib/brain/diagram-drawing";
 import { diagramForm } from "@/lib/brain/diagram-graph";
-import type { Drawing } from "@/lib/brain/diagram-marks";
+import { partCount, type Drawing } from "@/lib/brain/diagram-marks";
 import type { Measure } from "@/lib/brain/diagram-text";
-import { drawFigure } from "@/lib/brain/figure-drawing";
-import type { Figure } from "@/lib/brain/figure-schema";
+import { buildPlan, eased, pairMarks, tweenDrawing, type BuildPlan } from "@/lib/brain/drawing-motion";
+import { drawFigure, drawStates } from "@/lib/brain/figure-drawing";
+import type { Figure, FigureOf } from "@/lib/brain/figure-schema";
 import { DiagramViewer, useLightboxEscape } from "./diagram-viewer";
 import { DrawingImage } from "./drawing-image";
 import { spokenLabels, type SpokenLabel } from "@/lib/brain/drawing-labels";
@@ -19,17 +20,43 @@ import { SayButton, useLexicon } from "./spoken";
 export function Diagram({ source }: { source: string }) {
   const form = useMemo(() => isAllowedDiagram(source) ? diagramForm(source) : null, [source]);
   const draw = useCallback<Draw>((width, measure) => drawDiagram(form!, width, measure), [form]);
-  return form ? <figure className="diagram-figure" data-own="true"><Drawn draw={draw} label="Diagramm" /></figure> : <MermaidDiagram key={source} source={source} />;
+  return form ? <figure className="diagram-figure" data-own="true"><Drawn draw={draw} label="Diagramm" source={source} /></figure> : <MermaidDiagram key={source} source={source} />;
 }
 
 /** Knowledge as a picture: a headline, the drawing and what it says. */
 export function FigureBlock({ figure }: { figure: Figure }) {
-  const draw = useCallback<Draw>((width, measure) => drawFigure(figure, width, measure), [figure]);
+  const draw = useCallback<Draw>((width, measure) => drawFigure(figure, width, measure), [figure]), source = useMemo(() => JSON.stringify(figure), [figure]);
   return <figure className="diagram-figure" data-own="true">
-    {figure.titel && <p className="drawing-title">{figure.titel}</p>}
-    <Drawn draw={draw} label={figure.titel ?? "Schaubild"} />
+    {figure.form === "wandel" ? <ChangingFigure key={source} figure={figure} source={source} /> : <Drawn draw={draw} title={figure.titel} label={figure.titel ?? "Schaubild"} source={source} />}
     {figure.text && <figcaption>{figure.text}</figcaption>}
   </figure>;
+}
+
+const PLAY_TIME = 1700;
+/** One picture in several states: a slider or a row of names moves it from one to the next. */
+function ChangingFigure({ figure, source }: { figure: FigureOf<"wandel">; source: string }) {
+  const { zustaende: states, regler } = figure, last = states.length - 1, label = figure.titel ?? "Schaubild";
+  const [at, setAt] = useState(figure.anfang), [playing, setPlaying] = useState(false);
+  const draw = useCallback<Draw>((width, measure) => drawStates(figure, width, measure)[at], [figure, at]);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => { if (at < last) setAt(at + 1); if (at >= last - 1) setPlaying(false); }, PLAY_TIME);
+    return () => clearTimeout(timer);
+  }, [playing, at, last]);
+  const go = (next: number) => { setPlaying(false); setAt(next); };
+  const play = () => { if (playing) { setPlaying(false); return; } setAt(at === last ? 0 : at + 1); setPlaying(at === last || at + 1 < last); };
+  return <>
+    {figure.titel && <p className="drawing-title">{figure.titel}</p>}
+    <Drawn draw={draw} label={label} source={source} changing />
+    <div className="figure-change">
+      <button type="button" className="figure-round" aria-label={playing ? "Anhalten" : "Abspielen"} data-active={playing || undefined} onClick={play}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+      {regler ? <label className="figure-slider"><span>{regler}<b>{states[at].name}</b></span>
+        <input type="range" min={0} max={last} step={1} value={at} aria-valuetext={states[at].name} style={{ "--share": `${at / last * 100}%`, "--steps": last } as CSSProperties} onChange={event => go(Number(event.target.value))} /></label>
+        : <div className="figure-states" role="group" aria-label={label}>{states.map((state, index) => <button key={index} type="button" aria-pressed={index === at} onClick={() => go(index)}>{state.name}</button>)}</div>}
+    </div>
+    {/* All texts lie in one place, so the page keeps its height. */}
+    {states.some(state => state.text) && <div className="figure-says" aria-live="polite">{states.map((state, index) => <p key={index} aria-hidden={index !== at} data-shown={index === at || undefined}>{state.text}</p>)}</div>}
+  </>;
 }
 
 const percent = (value: number, whole: number) => `${value / whole * 100}%`;
@@ -60,21 +87,35 @@ async function fontReady(family: string) {
   widths.clear();
 }
 
-function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
-  const frameRef = useRef<HTMLDivElement>(null);
+const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Figures that have built themselves up since the app was opened; coming back shows them at once. */
+const built = new Set<string>();
+const CHANGE_TIME = 520;
+
+function Drawn({ draw: drawAt, label, title, source, changing = false }: { draw: Draw; label: string; title?: string; source: string; changing?: boolean }) {
+  const frameRef = useRef<HTMLDivElement>(null), shownRef = useRef<{ drawing: Drawing; width: number } | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
+  const [phase, setPhase] = useState<"wait" | "build" | "done">(() => typeof window !== "undefined" && (built.has(source) || still() || !("IntersectionObserver" in window)) ? "done" : "wait");
+  const [step, setStep] = useState<number | null>(null);
   const [labels, setLabels] = useState<SpokenLabel[]>([]);
   const lexicon = useLexicon();
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    let drawn = 0, active = true;
+    let drawn = 0, active = true, moving = 0;
     const draw = (again = false) => {
       const width = Math.floor(frame.clientWidth);
       if (!active || !width || (width === drawn && !again)) return;
       drawn = width;
       const measure = measureIn(getComputedStyle(frame).fontFamily), next = drawAt(width, measure);
-      setDrawing(next);
+      cancelAnimationFrame(moving);
+      const before = shownRef.current;
+      const show = (drawing: Drawing) => { shownRef.current = { drawing, width }; setDrawing(drawing); };
+      if (changing && before?.width === width && !again && !still()) {
+        const pairs = pairMarks(before.drawing.marks, next.marks), start = performance.now();
+        const move = (now: number) => { const time = Math.min(1, Math.max(0, now - start) / CHANGE_TIME); show(tweenDrawing(before.drawing, next, eased(time), pairs)); if (time < 1) moving = requestAnimationFrame(move); };
+        moving = requestAnimationFrame(move);
+      } else show(next);
       setLabels(lexicon ? spokenLabels(next, lexicon, measure) : []);
     };
     draw();
@@ -82,41 +123,70 @@ function Drawn({ draw: drawAt, label }: { draw: Draw; label: string }) {
     if (!hasFont(family)) void fontReady(family).then(() => draw(true), () => {});
     const observer = new ResizeObserver(() => draw());
     observer.observe(frame);
-    return () => { active = false; observer.disconnect(); };
-  }, [drawAt, lexicon]);
-  return <div ref={frameRef} className="drawing-frame">
+    return () => { active = false; cancelAnimationFrame(moving); observer.disconnect(); };
+  }, [drawAt, lexicon, changing]);
+
+  const ready = !!drawing;
+  // The drawing builds itself up once it can be seen.
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!ready || !frame || phase !== "wait") return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { observer.disconnect(); built.add(source); setPhase("build"); } }, { threshold: .15 });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [ready, source, phase]);
+  const plan = useMemo<BuildPlan | undefined>(() => phase === "build" && drawing ? buildPlan(drawing) : undefined, [phase, drawing]);
+  useEffect(() => { if (!plan) return; const timer = setTimeout(() => setPhase("done"), plan.end + 60); return () => clearTimeout(timer); }, [plan]);
+
+  const count = drawing && !changing ? partCount(drawing.marks) : 0, now = step === null ? undefined : Math.min(step, count - 1);
+  const go = (next: number | null) => setStep(next !== null && next >= count ? null : next);
+  useEffect(() => { if (now !== undefined) frameRef.current?.querySelector('[data-place="now"]')?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" }); }, [now]);
+  const tap = (event: MouseEvent) => {
+    const part = Number((event.target as Element).closest("[data-part]")?.getAttribute("data-part") ?? NaN);
+    go(Number.isNaN(part) || part === now ? now! + 1 : part);
+  };
+  const walk = count > 2 && now === undefined && <button type="button" className="figure-round" aria-label="Schritt für Schritt" title="Schritt für Schritt" onClick={() => { setPhase("done"); setStep(0); }}><Play size={18} /></button>;
+  return <div ref={frameRef} className="drawing-frame" data-phase={phase} data-changing={changing || undefined} data-walk={now !== undefined || undefined}>
+    {title && <div className="drawing-head"><p className="drawing-title">{title}</p>{walk}</div>}
     {drawing && <div className="drawing-sheet" style={{ width: drawing.width }}>
-      <Zoomable title={label} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} />} viewer={<DiagramViewer drawing={drawing} />} />
+      <Zoomable title={label} onTap={now === undefined ? undefined : tap} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} plan={plan} step={now} />} viewer={<DiagramViewer drawing={drawing} />} />
       {/* What a voice can say lies above the picture; a tap beside it still enlarges the drawing. */}
       {labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
+    </div>}
+    {!title && walk && <div className="drawing-foot">{walk}</div>}
+    {now !== undefined && <div className="figure-walk" role="group" aria-label="Schritt für Schritt">
+      <button type="button" className="figure-round" aria-label="Zurück" disabled={!now} onClick={() => go(now - 1)}><ChevronLeft size={20} /></button>
+      {count <= 12 ? <span className="figure-dots" role="img" aria-label={`Schritt ${now + 1} von ${count}`}>{Array.from({ length: count }, (_, index) => <i key={index} data-place={index === now ? "now" : index < now ? "before" : undefined} />)}</span> : <span>{now + 1} von {count}</span>}
+      <button type="button" className="figure-round" aria-label={now === count - 1 ? "Alles zeigen" : "Weiter"} data-active="true" onClick={() => go(now + 1)}>{now === count - 1 ? <Check size={20} /> : <ChevronRight size={20} />}</button>
+      <button type="button" className="figure-round is-quiet" aria-label="Beenden" onClick={() => go(null)}><X size={18} /></button>
     </div>}
   </div>;
 }
 
-function Zoomable({ preview, viewer, title = "Diagramm" }: { preview: ReactNode; viewer: ReactNode; title?: string }) {
+function Zoomable({ preview, viewer, title = "Diagramm", onTap }: { preview: ReactNode; viewer: ReactNode; title?: string; onTap?: (event: MouseEvent) => void }) {
   const [open, setOpen] = useState(false);
   const zoomRef = useRef<HTMLButtonElement>(null);
   useLightboxEscape(open, () => setOpen(false));
   return <>
-    <button ref={zoomRef} type="button" className="diagram-zoom" aria-label={title + " vergrößern"} onClick={() => setOpen(true)}>{preview}<span className="expand-label"><Expand size={16} /></span></button>
+    <button ref={zoomRef} type="button" className="diagram-zoom" aria-label={onTap ? "Nächster Schritt" : title + " vergrößern"} onClick={onTap ?? (() => setOpen(true))}>{preview}{!onTap && <span className="expand-label"><Expand size={16} /></span>}</button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="lightbox diagram-lightbox zoom-lightbox" onCloseAutoFocus={event => { event.preventDefault(); zoomRef.current?.focus(); }}><DialogTitle className="zoom-lightbox-title">{title}</DialogTitle><DialogDescription className="sr-only">Mit zwei Fingern oder den Zoomtasten vergrößern und durch Ziehen verschieben. Mit Escape schließen.</DialogDescription>{viewer}</DialogContent></Dialog>
   </>;
 }
 
 const THUMB_WIDTH = 380;
 /** A figure as a small picture: the whole drawing, fitted into its frame. */
-export const FigureThumb = memo(function FigureThumb({ source }: { source: string }) {
+export const FigureThumb = memo(function FigureThumb({ source, figure }: { source?: string; figure?: Figure }) {
   const frameRef = useRef<HTMLSpanElement>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   useEffect(() => {
-    const parsed = parseBlock("schaubild", source), frame = frameRef.current;
-    if (!parsed.ok || !frame) return;
+    const parsed = source ? parseBlock("schaubild", source) : null, shown = figure ?? (parsed?.ok ? parsed.data as Figure : null), frame = frameRef.current;
+    if (!shown || !frame) return;
     let active = true;
     const family = getComputedStyle(frame).fontFamily;
-    const draw = () => { if (active) setDrawing(drawFigure(parsed.data as Figure, THUMB_WIDTH, measureIn(family))); };
+    const draw = () => { if (active) setDrawing(drawFigure(shown, THUMB_WIDTH, measureIn(family))); };
     void fontReady(family).then(draw, draw);
     return () => { active = false; };
-  }, [source]);
+  }, [source, figure]);
   return <span ref={frameRef} className="figure-thumb" aria-hidden="true">{drawing && <DrawingImage drawing={drawing} width="100%" height="100%" />}</span>;
 });
 

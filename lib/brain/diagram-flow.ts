@@ -1,27 +1,33 @@
 import type { DiagramEdge, DiagramGraph, DiagramNode } from "./diagram-graph.ts";
-import { boxPath, headPath, LINE, linePath, outlined, shifted, textMarks, type Drawing, type Mark } from "./diagram-marks.ts";
+import { boxPath, headPath, inPart, LINE, linePath, outlined, partCount, shifted, textMarks, type Drawing, type Mark } from "./diagram-marks.ts";
 import { readSteps, stepMarks, stepText } from "./diagram-steps.ts";
 import { balancedText, wrapText, type Measure, type TextBlock } from "./diagram-text.ts";
 
 /** Branching diagrams, read from top to bottom: ranks, order within a rank, positions, then right-angled lines. */
-type Vertex = { node: DiagramNode | null; rank: number; x: number; width: number; height: number };
+type Vertex = { node: DiagramNode | null; part: number; rank: number; x: number; width: number; height: number };
 type Segment = { from: Vertex; to: Vertex; edge: DiagramEdge; first: boolean; last: boolean; startX: number; endX: number; lane: number };
 type Cell = { width: number; height: number; marks: (x: number, y: number) => Mark[] };
 type Back = { edge: DiagramEdge; from: Vertex; to: Vertex; side: 1 | -1; label: TextBlock | null; column: number; fromSide: boolean; toSide: boolean };
 
 const GAP = 16, PAD_Y = 11, LANE = 13, LABEL = 15;
 
+/** Diagrams that stand together are told one after the other. */
+function inTurn(drawings: Drawing[]): Drawing[] {
+  let before = 0;
+  return drawings.map(drawing => { const first = before; before += partCount(drawing.marks); return { ...drawing, marks: drawing.marks.map(mark => mark.part === undefined ? mark : { ...mark, part: mark.part + first }) }; });
+}
+
 export function drawFlow(parts: DiagramGraph[], width: number, measure: Measure): Drawing {
   const column = (width - 28 * (parts.length - 1)) / parts.length;
   if (parts.length > 1 && parts.length <= 3 && column >= 210) {
-    const drawings = parts.map(part => drawPart(part, column, measure));
+    const drawings = inTurn(parts.map(part => drawPart(part, column, measure)));
     if (drawings.every(drawing => drawing.width <= column)) return {
       width, height: Math.max(...drawings.map(drawing => drawing.height)),
       marks: drawings.flatMap((drawing, index) => shifted(drawing.marks, index * (column + 28) + (column - drawing.width) / 2, 0)),
     };
   }
   let y = 0;
-  const drawings = parts.map(part => drawPart(part, width, measure)), full = Math.max(...drawings.map(drawing => drawing.width));
+  const drawings = inTurn(parts.map(part => drawPart(part, width, measure))), full = Math.max(...drawings.map(drawing => drawing.width));
   const marks = drawings.flatMap(drawing => { const moved = shifted(drawing.marks, (full - drawing.width) / 2, y); y += drawing.height + 26; return moved; });
   return { width: full, height: y - 26, marks };
 }
@@ -187,17 +193,18 @@ function drawOutline({ nodes, edges }: DiagramGraph, width: number, measure: Mea
   const root = nodes.find(node => !edges.some(edge => edge.to === node.id));
   if (!root || edges.length !== nodes.length - 1 || nodes.some(node => edges.filter(edge => edge.to === node.id).length > 1)) return null;
   const lines: Mark[] = [], marks: Mark[] = [], indent = 24;
-  let y = 1, full = 0;
-  const add = (node: DiagramNode, depth: number, label: string): { middle: number; x: number } => {
+  let y = 1, full = 0, told = 0;
+  const add = (node: DiagramNode, depth: number, label: string): { middle: number; x: number; part: number } => {
+    const part = told++;
     const x = 1 + depth * indent, space = width - x - 33, when = label ? wrapText(label, space, LABEL, 400, measure) : null, text = stepText(readSteps([node.text], false)[0], space, 17, measure);
     const w = Math.max(text.width, when?.width ?? 0) + 32, inner = text.height + (when ? when.height + 4 : 0), h = inner + PAD_Y * 2, top = y;
-    marks.push(outlined(boxPath(x, top, w, h, 14), node === root), ...(when ? textMarks(when, x + 16, top + PAD_Y) : []), ...stepMarks(text, x + 16, top + PAD_Y + (when ? when.height + 4 : 0)));
+    marks.push(...inPart(part, outlined(boxPath(x, top, w, h, 14), node === root), ...(when ? textMarks(when, x + 16, top + PAD_Y) : []), ...stepMarks(text, x + 16, top + PAD_Y + (when ? when.height + 4 : 0))));
     y += h + 10; full = Math.max(full, x + w + 1);
     for (const edge of edges) if (edge.from === node.id) {
       const child = add(nodes.find(other => other.id === edge.to)!, depth + 1, edge.label);
-      lines.push({ kind: "path", d: linePath([[x + 11, top + h], [x + 11, child.middle], [child.x, child.middle]]), line: "ink", dashed: edge.dashed });
+      lines.push({ kind: "path", d: linePath([[x + 11, top + h], [x + 11, child.middle], [child.x, child.middle]]), line: "ink", dashed: edge.dashed, run: true, part: child.part });
     }
-    return { middle: top + h / 2, x };
+    return { middle: top + h / 2, x, part };
   };
   add(root, 0, "");
   return { width: Math.ceil(full), height: Math.ceil(y - 9), marks: [...lines, ...marks] };
@@ -205,20 +212,22 @@ function drawOutline({ nodes, edges }: DiagramGraph, width: number, measure: Mea
 
 function drawRanks(graph: DiagramGraph, width: number, measure: Measure): Drawing {
   const back = backEdges(graph), forward = graph.edges.filter(edge => !back.has(edge)), rank = ranksOf(graph, forward);
-  const vertices = new Map(graph.nodes.map(node => [node.id, { node, rank: rank.get(node.id)!, x: 0, width: 0, height: 0 } as Vertex]));
+  const vertices = new Map(graph.nodes.map(node => [node.id, { node, part: 0, rank: rank.get(node.id)!, x: 0, width: 0, height: 0 } as Vertex]));
   const layers: Vertex[][] = Array.from({ length: Math.max(...rank.values()) + 1 }, () => []), segments: Segment[] = [];
   for (const vertex of vertices.values()) layers[vertex.rank].push(vertex);
   for (const edge of forward) {
     let from = vertices.get(edge.from)!;
     const target = vertices.get(edge.to)!;
     for (let r = from.rank + 1; r <= target.rank; r++) {
-      const to = r === target.rank ? target : { node: null, rank: r, x: 0, width: r === from.rank + 1 && from.node && edge.label ? Math.max(10, Math.min(76, measure(edge.label, LABEL, 400)) + 6) : 10, height: 0 };
+      const to = r === target.rank ? target : { node: null, part: 0, rank: r, x: 0, width: r === from.rank + 1 && from.node && edge.label ? Math.max(10, Math.min(76, measure(edge.label, LABEL, 400)) + 6) : 10, height: 0 };
       if (to !== target) layers[r].push(to);
       segments.push({ from, to, edge, first: from.node !== null, last: to === target, startX: 0, endX: 0, lane: 0 });
       from = to;
     }
   }
   orderLayers(layers, segments);
+  layers.flat().filter(vertex => vertex.node).forEach((vertex, index) => { vertex.part = index; });
+  for (const segment of segments) if (!segment.to.node) segment.to.part = vertices.get(segment.edge.to)!.part;
   const accent = graph.nodes.find(node => !forward.some(edge => edge.to === node.id))!;
 
   // Lines that lead back run outside, on the side where fewer boxes are in the way.
@@ -256,18 +265,20 @@ function drawRanks(graph: DiagramGraph, width: number, measure: Measure): Drawin
   });
   layers.forEach((layer, r) => { for (const vertex of layer) {
     const middle = tops[r] + heights[r] / 2;
-    if (vertex.node) marks.push(...cells.get(vertex)!.marks(vertex.x, middle));
+    if (vertex.node) marks.push(...inPart(vertex.part, ...cells.get(vertex)!.marks(vertex.x, middle)));
   } });
   const middle = (vertex: Vertex) => tops[vertex.rank] + heights[vertex.rank] / 2;
-  for (const { edge, from, to, side, label, column, fromSide, toSide } of returns) {
+  // The ways back come last: they only make sense once both ends are there.
+  for (const [index, { edge, from, to, side, label, column, fromSide, toSide }] of returns.entries()) {
+    const part = graph.nodes.length + index;
     const x = side === 1 ? contentRight + column : margin[-1] - column, points: [number, number][] = [];
     if (fromSide) points.push([from.x + side * from.width / 2, middle(from)], [x, middle(from)]);
     else { const low = tops[from.rank] + heights[from.rank] + 9, port = from.x + side * from.width / 4; points.push([port, middle(from) + from.height / 2], [port, low], [x, low]); }
     if (toSide) points.push([x, middle(to)], [to.x + side * (to.width / 2 + 3), middle(to)]);
     else { const high = tops[to.rank] - 11, port = to.x + side * to.width / 4; points.push([x, high], [port, high], [port, middle(to) - to.height / 2 - 3]); }
     const [endX, endY] = points.at(-1)!;
-    lines.push({ kind: "path", d: linePath(points), line: "accent", width: 2.5, dashed: edge.dashed }, { kind: "path", d: toSide ? headPath(endX, endY, -side, 0) : headPath(endX, endY, 0, 1), line: "accent", width: 2.5 });
-    if (label) labels.push(...labelMarks(label, x, (points[fromSide ? 1 : 2][1] + points.at(toSide ? -2 : -3)![1]) / 2 - label.height / 2));
+    lines.push(...inPart(part, { kind: "path", d: linePath(points), line: "accent", width: 2.5, dashed: edge.dashed, run: true }, { kind: "path", d: toSide ? headPath(endX, endY, -side, 0) : headPath(endX, endY, 0, 1), line: "accent", width: 2.5 }));
+    if (label) labels.push(...inPart(part, ...labelMarks(label, x, (points[fromSide ? 1 : 2][1] + points.at(toSide ? -2 : -3)![1]) / 2 - label.height / 2)));
   }
   return { width: Math.ceil(full), height: Math.ceil(Math.max(y, ...all.map(vertex => middle(vertex) + vertex.height / 2))), marks: [...lines, ...labels, ...marks] };
 }
@@ -328,10 +339,10 @@ function routeGap(gap: Segment[], bottom: number, below: number, above: number, 
   const named = gap.filter(segment => segment.first && segment.edge.label);
   const atSource = (segment: Segment) => into(segment.to).length > 1 && out(segment.from).length === 1 && Math.abs(segment.startX - segment.endX) >= 1;
   const place = (list: Segment[], x: (segment: Segment) => number, others: number[]) => {
-    const seen = new Map<string, { x: number; block: TextBlock }>();
+    const seen = new Map<string, { x: number; block: TextBlock; part: number }>();
     for (const segment of list) {
       const own = x(segment), near = Math.min(...others.filter(value => Math.abs(value - own) > 1).map(value => Math.abs(value - own)), 2 * own + 10, 2 * (full - own) + 10);
-      seen.set(Math.round(own) + segment.edge.label, { x: own, block: balancedText(segment.edge.label, Math.max(46, Math.min(170, near - 12)), LABEL, 400, measure) });
+      seen.set(Math.round(own) + segment.edge.label, { x: own, block: balancedText(segment.edge.label, Math.max(46, Math.min(170, near - 12)), LABEL, 400, measure), part: segment.to.part });
     }
     return [...seen.values()];
   };
@@ -347,12 +358,12 @@ function routeGap(gap: Segment[], bottom: number, below: number, above: number, 
   for (const { segment, start, y, straight } of drawn.sort((a, b) => Number(b.segment.edge.dashed) - Number(a.segment.edge.dashed))) {
     const rowMiddle = next + nextHeight / 2, end = segment.to.node ? rowMiddle - segment.to.height / 2 - (segment.edge.arrow === "none" ? 0 : 3) : rowMiddle;
     const points: [number, number][] = straight ? [[segment.startX, start], [segment.endX, end]] : [[segment.startX, start], [segment.startX, y], [segment.endX, y], [segment.endX, end]];
-    lines.push({ kind: "path", d: linePath(points), line: "ink", dashed: segment.edge.dashed });
-    if (segment.last && segment.edge.arrow !== "none") lines.push({ kind: "path", d: headPath(segment.endX, end, 0, 1), line: "ink" });
-    if (segment.first && segment.edge.arrow === "both") lines.push({ kind: "path", d: headPath(segment.startX, start + 3, 0, -1), line: "ink" });
+    lines.push({ kind: "path", d: linePath(points), line: "ink", dashed: segment.edge.dashed, run: true, part: segment.to.part });
+    if (segment.last && segment.edge.arrow !== "none") lines.push({ kind: "path", d: headPath(segment.endX, end, 0, 1), line: "ink", part: segment.to.part });
+    if (segment.first && segment.edge.arrow === "both") lines.push({ kind: "path", d: headPath(segment.startX, start + 3, 0, -1), line: "ink", part: segment.to.part });
   }
-  for (const { x, block } of upper) labels.push(...labelMarks(block, x, bottom + below + 9 + (upperHeight - 8 - block.height) / 2));
-  for (const { x, block } of lower) labels.push(...labelMarks(block, x, laneBottom + 7 + (lowerHeight - 8 - block.height) / 2));
+  for (const { x, block, part } of upper) labels.push(...inPart(part, ...labelMarks(block, x, bottom + below + 9 + (upperHeight - 8 - block.height) / 2)));
+  for (const { x, block, part } of lower) labels.push(...inPart(part, ...labelMarks(block, x, laneBottom + 7 + (lowerHeight - 8 - block.height) / 2)));
   return next;
 }
 

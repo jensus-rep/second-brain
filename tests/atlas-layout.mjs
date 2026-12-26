@@ -84,51 +84,34 @@ async function checkRegionSelection(timeline, panel) {
   await page.getByRole("button", { name: "Vergleich wiederherstellen" }).click();
   await expect(headings).toHaveCount(8);
 
-  await page.setViewportSize({ width: 320, height: 568 });
-  const single = timeline.getByLabel("Region", { exact: true });
-  const compare = timeline.getByRole("button", { name: "Vergleichen", exact: true });
-  const range = timeline.getByRole("combobox", { name: "Zeitraum", exact: true });
-  await range.selectOption({ label: "Seit 1900" });
-  await timeline.getByRole("button", { name: "Europa ausblenden" }).press("Enter");
-  await expect(single).toHaveValue("region-1");
-  await expect(single).toBeFocused();
-  await expect(timeline.locator(".tl-hide-region")).toHaveCount(0);
-  await expect(timeline.locator(".tl-column")).toHaveCount(1);
-  await expect(compare).toBeInViewport();
-  await fits("Single region on a small phone");
-  await compare.click();
-  await expect(timeline.getByLabel("Linke Region")).toHaveValue("region-0");
-  await expect(timeline.getByLabel("Rechte Region")).toHaveValue("region-1");
-  await expect(range.locator("option:checked")).toHaveText("Seit 1900");
-  await range.selectOption("0");
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await timeline.getByRole("button", { name: "Nordamerika ausblenden" }).click();
-  await expect(single).toHaveValue("region-0");
-  await expect(timeline.locator(".tl-event-date").first()).toHaveText("400 v. Chr.");
-  await expect.poll(() => timeline.locator(".tl-event.is-wrap").first().evaluate(el =>
-    el.clientWidth / el.closest(".timeline").querySelector(".tl-column").clientWidth
-  ), { message: "Events use the full remaining column" }).toBeGreaterThan(.9);
-  await expect(timeline.locator(".tl-mini i")).toHaveCount(15);
-  await timeline.locator(".tl-compare").click();
-  await expect(panel.locator(".tl-now h4")).toHaveText(["Europa"]);
-  await panel.locator(".tl-close").click();
-  const list = timeline.getByRole("button", { name: "Ereignisliste" });
+  const list = timeline.getByRole("button", { name: "Ereignisliste" }), rows = timeline.locator(".tl-list button");
+  await menu.click();
+  await page.getByRole("button", { name: "Nur Europa anzeigen" }).click();
   await list.click();
-  const rows = timeline.locator(".tl-list button");
+  await expect(list).toHaveAttribute("aria-pressed", "true");
   await expect(rows).toHaveCount(16);
   await expect(rows.filter({ hasText: "Europa" })).toHaveCount(16);
-  await page.setViewportSize({ width: 667, height: 375 });
-  await expect(menu).toBeVisible();
-  await expect(rows).toHaveCount(16);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await single.selectOption("region-2");
-  await expect(rows.filter({ hasText: "Region 3" })).toHaveCount(16);
-  await single.selectOption("region-0");
-  await compare.click();
-  await expect(rows).toHaveCount(32);
   await list.click();
-  await expect(timeline.locator(".tl-event-date")).toHaveCount(0);
+  await expect(timeline.locator(".tl-plot")).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  const stops = timeline.locator(".ch-stop"), compare = timeline.getByRole("button", { name: "Zwei Regionen vergleichen" });
+  await timeline.getByRole("button", { name: "Nordamerika", exact: true }).click();
+  await expect(stops).toHaveCount(16);
+  await expect(stops.first()).toContainText("Ereignis 2.1");
+  await expect(compare).toBeInViewport();
+  await fits("One region on a small phone");
+  await compare.click();
+  await expect(timeline.getByLabel("Linke Region")).toHaveValue("region-1");
+  await expect(timeline.getByLabel("Rechte Region")).toHaveValue("region-0");
+  await expect(timeline.locator(".ch-cell")).toHaveCount(32);
+  await fits("Two regions on a small phone");
+  await compare.click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await timeline.locator(".tl-compare").click();
+  await expect(panel.locator(".tl-now article")).toHaveCount(8);
+  await panel.locator(".tl-close").click();
 }
 try {
   await page.goto(origin, { waitUntil: "networkidle" });
@@ -166,57 +149,42 @@ try {
   await expect(panel.locator(".tl-detail-head")).toBeVisible();
   assert.ok(await panel.locator(".tl-detail-head").evaluate(el => el.clientHeight < 70), "The heading leaves space for the explanation");
   await aboveDock(panel.getByRole("button", { name: "Schließen" }));
-  await aboveDock(panel.getByRole("button", { name: "Eintrag öffnen" }));
+  await aboveDock(panel.getByRole("button", { name: "Zur Region" }));
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 
   await checkRegionSelection(timeline, panel);
-  await expect(timeline.getByLabel("Linke Region")).toBeVisible();
-  const toggle = timeline.getByRole("button", { name: "Ereignisliste" });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => toggle.evaluate(el => {
-    const style = getComputedStyle(el);
-    return style.color !== style.backgroundColor;
-  }), { message: "The active list toggle has a visible icon" }).toBe(true);
-  await toggle.click();
-  await expect(timeline.locator(".tl-plot")).toBeVisible();
-  await toggle.click();
-  const rows = timeline.locator(".tl-list button");
-  await expect(rows).toHaveCount(32);
-  await expect(rows.nth(2)).toContainText("Ereignis 1.2");
-  await rows.last().click();
+  const chronicle = timeline.locator(".ch-scroll"), stops = timeline.locator(".ch-stop");
+  await stops.last().click();
   await expect(panel.getByRole("heading", { name: "Ereignis 2.16" })).toBeVisible();
   const explanation = panel.locator(".tl-detail-scroll");
   await explanation.evaluate(el => { el.scrollTop = el.scrollHeight; });
   assert.ok(await explanation.evaluate(el => el.scrollTop > 0));
   await expect(panel.locator(".tl-close")).toBeInViewport();
-  await expect(panel.getByRole("button", { name: "Eintrag öffnen" })).toBeInViewport();
-  await panel.getByRole("button", { name: "Hier hinzoomen" }).click();
-  await expect(timeline.locator(".tl-plot")).toBeVisible();
-  await expect(timeline.getByLabel("Zeit stauchen")).toBeEnabled();
-  await expect(timeline.locator(".tl-plot")).toHaveCSS("touch-action", "none");
-  if (engine === chromium) {
-    const zoomYear = await cursor.innerText();
-    await swipeUp(timeline.locator(".tl-plot"));
-    await expect(cursor).not.toHaveText(zoomYear);
-  }
-  await timeline.getByLabel("Zeitraum", { exact: true }).selectOption("0");
-  await timeline.locator(".tl-compare").click();
-  await expect(panel.locator(".tl-now article")).toHaveCount(2);
-  await panel.locator(".tl-close").click();
-  await timeline.locator(".tl-event.is-wrap").first().click();
-  await panel.getByRole("button", { name: "Eintrag öffnen" }).click();
+  await expect(panel.getByRole("button", { name: "Zur Region" })).toBeInViewport();
+  await panel.getByRole("button", { name: "Im Zeitstrahl" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(stops.last()).toBeInViewport();
+  await chronicle.evaluate(el => el.scrollTo(0, 0));
+  const output = timeline.locator(".ch-scrub output");
+  await expect(output).toHaveText("399 v. Chr.");
+  if (engine === chromium) await swipeUp(chronicle); else await chronicle.evaluate(el => el.scrollTo(0, 600));
+  await expect(output).not.toHaveText("399 v. Chr.");
+  await expect(timeline.locator(".ch-head").first()).toBeInViewport();
+  await stops.nth(8).click();
+  await panel.getByRole("button", { name: "Zur Region" }).click();
   const reader = page.locator(".entry-scroll");
-  const plot = reader.locator(".tl-plot");
-  await expect(plot).toBeVisible();
-  await expect(plot).toHaveCSS("touch-action", "pan-y");
-  await plot.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const inNote = reader.locator(".chronicle");
+  await expect(inNote).toBeVisible();
+  await expect(inNote.locator(".ch-stop")).toHaveCount(0);
+  await inNote.locator(".ch-head button").click();
+  await expect(inNote.locator(".ch-stop")).toHaveCount(16);
+  await inNote.locator(".ch-head").evaluate(el => el.scrollIntoView({ block: "center" }));
   const before = await reader.evaluate(el => el.scrollTop);
-  if (engine === chromium) await swipeUp(plot);
-  else { await plot.hover(); await page.mouse.wheel(0, 210); }
+  if (engine === chromium) await swipeUp(reader);
+  else { await reader.hover(); await page.mouse.wheel(0, 210); }
   await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBeGreaterThan(before + 60);
-  await reader.locator(".tl-event.is-wrap").first().click();
+  await inNote.locator(".ch-stop").nth(4).click();
   await expect(panel).toBeVisible();
   await expect(panel.locator(".tl-close")).toBeFocused();
   await page.keyboard.press("Escape");

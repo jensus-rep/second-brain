@@ -1,0 +1,61 @@
+/* Movement and small controls of the drawings. A drawing waits until it can be seen, then builds itself up in the order of reading. */
+.drawing-frame[data-phase="wait"] .drawing { visibility: hidden; }
+.drawing-frame:not([data-phase="done"]) .drawing-voice { visibility: hidden; }
+.drawing [data-build] { animation: drawing-appear .32s ease-out both; }
+.drawing [data-build="line"] { stroke-dasharray: 1.02; animation: drawing-line .38s ease-in-out both; }
+.drawing [data-build="accent"] { transform-box: fill-box; transform-origin: center; animation: drawing-accent .46s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes drawing-appear { from { opacity: 0; } }
+@keyframes drawing-line { 0% { stroke-dashoffset: 1.02; opacity: 0; } 8% { opacity: 1; } 100% { stroke-dashoffset: 0; } }
+@keyframes drawing-accent { from { opacity: 0; transform: scale(.86); } }
+/* A dash of no length with round ends is a point; moving the dash moves the point along the line. */
+.drawing-run { stroke-dasharray: .0001 2; opacity: 0; pointer-events: none; animation: drawing-run .62s ease-in-out forwards; }
+@keyframes drawing-run { 0% { stroke-dashoffset: 0; opacity: 1; } 85% { opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
+@media print { .drawing-frame .drawing { visibility: visible !important; } .drawing [data-build] { animation: none !important; } .figure-round, .figure-walk { display: none !important; } }
+
+.drawing-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.drawing-head > .drawing-title { margin: 0 !important; padding-top: 5px; }
+.drawing-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.figure-round { position: relative; display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid #111; border-radius: 50%; background: #fff; color: #111; cursor: pointer; touch-action: manipulation; transition: background .15s; }
+/* A larger place to tap; not to the right, where the button may end at the edge of the page. */
+.figure-round::after { content: ""; position: absolute; inset: -6px 0 -6px -8px; }
+.figure-round[data-active] { background: var(--accent-line); }
+.figure-round:disabled { opacity: .25; cursor: default; }
+.figure-round.is-quiet { border-color: transparent; }
+@media (hover: hover) { .figure-round:not(:disabled):hover { background: var(--accent-line); } }
+.figure-round:focus-visible, .figure-states button:focus-visible, .figure-slider input:focus-visible { outline: 2px solid #111; outline-offset: 3px; }
+
+/* The walk: the current part carries the accent, what was read steps back, what comes is only a trace. */
+.drawing-frame[data-walk] .drawing [data-part] { transition: opacity .25s, fill .25s; }
+.drawing [data-place="before"] { opacity: .5; }
+.drawing [data-place="later"] { opacity: .09; }
+.drawing-frame[data-walk] .diagram-zoom { cursor: pointer; }
+.figure-walk { position: sticky; z-index: 2; bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 16px; width: fit-content; max-width: 100%; margin: 16px auto 0; padding: 8px 12px; border: 2px solid #111; border-radius: 99px; background: #fff; }
+/* Above the bar at the bottom of a phone and the button of a lesson. */
+.lesson-figure .figure-walk { bottom: 92px; }
+@media (width < 840px) { .figure-walk { bottom: calc(var(--sb-bar) + 12px); } .lesson-figure .figure-walk { bottom: 92px; } }
+.figure-dots { display: flex; align-items: center; gap: 7px; }
+.figure-dots i { width: 9px; height: 9px; border: 2px solid #111; border-radius: 50%; background: #fff; transition: background .2s, scale .2s; }
+.figure-dots i[data-place="before"] { background: #111; }
+.figure-dots i[data-place="now"] { background: var(--accent-line); scale: 1.45; }
+
+/* A figure with states: slider or names, and what the current state says. */
+.figure-change { display: flex; align-items: center; gap: 16px; margin-top: 18px; }
+.figure-slider { flex: 1; min-width: 0; }
+.figure-slider > span { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; line-height: 1.35; }
+.figure-slider b { font-weight: 700; text-align: right; }
+.figure-slider input { display: block; width: 100%; height: 36px; margin: 0; appearance: none; background: none; cursor: pointer; }
+.figure-slider input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-line) var(--share), #111 var(--share)); }
+.figure-slider input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-line) var(--share), #111 var(--share)); }
+.figure-slider input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12px; border: 2px solid #111; border-radius: 50%; background: var(--accent-line); }
+.figure-slider input::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border: 2px solid #111; border-radius: 50%; background: var(--accent-line); }
+.figure-states { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.figure-states button { min-height: 40px; padding: 4px 15px; border: 2px solid #111; border-radius: 99px; background: #fff; color: #111; font-size: 15px; font-weight: 600; cursor: pointer; transition: background .15s; }
+@media (max-width: 480px) { .figure-change { gap: 12px; } .figure-states { gap: 6px; } .figure-states button { padding-inline: 11px; font-size: 14px; } }
+.figure-states button[aria-pressed="true"] { background: var(--accent-line); }
+.figure-says { display: grid; margin-top: 12px; }
+.figure-says > p { grid-area: 1 / 1; max-width: 70ch; margin: 0 !important; font-size: 16px; line-height: 1.5; opacity: 0; transition: opacity .25s; }
+.figure-says > p[data-shown] { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .drawing-run { display: none; } .drawing-frame[data-walk] .drawing [data-part], .figure-says > p { transition: none; } }
+.drawing-frame[data-changing] .drawing path { transition: fill .35s; }
+/* The controls below already invite a tap; the sign would only cover the changing part. */
+.drawing-frame[data-changing] .expand-label { display: none; }

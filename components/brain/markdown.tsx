@@ -31,14 +31,14 @@ const glossaryComponents = { [GLOSSARY_TAG]: GlossaryTerm, [TRANSLATION_TAG]: Tr
 
 /** With `linkTerms`, concepts from note titles open a short preview. `skipTermNoteId` keeps one concept unlinked, e.g. the answer of an unrevealed card. */
 export const Markdown = memo(function Markdown({ content, headingPrefix, linkTerms = false, skipTermNoteId = null, translations = true }: { content: string; headingPrefix?: string; linkTerms?: boolean; skipTermNoteId?: string | null; translations?: boolean }) {
-  const glossary = useGlossary()?.glossary, lexicon = useLexicon();
+  const { glossary, everySection } = useGlossary() ?? {}, lexicon = useLexicon();
   const rehypePlugins = useMemo<Options["rehypePlugins"]>(() => {
     const plugins: NonNullable<Options["rehypePlugins"]> = [];
     if (lexicon) plugins.push([rehypeSpoken, { lexicon }]);
     if (translations) plugins.push(rehypeTranslations);
-    if (linkTerms && glossary) plugins.push([rehypeGlossary, { glossary, skipNoteId: skipTermNoteId }]);
+    if (linkTerms && glossary) plugins.push([rehypeGlossary, { glossary, skipNoteId: skipTermNoteId, everySection }]);
     return plugins;
-  }, [linkTerms, glossary, skipTermNoteId, translations, lexicon]);
+  }, [linkTerms, glossary, everySection, skipTermNoteId, translations, lexicon]);
   return <TranslationProvider><div className="prose-brain"><ReactMarkdown remarkPlugins={[remarkGfm, [remarkHeadingIds, { prefix: headingPrefix }]]} rehypePlugins={rehypePlugins} skipHtml
     urlTransform={(url, key) => key === "src" ? (isPrivateImage(url) ? url : "") : url === TRANSLATION_LINK || /^https?:\/\//i.test(url) ? url : ""}
     components={{

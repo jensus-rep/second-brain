@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lessonSchema } from "./course-lesson.ts";
 import { figureSchema } from "./figure-schema.ts";
 import type { Note, Topic } from "./model.ts";
 import { getTopicDescendantIds } from "./topics.ts";
@@ -112,7 +113,7 @@ const timelineSchema = z.object({
   for (const item of timeline.ereignisse) if (item.bis !== undefined && item.bis < item.jahr) ctx.addIssue({ code: "custom", message: `„${item.titel}“ endet vor seinem Beginn.` });
 });
 
-export const BLOCK_SCHEMAS = { kette: chainSchema, entscheidung: decisionSchema, zuordnen: sortingSchema, satzbau: sentenceSchema, simulation: simulationSchema, zeitstrahl: timelineSchema, schaubild: figureSchema } as const;
+export const BLOCK_SCHEMAS = { kette: chainSchema, entscheidung: decisionSchema, zuordnen: sortingSchema, satzbau: sentenceSchema, simulation: simulationSchema, zeitstrahl: timelineSchema, schaubild: figureSchema, lektion: lessonSchema } as const;
 export type BlockKind = keyof typeof BLOCK_SCHEMAS;
 export type BlockData<K extends BlockKind> = z.infer<(typeof BLOCK_SCHEMAS)[K]>;
 export type Chain = BlockData<"kette">;

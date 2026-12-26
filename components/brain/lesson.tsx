@@ -9,6 +9,7 @@ import type { Note } from "@/lib/brain/model";
 import { noteSections } from "@/lib/brain/note-sections";
 import { hasGap, isSpoken, languageOf, lexiconFor, speakable, type Lexicon } from "@/lib/brain/spoken";
 import { checkTyping, LANGUAGES, type Language } from "@/lib/brain/vocabulary";
+import { LessonButton } from "./course-lesson";
 import { useKnowledge } from "./knowledge-context";
 import { Markdown } from "./markdown";
 import { Microphone, Pronounce, SaidResult, voiceMissing, type Said } from "./pronounce";
@@ -208,12 +209,12 @@ export function Lesson({ id, steps, title, head, onDone, onOpenNote }: LessonPro
   </section>;
 }
 
-/** Opens the exercises of an entry one after the other. Shows only where a language has some. */
+/** Opens the exercises of an entry of a language one after the other; other entries lead into their lessons. Without any it shows nothing. */
 export function PracticeButton({ note }: { note: Note }) {
   const workspace = useKnowledge()?.workspace, language = workspace ? languageOf(workspace, note.topicId) : null, lexicon = workspace && language ? lexiconFor(workspace, language) : null;
   const steps = useMemo(() => lexicon ? lessonSteps(noteSections(note), lexicon).filter(isPractice) : [], [note, lexicon]);
   const [open, setOpen] = useState(false), [finished, setFinished] = useState(false);
-  if (!steps.length) return null;
+  if (!steps.length) return <LessonButton note={note} />;
   return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setFinished(false); }}>
     <Button onClick={() => { setFinished(false); setOpen(true); }}>Geführt üben <em>{Math.max(1, Math.round(practiceMinutes(steps)))} Min.</em></Button>
     <DialogContent className="lesson-window" showCloseButton={false} onOpenAutoFocus={event => event.preventDefault()}>
