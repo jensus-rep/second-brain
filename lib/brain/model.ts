@@ -138,11 +138,22 @@ export const dailyPackageSchema = z.object({
 });
 // The Gebiet chosen for one day; null mixes them. Without a choice the packages take turns in the Gebiete of the focus.
 export const dailyTopicSchema = z.object({ topicId: id.nullable(), updatedAt: z.string().datetime() });
-export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional() });
+export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional(), everyday: z.number().int().nonnegative().optional() });
 /** A finished lesson of a course: its best stars and when it was last played. The lesson itself is a block in a note. */
 export const lessonResultSchema = z.object({ id, stars: z.number().int().min(1).max(3), count: z.number().int().min(1), at: z.string().datetime() });
+const practiceMode = z.enum(["listen", "respond", "build", "recall"]);
+const practiceTarget = z.object({ cardId: id, mode: practiceMode });
+const practiceAttempt = practiceTarget.extend({
+  roundId: id, outcome: z.enum(["right", "missed", "skipped"]), at: z.string().datetime(),
+  fingerprint: z.string().regex(/^[a-f0-9]{16}$/),
+});
+export type PracticeTarget = z.infer<typeof practiceTarget>;
+export type PracticeAttempt = z.infer<typeof practiceAttempt>;
+const languageDrill = practiceTarget.extend({ kind: z.enum(["review", "challenge"]), otherId: id.optional() });
+export type LanguageDrill = z.infer<typeof languageDrill>;
 /** One round of a language course: a part of one step, or only sentences to repeat. The last round of a step closes it. */
 export const languageRoundSchema = z.object({
+  drill: languageDrill.optional(),
   id, language: languageSchema, noteId: id.nullable(), stepId: id.nullable(), last: z.boolean(),
   sections: z.array(z.string().max(200)).max(100), cardIds: z.array(id).max(30), newCards: z.number().int().min(0).max(30),
   subject: title.nullable(), questionIds: z.array(id).max(3),
@@ -280,6 +291,12 @@ export const thinkingSchema = z.object({
 export const alphabetSchema = z.array(z.object({
   n: z.number().int().min(1).max(26), way: z.enum(["zahl", "buchstabe"]), strength: z.number().int().min(0).max(3), at: z.string().datetime(),
 })).max(52).refine(items => new Set(items.map(item => item.way + item.n)).size === items.length, "Jeder Buchstabe steht je Richtung nur einmal im Alphabet-Training.");
+export const EVERYDAY_SKILLS = ["alphabet", "zeit", "richtung", "preis", "kalender", "menge"] as const;
+export type EverydaySkill = (typeof EVERYDAY_SKILLS)[number];
+const everydayResultSchema = z.object({
+  id: z.enum(EVERYDAY_SKILLS), date: calendarDate, level: z.number().int().min(0).max(3),
+  rounds: z.number().int().positive(), correct: z.number().int().min(0).max(3),
+});
 export const workspaceSchema = z.object({
   schemaVersion: z.literal(1), topics: z.array(topicSchema).max(100),
   notes: z.array(noteSchema).max(1000), paths: z.array(pathSchema).max(100),
@@ -303,6 +320,7 @@ export const workspaceSchema = z.object({
   dailyPackageDays: z.array(dailyPackageDaySchema).max(800).optional(),
   // The latest round of every language.
   languageRounds: z.array(languageRoundSchema).max(20).optional(),
+  languagePractice: z.array(practiceAttempt).max(300).optional(),
   noteReads: z.array(noteReadSchema).max(1000).optional(),
   entryProgress: z.array(entryProgressSchema).max(1000).refine(rows => new Set(rows.map(row => row.id)).size === rows.length).optional(),
   guidedReading: z.object({ ids: z.array(id).min(1).max(1000), pathId: id.optional() }).optional(),
@@ -312,6 +330,7 @@ export const workspaceSchema = z.object({
   thinking: thinkingSchema.optional(),
   lessonResults: z.array(lessonResultSchema).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length, "Jede Lektion hat nur ein Ergebnis.").optional(),
   alphabet: alphabetSchema.optional(),
+  everyday: z.array(everydayResultSchema).max(EVERYDAY_SKILLS.length).refine(rows => new Set(rows.map(row => row.id)).size === rows.length, "Pro Alltagstrick gibt es nur einen Lernstand.").optional(),
 }).superRefine((data, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   for (const list of [data.notes, data.topics, data.paths, data.cards, data.quizQuestions, data.quizRuns, data.learningReminders, data.learningCollections, data.scripts ?? []]) {

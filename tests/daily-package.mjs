@@ -187,6 +187,7 @@ try {
   }
 
   await expect(done.getByRole("heading", { name: "Für heute geschafft", exact: true })).toBeVisible();
+  await expect(done.getByRole("button", { name: /^Alltagstrick/ })).toBeVisible();
   await expect(done).toContainText("1 Tag in Serie");
   await expect(done.locator("dl")).toContainText("4/4");
   await expect(done.locator("dl")).toContainText("2/2");
@@ -242,8 +243,40 @@ try {
   await expect.poll(() => done.locator(".sb-result-bar i").evaluate(fill => fill.getBoundingClientRect().width / fill.parentElement.clientWidth)).toBeCloseTo(1);
   await fits("Runde geschafft");
   await shot("done-mobile");
+  await expect(done.getByRole("button", { name: /^Alltagstrick/ })).toHaveCount(0);
   await done.getByRole("button", { name: "Fertig", exact: true }).click();
   await expect(station("Karten").getByRole("img", { name: "erledigt", exact: true })).toBeVisible();
+
+  // An optional one-minute pack keeps the finished short round intact.
+  const tricks = page.getByRole("region", { name: "Alltagstricks", exact: true });
+  const practice = page.getByRole("dialog", { name: "Alltagstricks", exact: true });
+  const tap = name => practice.getByRole("button", { name, exact: true }).click();
+  await expect(tricks).toContainText("Alphabet mit Stellen");
+  await tricks.getByRole("button", { name: /^Üben/ }).click();
+  await expect(practice).toContainText("E = 5");
+  await shot("everyday-intro");
+  await tap("Ausprobieren");
+  await tap("4");
+  await expect(practice.getByRole("status")).toContainText("Die Lösung ist 5");
+  await tap("Weiter");
+  await tap("Tipp anzeigen");
+  await tap("F");
+  await tap("Weiter");
+  await tap("4");
+  await tap("Auswerten");
+  await expect(practice).toContainText("1 von 3 ohne Hilfe");
+  await saved(w => w.everyday?.[0].correct === 1 && !!w.dailyPackage?.completedAt, "one unaided answer and the original package");
+  await tap("Fertig");
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(tricks).toContainText("Zeit bis zur Abfahrt");
+  await tricks.getByRole("button", { name: "Alle Tricks" }).click();
+  await expect(practice.locator(".sb-option")).toHaveCount(6);
+  await expect(practice).toContainText("Zuletzt 1 von 3");
+  await fits("Alltagstricks");
+  await tap("Alphabet auf Tempo üben");
+  await expect(practice.getByRole("region", { name: "Alphabet üben" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(practice).toBeHidden();
 
   // A test that is still open comes first; its answers are not lost.
   const openRun = { id: "open-run", subject: "Grundlagen", mode: "practice", startedAt: stamp, deadlineAt: null, finishedAt: null, questions: [quizQuestions[2], quizQuestions[3]],

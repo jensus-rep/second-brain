@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { compareSpeech, isPractice, lessonSteps, practiceMinutes, wordsInOrder, type DialogLine, type LessonStep } from "@/lib/brain/lesson";
-import type { Note } from "@/lib/brain/model";
+import type { Note, PracticeAttempt, PracticeTarget } from "@/lib/brain/model";
 import { noteSections } from "@/lib/brain/note-sections";
 import { hasGap, isSpoken, languageOf, lexiconFor, speakable, type Lexicon } from "@/lib/brain/spoken";
 import { checkTyping, LANGUAGES, type Language } from "@/lib/brain/vocabulary";
@@ -19,7 +19,8 @@ import type { Speech } from "./use-speech";
 // A lesson leads through an entry of a language: one thing per screen, each to hear, say or solve.
 
 type Voice = { language: Language; lexicon: Lexicon; speech: Speech };
-type StepProps<Kind extends LessonStep["kind"]> = { step: Extract<LessonStep, { kind: Kind }>; voice: Voice; foot: (main: ReactNode) => ReactNode; onNext: () => void };
+type Outcome = PracticeAttempt["outcome"];
+type StepProps<Kind extends LessonStep["kind"]> = { step: Extract<LessonStep, { kind: Kind }>; voice: Voice; foot: (main: ReactNode) => ReactNode; onNext: () => void; record: (outcome: Outcome) => void };
 
 /** Says a sentence as soon as its screen opens, if reading aloud is on. */
 function useOpening(speech: Speech, text: string | null, language: Language) {
@@ -51,20 +52,41 @@ function TextStep({ step, foot, onNext, title, onOpenNote }: StepProps<"text"> &
   </>;
 }
 
-function RepeatStep({ step: { phrase }, voice, foot, onNext }: StepProps<"repeat">) {
+function RepeatStep({ step: { phrase, scene, hint }, voice, foot, onNext }: StepProps<"repeat">) {
   const text = speakable(phrase.text);
   useOpening(voice.speech, text, voice.language);
   return <>
-    <div className="sb-step"><p className="sb-origin">Hören und nachsprechen</p>
+    <div className="sb-step"><p className="sb-origin">{scene || "Hören und nachsprechen"}</p>
       <Words text={phrase.text} voice={voice} /><p className="vocab-meaning">{phrase.meaning}</p>
       <Player text={text} voice={voice} />
+      {hint && <p className="lesson-hint">{hint}</p>}
       <Pronounce text={text} language={voice.language} speech={voice.speech} />
     </div>
     {foot(<Next onNext={onNext} />)}
   </>;
 }
 
-function ListenStep({ step: { phrase, choices }, voice, foot, onNext }: StepProps<"listen">) {
+function RespondStep({ step: { prompt, choices, answer, feedback }, voice, foot, onNext, record }: StepProps<"respond">) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const correct = chosen === answer.text;
+  return <>
+    <div className="sb-step"><p className="sb-origin">Was sagst du?</p>
+      <h1 className="sb-prompt">{prompt}</h1>
+      <div className="sb-options">{choices.map(choice => {
+        const selected = chosen === choice.text;
+        return <button key={choice.text} type="button" className={"sb-option" + (selected ? correct ? " is-right" : " is-wrong" : "")}
+          aria-pressed={selected} disabled={correct} onClick={() => { if (!chosen) record(choice.text === answer.text ? "right" : "missed"); setChosen(choice.text); voice.speech.speak(speakable(choice.text), voice.language, .85); }}>
+          <i>{selected && (correct ? <Check aria-hidden="true" /> : <X aria-hidden="true" />)}</i>
+          <span><span lang={voice.language}>{choice.text}</span>{selected && <small>{choice.meaning}</small>}</span>
+        </button>;
+      })}</div>
+      <div role="status">{chosen && <p className="lesson-hint">{correct ? <><b>Genau!</b> {feedback !== answer.meaning && feedback}</> : "Das passt hier noch nicht. Versuch es noch einmal."}</p>}</div>
+    </div>
+    {foot(<Button disabled={!correct} onClick={onNext}>Weiter</Button>)}
+  </>;
+}
+
+function ListenStep({ step: { phrase, choices }, voice, foot, onNext, record }: StepProps<"listen">) {
   const [chosen, setChosen] = useState<string | null>(null), text = speakable(phrase.text), silent = voice.speech.missing(voice.language);
   useOpening(voice.speech, text, voice.language);
   return <>
@@ -73,14 +95,14 @@ function ListenStep({ step: { phrase, choices }, voice, foot, onNext }: StepProp
       {(chosen || silent) && <Words text={phrase.text} voice={voice} />}
       <Player text={text} voice={voice} />
       <div className="sb-options">{choices.map(choice => { const right = choice === phrase.meaning, state = !chosen ? "" : right ? " is-right" : choice === chosen ? " is-wrong" : "";
-        return <button key={choice} type="button" className={"sb-option" + state} aria-pressed={choice === chosen} disabled={!!chosen} onClick={() => setChosen(choice)}><i>{chosen && (right ? <Check aria-hidden="true" /> : choice === chosen && <X aria-hidden="true" />)}</i><span>{choice}</span></button>; })}</div>
+        return <button key={choice} type="button" className={"sb-option" + state} aria-pressed={choice === chosen} disabled={!!chosen} onClick={() => { setChosen(choice); if (!silent) record(right ? "right" : "missed"); }}><i>{chosen && (right ? <Check aria-hidden="true" /> : choice === chosen && <X aria-hidden="true" />)}</i><span>{choice}</span></button>; })}</div>
       <p className="sr-only" role="status">{chosen && (chosen === phrase.meaning ? "Richtig" : `Richtig ist: ${phrase.meaning}`)}</p>
     </div>
-    {foot(<Next onNext={onNext} outline={!chosen} label={chosen ? "Weiter" : "Überspringen"} />)}
+    {foot(<Next onNext={() => { if (!chosen && !silent) record("skipped"); onNext(); }} outline={!chosen} label={chosen ? "Weiter" : "Überspringen"} />)}
   </>;
 }
 
-function BuildStep({ step: { phrase, words }, voice, foot, onNext }: StepProps<"build">) {
+function BuildStep({ step: { phrase, words }, voice, foot, onNext, record }: StepProps<"build">) {
   const [used, setUsed] = useState<number[]>([]);
   const { speech, language } = voice, target = useMemo(() => wordsInOrder(phrase.text), [phrase.text]);
   const full = used.length === words.length, right = full && used.every((from, index) => words[from] === target[index]);
@@ -88,6 +110,7 @@ function BuildStep({ step: { phrase, words }, voice, foot, onNext }: StepProps<"
     const next = [...used, index];
     setUsed(next);
     const done = next.length === words.length && next.every((from, at) => words[from] === target[at]);
+    if (next.length === words.length) record(done ? "right" : "missed");
     speech.speak(done ? speakable(phrase.text) : words[index], language, .85);
   }
   return <>
@@ -97,7 +120,7 @@ function BuildStep({ step: { phrase, words }, voice, foot, onNext }: StepProps<"
       <div className="lesson-pool" lang={language}>{words.map((word, index) => <button key={index} type="button" disabled={used.includes(index)} onClick={() => take(index)}>{word}</button>)}</div>
       <p className="block-message" role="status">{full && (right ? <><b>Richtig.</b> {phrase.text}</> : "Noch nicht. Tippe ein Wort an, um es zurückzulegen.")}</p>
     </div>
-    {foot(<Next onNext={onNext} outline={!right} label={right ? "Weiter" : "Überspringen"} />)}
+    {foot(<Next onNext={() => { if (!full) record("skipped"); onNext(); }} outline={!right} label={right ? "Weiter" : "Überspringen"} />)}
   </>;
 }
 
@@ -131,13 +154,18 @@ function DialogStep({ step: { lines }, voice, foot, onNext }: StepProps<"dialog"
 }
 
 /** An exercise of the entry: say or type the answer, then compare. */
-function AnswerStep({ step: { instruction, prompt, solutions, open }, voice, foot, onNext }: StepProps<"answer">) {
+function AnswerStep({ step: { instruction, prompt, solutions, open }, voice, foot, onNext, record }: StepProps<"answer">) {
   const { language, lexicon, speech } = voice, [solution] = solutions, spoken = isSpoken(lexicon, solution);
   const [typed, setTyped] = useState(""), [shown, setShown] = useState(false), [said, setSaid] = useState<Said | null>(null);
   // A pattern like „Saya tinggal di [Ort].“ has no single right sentence, so it is only shown to compare.
   const typing = shown && !said && !open ? checkTyping({ sprache: language, satz: solution, auch: solutions.slice(1) }, typed) : null;
   const good = typing && typing.verdict !== "wrong", name = LANGUAGES[language].name;
-  const reveal = () => { setShown(true); if (spoken && !hasGap(solution)) speech.speak(speakable(solution), language, .85); };
+  const reveal = () => {
+    const result = checkTyping({ sprache: language, satz: solution, auch: solutions.slice(1) }, typed);
+    if (!open) record(!result ? "skipped" : result.verdict === "wrong" ? "missed" : "right");
+    setShown(true);
+    if (spoken && !hasGap(solution)) speech.speak(speakable(solution), language, .85);
+  };
   return <>
     <div className="sb-step"><p className="sb-origin">{instruction || "Du bist dran"}</p>
       <h1 className="sb-prompt">{prompt}</h1>
@@ -152,7 +180,11 @@ function AnswerStep({ step: { instruction, prompt, solutions, open }, voice, foo
         <p className="sb-origin">{open ? "So kann es klingen" : "Lösung"}</p>
         {solutions.map(text => <div key={text} className="vocab-line"><Words text={text} voice={voice} />{spoken && <Button type="button" className="vocab-say" size="icon" aria-label={`${text} anhören`} onClick={() => speech.speak(speakable(text), language, .85)}><Volume2 aria-hidden="true" /></Button>}</div>)}
       </div>}
-      {spoken && <Microphone language={language} label={said ? "Noch einmal" : "Sprechen"} onStart={() => setSaid(null)} onHeard={readings => { setSaid({ ...compareSpeech(solutions, readings), transcript: readings[0] }); setShown(true); }} />}
+      {spoken && <Microphone language={language} label={said ? "Noch einmal" : "Sprechen"} onStart={() => setSaid(null)} onHeard={readings => {
+        const heard = compareSpeech(solutions, readings);
+        if (!open && !shown && heard.verdict === "clear") record("right");
+        setSaid({ ...heard, transcript: readings[0] }); setShown(true);
+      }} />}
     </div>
     {foot(shown ? <Next onNext={onNext} /> : <Button variant={typed.trim() ? "default" : "outline"} onClick={reveal}>{typed.trim() ? "Prüfen" : "Lösung zeigen"}</Button>)}
   </>;
@@ -178,9 +210,9 @@ function FreeStep({ step, voice, foot, onNext }: StepProps<"free">) {
 // Where a lesson was left. It only saves looking for the place again; what was learned is stored with the round.
 const places = new Map<string, number>();
 
-type LessonProps = { id: string; steps: LessonStep[]; title?: string; head: (done: number, position: number, total: number) => ReactNode; onDone: () => void; onOpenNote?: () => void };
+type LessonProps = { id: string; steps: LessonStep[]; title?: string; head: (done: number, position: number, total: number) => ReactNode; onDone: () => void; onOpenNote?: () => void; onAttempt?: (target: PracticeTarget, outcome: Outcome) => void };
 /** One step after the other. Has to stand inside a `SpokenArea`. */
-export function Lesson({ id, steps, title, head, onDone, onOpenNote }: LessonProps) {
+export function Lesson({ id, steps, title, head, onDone, onOpenNote, onAttempt }: LessonProps) {
   const spoken = useSpoken();
   const [position, setPosition] = useState(() => Math.min(places.get(id) ?? 0, steps.length - 1));
   const view = useRef<HTMLElement>(null), step = steps[position];
@@ -193,12 +225,13 @@ export function Lesson({ id, steps, title, head, onDone, onOpenNote }: LessonPro
   if (!spoken || !step) return null;
   const next = () => { if (position + 1 < steps.length) setPosition(position + 1); else { places.delete(id); onDone(); } };
   const foot = (main: ReactNode) => <div className="sb-round-foot">{position > 0 && <Button variant="outline" size="icon" className="lesson-back" aria-label="Zurück" onClick={() => setPosition(position - 1)}><ArrowLeft aria-hidden="true" /></Button>}{main}</div>;
-  const shared = { voice: spoken, foot, onNext: next };
+  const shared = { voice: spoken, foot, onNext: next, record: (outcome: Outcome) => { if (step.target) onAttempt?.(step.target, outcome); } };
   return <section ref={view} tabIndex={-1} className="sb-station-view sb-lesson" aria-label="Lektion">
     {head(position, position + 1, steps.length)}
     <div key={position} className="lesson-step">
       {step.kind === "text" ? <TextStep step={step} {...shared} title={title} onOpenNote={onOpenNote} />
         : step.kind === "repeat" ? <RepeatStep step={step} {...shared} />
+        : step.kind === "respond" ? <RespondStep step={step} {...shared} />
         : step.kind === "listen" ? <ListenStep step={step} {...shared} />
         : step.kind === "build" ? <BuildStep step={step} {...shared} />
         : step.kind === "dialog" ? <DialogStep step={step} {...shared} />

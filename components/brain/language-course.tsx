@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CardStatus } from "@/lib/brain/card-status";
-import { useMedia } from "@/hooks/use-media";
 import { formatNumber, plural } from "@/lib/brain/format";
 import type { CourseRound, CourseUnit, LanguageCourse } from "@/lib/brain/language-course";
 import type { RoundStepId } from "@/lib/brain/rounds";
@@ -18,6 +17,7 @@ export type StartLanguage = (course: LanguageCourse, step?: RoundStepId) => void
 
 function roundTitle(round: CourseRound | null): string {
   if (!round) return "Nichts offen";
+  if (round.scene) return round.scene;
   const { unit, stage, plan } = round;
   if (!unit) return `${plural(plan.cardIds.length, "Satz", "Sätze")} wiederholen`;
   return unit.taskOnly && unit === stage?.units.at(-1) ? "Stufe abschließen" : unit.title;
@@ -32,13 +32,12 @@ export function StageBars({ stages }: { stages: { id: string; title: string; uni
 
 /** Every language with the step it is at, how far its sentences are and the way into its next round. On its own page each shows its stages, with all steps where there is room. */
 export function CourseList({ courses, onStart, onTick, children }: { courses: LanguageCourse[]; onStart: StartLanguage; onTick?: LanguageState["tick"]; children?: ReactNode }) {
-  const roomy = useMedia("(width >= 1240px)");
   return <ul className="sb-courses">{children}{courses.map(course => { const { topicId, title, round, status } = course, label = round?.saved ? "Weiter" : "Starten";
     return <li key={topicId}>
       <ViewLink to={{ view: "area", topicId }}><strong>{title}</strong><span>{roundTitle(round)}</span></ViewLink>
       {round && <Button variant="outline" aria-label={`${title}: ${label}, ${plural(round.minutes, "Minute", "Minuten")}`} onClick={() => onStart(course)}>{label} <em>{round.minutes} Min.</em></Button>}
       <CardBar status={status} />
-      {onTick && (roomy ? <Stages course={course} onTick={onTick} /> : <StageBars stages={course.stages} />)}
+      {onTick && <CourseDetails course={course} onTick={onTick} />}
     </li>; })}</ul>;
 }
 
@@ -67,6 +66,17 @@ function Stages({ course: { stages, round }, onTick }: { course: LanguageCourse;
   </section>)}</div>;
 }
 
+function CourseDetails({ course, onTick }: { course: LanguageCourse; onTick: LanguageState["tick"] }) {
+  return <details className="sb-course-details">
+    <summary>Lernweg und Nachschlagewerk</summary>
+    <Stages course={course} onTick={onTick} />
+    {course.references.length > 0 && <section aria-label="Zum Nachschlagen">
+      <h2>Zum Nachschlagen</h2>
+      <ol className="sb-way">{course.references.map(unit => <Unit key={unit.id} unit={unit} current={false} sequence={course.references.map(item => item.noteId)} onTick={onTick} />)}</ol>
+    </section>}
+  </details>;
+}
+
 /** The course of one language: its next round, how far its sentences are, and the whole way in stages. */
 export function CourseView({ course, onStart, onTick }: { course: LanguageCourse; onStart: StartLanguage; onTick: LanguageState["tick"] }) {
   const { round, status, stages } = course, learned = status.cards - status.fresh;
@@ -86,6 +96,6 @@ export function CourseView({ course, onStart, onTick }: { course: LanguageCourse
         <StageBars stages={stages} />
       </section>
     </div>
-    <Stages course={course} onTick={onTick} />
+    <CourseDetails course={course} onTick={onTick} />
   </div>;
 }

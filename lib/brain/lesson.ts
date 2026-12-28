@@ -1,4 +1,5 @@
 import type { NoteSection } from "./note-sections.ts";
+import type { PracticeTarget } from "./model.ts";
 import { hasGap, isSpoken, phrasesOf, sentencesOf, speakable, translate, wordsOf, type Lexicon, type Phrase } from "./spoken.ts";
 import { normalized } from "./vocabulary.ts";
 
@@ -6,17 +7,18 @@ import { normalized } from "./vocabulary.ts";
 // and use. Everything comes from the entry itself, so a new or changed entry is a new lesson.
 
 export type DialogLine = Phrase & { who: string };
-export type LessonStep =
+export type LessonStep = { target?: PracticeTarget } & (
   | { kind: "text"; section: string; content: string }
-  | { kind: "repeat"; phrase: Phrase }
+  | { kind: "repeat"; phrase: Phrase; scene?: string; hint?: string }
+  | { kind: "respond"; prompt: string; answer: Phrase; choices: Phrase[]; feedback: string }
   | { kind: "listen"; phrase: Phrase; choices: string[] }
   | { kind: "build"; phrase: Phrase; words: string[] }
   | { kind: "dialog"; lines: DialogLine[] }
   | { kind: "answer"; instruction: string; prompt: string; solutions: string[]; /** Any sentence of this pattern is right. */ open: boolean }
-  | { kind: "free"; title: string; tasks: string[] };
+  | { kind: "free"; title: string; tasks: string[] });
 
 /** The same order each time, but none that shows the answer. */
-function shuffled<T>(items: T[], seed: string): T[] {
+export function shuffled<T>(items: T[], seed: string): T[] {
   let state = [...seed].reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) >>> 0, 7);
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) { state = (state * 1103515245 + 12345) >>> 0; const j = (state >>> 8) % (i + 1); [result[i], result[j]] = [result[j], result[i]]; }
@@ -103,13 +105,14 @@ function practiceOf(phrases: Phrase[], others: Phrase[]): LessonStep[] {
   });
   // To build comes last and takes the longest sentence that still fits.
   const count = (phrase: Phrase) => wordsInOrder(phrase.text).length, built = chosen.filter(phrase => count(phrase) >= 3 && count(phrase) <= 8).sort((a, b) => count(b) - count(a))[0];
-  if (built) {
-    const words = wordsInOrder(built.text);
-    let order = shuffled(words, built.text);
-    if (order.every((word, index) => word === words[index])) order = [...order.slice(1), order[0]];
-    steps.push({ kind: "build", phrase: built, words: order });
-  }
+  if (built) steps.push(buildStep(built));
   return steps;
+}
+export function buildStep(phrase: Phrase): LessonStep {
+  const words = wordsInOrder(phrase.text);
+  let order = shuffled(words, phrase.text);
+  if (order.every((word, index) => word === words[index])) order = [...order.slice(1), order[0]];
+  return { kind: "build", phrase, words: order };
 }
 /** The words of a sentence as they are put together, without the marks between them. */
 export const wordsInOrder = (text: string) => speakable(text).split(/\s+/).map(word => word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "")).filter(Boolean);
@@ -138,7 +141,7 @@ export function lessonSteps(sections: Pick<NoteSection, "key" | "content">[], le
 }
 export const isPractice = (step: LessonStep) => step.kind !== "text";
 
-const MINUTES = { text: 0, repeat: .3, listen: .2, build: .4, dialog: 1.2, answer: .5, free: 2 } as const;
+const MINUTES = { text: 0, repeat: .3, respond: .3, listen: .2, build: .4, dialog: 1.2, answer: .5, free: 2 } as const;
 /** How long the exercises take; the text is counted by its words. */
 export const practiceMinutes = (steps: LessonStep[]) => steps.reduce((sum, step) => sum + MINUTES[step.kind], 0);
 

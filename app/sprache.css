@@ -31,9 +31,17 @@
 
 /* One thing per screen */
 .sb-lesson { outline: none; }
+.language-coach { display: grid; justify-items: center; gap: 8px; max-width: 46ch; }
+.language-coach small { color: var(--k-muted); font-size: .8125rem; }
+.coach-head { display: flex; justify-content: space-between; gap: 20px; align-items: baseline; padding-top: 16px; }
+.coach-head summary { cursor: pointer; min-height: 44px; font-weight: 600; }
 .lesson-step { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .lesson-words { margin: 6px 0 0; font-size: clamp(1.75rem, 6.4vw, 2.625rem); font-weight: 600; line-height: 1.25; letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere; }
 .lesson-words .spoken-term { font-weight: inherit; }
+.sb-lesson .lesson-hint { margin: 20px 0 0; max-width: 54ch; padding: 14px 18px; border-radius: 16px; background: var(--k-soft); line-height: 1.55; }
+.sb-lesson .sb-option [lang] { font-size: 1.125rem; font-weight: 600; }
+.sb-course-details { grid-column: 1 / -1; }
+.sb-course-details summary { width: fit-content; padding: 12px 0; cursor: pointer; font-weight: 600; }
 .sb-lesson .vocab-play[data-slot="button"] { width: 84px; height: 84px; }
 .sb-lesson .vocab-play svg { width: 34px; height: 34px; }
 .vocab-play[data-speaking] { background: var(--accent-line); color: #111; }

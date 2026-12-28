@@ -4,7 +4,9 @@ import { cardStatus, cardStatusIndex } from "../lib/brain/card-status.ts";
 import { dailyRound, dailyRoundResult } from "../lib/brain/daily-round.ts";
 import { markDailyReading, settleDailyPackage, startDailyPackage } from "../lib/brain/daily-package.ts";
 import { recordCardReview } from "../lib/brain/learning-tutor.ts";
-import { emptyWorkspace, reviewCard, workspaceSchema } from "../lib/brain/model.ts";
+import { emptyWorkspace, EVERYDAY_SKILLS, reviewCard, workspaceSchema } from "../lib/brain/model.ts";
+import { everydayRound, everydaySuggestion, finishEveryday } from "../lib/brain/everyday.ts";
+import { activeDates } from "../lib/brain/progress.ts";
 import { answerThinkingTask, currentTask, startThinkingRound } from "../lib/brain/thinking.ts";
 
 const now = Date.parse("2026-12-24T08:00:00.000Z");
@@ -105,4 +107,55 @@ test("cards count per entry and per topic, due means reviewed before", () => {
   assert.equal(index.ofTopic("gone").cards, 0);
   const archived = cardStatusIndex({ ...data, notes: data.notes.map(item => item.id === "n1" ? { ...item, archived: true } : item) }, now);
   assert.deepEqual([archived.ofTopic("fm").cards, archived.ofNote("n1").cards], [0, 4]);
+});
+
+test("the alphabet packs cover all 26 positions without counting multiple choice as speed practice", () => {
+  let w = fixture();
+  const positions = new Set();
+  for (let i = 0; i < 11; i++) {
+    const round = everydayRound(w, "alphabet");
+    const [anchor, letter, folder] = round.questions;
+    positions.add(Number(anchor.answer));
+    positions.add(letter.answer.charCodeAt(0) - 64);
+    positions.add(Number(folder.answer));
+    w = finishEveryday(w, round, 3, new Date(now));
+  }
+  assert.deepEqual([...positions].sort((a, b) => a - b), Array.from({ length: 26 }, (_, index) => index + 1));
+  assert.equal(w.alphabet, undefined);
+});
+
+test("short daily skills have a single answer and three distinct choices across variants", () => {
+  for (const id of EVERYDAY_SKILLS) for (let count = 0; count < 60; count++) {
+    const data = fixture({ everyday: count ? [{ id, date: "2026-12-01", level: 1, rounds: count, correct: 3 }] : [] });
+    const round = everydayRound(data, id);
+    assert.equal(round.questions.length, 3);
+    assert.deepEqual(everydayRound(data, id), round);
+    for (const q of round.questions) {
+      assert.equal(new Set(q.options).size, 3);
+      assert.ok(q.options.includes(q.answer));
+      assert.doesNotMatch(JSON.stringify(q), /undefined|NaN/);
+    }
+  }
+});
+
+test("daily skills count for the streak, repeat weak skills and leave the package and speed training untouched", () => {
+  const data = startDailyPackage(fixture(), "package", false, now);
+  const id = everydaySuggestion(data, now), round = everydayRound(data, id);
+  assert.equal(id, "alphabet");
+  assert.deepEqual(round.questions.map(q => q.answer), ["5", "F", "4"]);
+  const done = finishEveryday(data, round, 1, new Date(now));
+  assert.equal(finishEveryday(done, round, 1, new Date(now)), done);
+  assert.equal(done.dailyPackage, data.dailyPackage);
+  assert.equal(done.alphabet, data.alphabet);
+  assert.equal(done.dailyPackageDays.at(-1).everyday, 1);
+  assert.equal(activeDates(done).size, 1);
+  assert.equal(everydaySuggestion(done, now), "zeit");
+  assert.equal(everydaySuggestion(done, now + 86400000), "alphabet");
+  const strong = finishEveryday(data, round, 3, new Date(now));
+  assert.equal(everydaySuggestion(strong, now + 86400000), "zeit");
+  const again = finishEveryday(strong, everydayRound(strong, id), 3, new Date(now));
+  assert.equal(again.everyday[0].level, 1);
+  assert.equal(again.everyday[0].rounds, 2);
+  assert.deepEqual(workspaceSchema.parse(again).everyday, again.everyday);
+  assert.equal(workspaceSchema.safeParse({ ...again, everyday: [...again.everyday, ...again.everyday] }).success, false);
 });

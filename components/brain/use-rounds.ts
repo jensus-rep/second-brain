@@ -7,7 +7,8 @@ import { dailyRound, type DailyRound } from "@/lib/brain/daily-round";
 import { areaCourses, finishLesson, type AreaCourse } from "@/lib/brain/area-course";
 import { answerLanguageQuestion, finishLanguageTask, languageCourse, markLanguageReading, startLanguageRound, tickStep, type LanguageCourse } from "@/lib/brain/language-course";
 import { languageAreas } from "@/lib/brain/languages";
-import type { Workspace } from "@/lib/brain/model";
+import type { PracticeAttempt, PracticeTarget, Workspace } from "@/lib/brain/model";
+import { recordPractice } from "@/lib/brain/language-practice";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import type { Language } from "@/lib/brain/vocabulary";
 
@@ -43,6 +44,7 @@ export function useRoundSteps(confirmed: Workspace, saveNow: SaveWorkspace): Rou
 }
 
 export type DailyRoundState = {
+  save: SaveWorkspace;
   workspace: Workspace; status: DailyStatus; round: DailyRound;
   chooseTopic: (topicId: string | null) => void; changeFocus: (topicId: string, focused: boolean) => void;
   start: (short?: boolean) => Promise<boolean>;
@@ -50,13 +52,13 @@ export type DailyRoundState = {
 };
 
 /** The round of the day. */
-export function useDailyRound({ workspace, store }: RoundSteps, now: number, active: boolean): DailyRoundState | null {
+export function useDailyRound({ workspace, store, save }: RoundSteps, now: number, active: boolean): DailyRoundState | null {
   const status = useMemo(() => active ? dailyPackageStatus(workspace, now) : null, [active, workspace, now]);
   const round = useMemo(() => status && dailyRound(workspace, now, status), [workspace, now, status]);
   if (!status || !round) return null;
   const packageId = status.package?.id ?? "";
   return {
-    workspace, status, round,
+    workspace, status, round, save,
     chooseTopic(topicId) { const at = clock(); void store(state => setDailyTopic(state, topicId, at)); },
     changeFocus(topicId, focused) { void store(state => setDailyFocus(state, topicId, focused)); },
     start(short = false) { const id = crypto.randomUUID(), at = clock().getTime(); return store(state => startDailyPackage(state, id, short, at)); },
@@ -66,6 +68,7 @@ export function useDailyRound({ workspace, store }: RoundSteps, now: number, act
 }
 
 export type LanguageState = {
+  attempt: (roundId: string, target: PracticeTarget, outcome: PracticeAttempt["outcome"]) => void;
   workspace: Workspace; courses: LanguageCourse[];
   start: (language: Language) => void; finishReading: (roundId: string) => void;
   answer: (roundId: string, questionId: string, optionIds: string[]) => void; finishTask: (roundId: string, done: boolean) => void;
@@ -92,6 +95,7 @@ export function useLanguages({ workspace, store }: RoundSteps, now: number, plac
   return {
     workspace, courses,
     start(language) { const id = crypto.randomUUID(), at = clock().getTime(); void store(state => startLanguageRound(state, language, id, at)); },
+    attempt(roundId, target, outcome) { const at = clock(); void store(state => recordPractice(state, roundId, target, outcome, at)); },
     finishReading(roundId) { const at = clock(); void store(state => markLanguageReading(state, roundId, at)); },
     answer(roundId, questionId, optionIds) { const runId = crypto.randomUUID(), answer = answerOf(questionId, optionIds); void store(state => answerLanguageQuestion(state, roundId, runId, answer)); },
     finishTask(roundId, done) { const at = clock(); void store(state => finishLanguageTask(state, roundId, done, at)); },

@@ -10,6 +10,9 @@ import { resumableFlashcardSession } from "../lib/brain/learning-resume.ts";
 import { activeDates, areaProgress } from "../lib/brain/progress.ts";
 import { roundResult, withNoteReads } from "../lib/brain/rounds.ts";
 import { formatVocabulary } from "../lib/brain/vocabulary.ts";
+import { adaptLesson, planDrill, recordPractice } from "../lib/brain/language-practice.ts";
+import { createCoach } from "../lib/server/language-coach.ts";
+import { claudeMessage } from "../lib/server/anthropic.ts";
 
 const now = Date.parse("2026-12-24T08:00:00.000Z"), day = 86_400_000;
 const past = new Date(now - day).toISOString(), future = new Date(now + 5 * day).toISOString();
@@ -52,7 +55,7 @@ function rateAll(data, time, known = () => true) {
 /** Runs through every station of the open round. */
 function finish(data, time, { taskDone = true } = {}) {
   const round = current(data);
-  let result = round.sections.length ? markLanguageReading(data, round.id, new Date(time)) : data;
+  let result = courseOf(data, time).latest.next === "read" ? markLanguageReading(data, round.id, new Date(time)) : data;
   if (round.cardIds.length) result = rateAll(result, time + 1_000);
   round.questionIds.forEach((questionId, index) => { result = answerLanguageQuestion(result, round.id, `run-${round.id}`, { questionId, selectedOptionIds: ["yes"], answeredAt: new Date(time + 5_000 + index).toISOString(), reflection: "" }); });
   if (courseOf(result, time).round?.saved?.id === round.id) result = finishLanguageTask(result, round.id, taskDone, new Date(time + 9_000));
@@ -85,7 +88,7 @@ test("the course follows the learning paths and names its steps without the lang
   assert.deepEqual(courseOf(fixture({ paths: [] })).stages.map(stage => [stage.title, stage.units.map(unit => unit.id)]), [["Lernweg", ["start", "eins", "zwei"]]], "without a path all entries form the way, the introduction first");
 });
 
-test("a step is cut into rounds of a few new sentences and an even share of the text", () => {
+test("a vocabulary set teaches only the current pair and saves a separate checkpoint", () => {
   let data = fixture(), time = now;
   data = startLanguageRound(data, "id", "r1", time);
   assert.deepEqual([current(data).noteId, current(data).sections, current(data).cardIds, current(data).last], ["start", ["Weg"], [], true]);
@@ -96,36 +99,42 @@ test("a step is cut into rounds of a few new sentences and an even share of the 
   assert.ok(data.completedStepIds.includes("s-start"), "a step without a task is ticked once it was learned");
   const { latest, round: following } = courseOf(data, now + 60_000);
   assert.deepEqual([latest.saved.id, latest.next, following.saved, following.unit.id], ["r1", null, null, "s-eins"], "the finished round stays readable beside the next one");
-  // Twelve sentences and three sections: three rounds, the questions and the task belong to the last one.
+  // Twelve sentences make six pairs. The long source text is optional.
   const seen = [];
-  for (const id of ["r2", "r3", "r4"]) {
+  for (const id of ["r2", "r3", "r4", "r5", "r6", "r7", "r8"]) {
     time += 60_000;
     data = startLanguageRound(data, "id", id, time);
     const round = current(data);
     seen.push([round.stepId, round.sections, round.newCards, round.questionIds.length, round.last]);
     assert.ok(round.newCards <= NEW_SENTENCES);
+    const lesson = courseOf(data, time).latest.lesson;
+    assert.deepEqual(lesson.filter(step => step.kind === "repeat").map(step => step.phrase.text), round.cardIds.map(id => "Satz " + id));
+    assert.ok(!lesson.some(step => step.kind === "text"));
     assert.doesNotThrow(() => workspaceSchema.parse(data));
     data = finish(data, time);
     assert.ok(current(data).completedAt, id);
     assert.deepEqual([courseOf(data, time).stages[0].units[1].begun, courseOf(data, time).stages[0].units[1].done], [true, round.last]);
   }
-  assert.deepEqual(seen, [["s-eins", ["Hören"], 4, 0, false], ["s-eins", ["Sprechen"], 4, 0, false], ["s-eins", ["Üben"], 4, 3, true]]);
+  assert.deepEqual(seen, [...Array(6).fill(["s-eins", [], 2, 0, false]), ["s-eins", [], 0, 3, true]]);
+  assert.ok(!data.noteReads.some(read => read.noteId === "eins"));
   assert.ok(data.completedStepIds.includes("s-eins"));
   assert.equal(courseOf(data, time + 60_000).round.unit.id, "s-zwei");
-  assert.equal(data.dailyPackageDays.find(item => item.date === "2026-12-24").languages, 4);
+  assert.equal(data.dailyPackageDays.find(item => item.date === "2026-12-24").languages, 8);
   assert.deepEqual([...activeDates(data)], ["2026-12-24"], "a language round makes a learning day");
-  assert.deepEqual(roundResult(data, "r4"), { cards: [4, 4], questions: [3, 3] });
+  assert.deepEqual(roundResult(data, "r7"), { cards: [2, 2], questions: null });
+  assert.deepEqual(roundResult(data, "r8"), { cards: null, questions: [3, 3] });
 });
 
 test("due sentences come first, and too many of them get a round of their own", () => {
   const seen = (count, extra = {}) => fixture().cards.map((card, index) => index < count ? { ...card, reviews: 1, intervalDays: 1, ...extra } : card);
-  const few = fixture({ cards: seen(6), completedStepIds: ["s-start"] });
+  const few = fixture({ cards: seen(2), completedStepIds: ["s-start"] });
   const { plan, unit, steps } = courseOf(few).round;
-  assert.deepEqual([plan.cardIds.slice(0, 6), plan.newCards, unit.id], [["e0", "e1", "e2", "e3", "e4", "e5"], 3, "s-eins"]);
-  assert.deepEqual(steps.map(step => [step.title, step.detail]), [["Lesen", "2 Abschnitte"], ["Sätze", "6 fällig, 3 neu"]], "text, then sentences; questions and task wait for the end of the step");
+  assert.deepEqual([plan.cardIds, plan.newCards, unit.id], [["e0", "e1", "e2", "e3"], 2, "s-eins"]);
+  assert.deepEqual(steps.map(step => [step.title, step.detail]), [["Ausprobieren", "4 Schritte"], ["Sätze", "2 fällig, 2 neu"]]);
+  assert.deepEqual(courseOf(few).round.lesson.filter(step => step.kind === "repeat").map(step => step.phrase.text), ["Satz e2", "Satz e3"]);
   const many = Array.from({ length: DUE_SENTENCES + 10 }, (_, index) => word(`v${index}`, "zwei", "id", { reviews: 2, intervalDays: 3 }));
   const repeat = courseOf(fixture({ cards: [...fixture().cards, ...many], completedStepIds: ["s-start"] })).round;
-  assert.deepEqual([repeat.unit, repeat.plan.newCards, repeat.plan.cardIds.length, repeat.steps.map(step => step.id)], [null, 0, 20, ["cards"]]);
+  assert.deepEqual([repeat.unit, repeat.plan.newCards, repeat.plan.cardIds.length, repeat.steps.map(step => step.id)], [null, 0, 4, ["cards"]]);
   const unsure = fixture({ cards: seen(2, { intervalDays: 0, dueAt: future }) });
   assert.deepEqual(courseOf(unsure).round.plan.cardIds, ["e0", "e1"], "unsure sentences come back without waiting for their date");
 });
@@ -134,8 +143,10 @@ test("a postponed task stays visible and does not hold up the way", () => {
   let data = fixture({ completedStepIds: ["s-start"], noteReads: ["Hören", "Sprechen", "Üben"].map(section => ({ noteId: "eins", section, readAt: past })) });
   data = { ...data, cards: data.cards.map(card => card.noteId === "eins" && card.id !== "e0" ? { ...card, reviews: 3, intervalDays: 7, dueAt: future } : card) };
   data = startLanguageRound(data, "id", "r1", now);
-  assert.deepEqual(courseOf(data).round.steps.map(step => step.id), ["cards", "quiz", "task"]);
-  data = finish(data, now, { taskDone: false });
+  assert.deepEqual(courseOf(data).round.steps.map(step => step.id), ["read", "cards"]);
+  data = startLanguageRound(finish(data, now), "id", "checkpoint", now + 20_000);
+  assert.deepEqual(courseOf(data, now + 20_000).round.steps.map(step => step.id), ["quiz", "task"]);
+  data = finish(data, now + 20_000, { taskDone: false });
   assert.ok(current(data).completedAt);
   const course = courseOf(data, now + 60_000), unit = course.stages[0].units[1];
   assert.deepEqual([unit.learned, unit.done, course.round.unit.id], [true, false, "s-zwei"]);
@@ -146,10 +157,15 @@ test("a postponed task stays visible and does not hold up the way", () => {
   assert.equal(tickStep(data, "gibt-es-nicht", true), data);
 });
 
+function finishTwoPairs(data) {
+  const first = finish(startLanguageRound(data, "id", "pair1", now), now);
+  return finish(startLanguageRound(first, "id", "pair2", now + 15_000), now + 15_000);
+}
+
 test("the task that closes a stage comes once, right after the step before it", () => {
   let data = fixture({ completedStepIds: ["s-start", "s-eins"], cards: fixture().cards.map(card => card.noteId === "eins" ? { ...card, reviews: 1, intervalDays: 3, dueAt: card.id === "e0" ? new Date(now + 60_000).toISOString() : future } : card) });
   assert.equal(courseOf(data).round.unit.id, "s-zwei", "without a round before it the task waits on the way");
-  data = finish(startLanguageRound(data, "id", "r1", now), now);
+  data = finishTwoPairs(data);
   const { unit, stage, steps } = courseOf(data, now + 120_000).round;
   assert.deepEqual([unit.id, unit.taskOnly, stage.id, steps.map(step => [step.id, step.detail])], ["s-ende", true, "p2", [["cards", "1 fällig"], ["task", "Ausprobieren"]]], "due sentences come along");
   const started = startLanguageRound(data, "id", "r2", now + 120_000);
@@ -160,7 +176,7 @@ test("the task that closes a stage comes once, right after the step before it", 
 });
 
 test("the task that closes a stage can be a round of its own", () => {
-  const data = finish(startLanguageRound(fixture({ completedStepIds: ["s-start", "s-eins"], cards: fixture().cards.filter(card => card.noteId !== "eins") }), "id", "r1", now), now);
+  const data = finishTwoPairs(fixture({ completedStepIds: ["s-start", "s-eins"], cards: fixture().cards.filter(card => card.noteId !== "eins") }));
   const started = workspaceSchema.parse(startLanguageRound(data, "id", "r2", now + 120_000));
   assert.deepEqual([current(started).cardIds, courseOf(started, now + 120_000).round.steps.map(step => step.id)], [[], ["task"]]);
   const done = finish(started, now + 120_000);
@@ -169,10 +185,10 @@ test("the task that closes a stage can be a round of its own", () => {
 });
 
 test("a round ends when its last task is ticked on the way or nothing of it is left", () => {
-  const data = finish(startLanguageRound(fixture({ completedStepIds: ["s-start", "s-eins"], cards: fixture().cards.filter(card => card.noteId !== "eins") }), "id", "r1", now), now);
+  const data = finishTwoPairs(fixture({ completedStepIds: ["s-start", "s-eins"], cards: fixture().cards.filter(card => card.noteId !== "eins") }));
   const started = startLanguageRound(data, "id", "r2", now + 120_000), later = now + 180_000;
   const ticked = tickStep(started, "s-ende", true, new Date(later));
-  assert.deepEqual([current(ticked).completedAt, courseOf(ticked, later).round, ticked.dailyPackageDays.at(-1).languages], [new Date(later).toISOString(), null, 2]);
+  assert.deepEqual([current(ticked).completedAt, courseOf(ticked, later).round, ticked.dailyPackageDays.at(-1).languages], [new Date(later).toISOString(), null, 3]);
   // Ticked in the list of learning paths, which knows no rounds.
   const elsewhere = { ...started, completedStepIds: [...started.completedStepIds, "s-ende"] };
   assert.equal(courseOf(elsewhere, later).round, null);
@@ -197,7 +213,7 @@ test("an open round continues, an old one is planned anew from what was learned"
   assert.equal(markLanguageReading(data, "r1", new Date(now + 2_000)), data);
   assert.deepEqual([courseOf(data, now + 2_000).round.saved.id, courseOf(data, now + 2_000).round.next], ["r1", "cards"]);
   const later = courseOf(data, now + day).round;
-  assert.deepEqual([later.saved, later.sections.map(section => section.key)], [null, ["Sprechen"]], "what was read stays read");
+  assert.deepEqual([later.saved, later.sections, later.plan.cardIds], [null, [], ["e0", "e1"]], "unrated cards return without assigning the reference text");
   const next = startLanguageRound(data, "id", "r2", now + day);
   assert.deepEqual([next.languageRounds.map(round => round.id), next.flashcardSession.id], [["r2"], "r2"]);
   assert.doesNotThrow(() => workspaceSchema.parse(next));
@@ -224,4 +240,120 @@ test("a language is practised on its own page, not in the Gebiet around it", () 
 test("a section read again keeps one place in the list", () => {
   const first = withNoteReads(fixture(), "eins", ["Hören", "Sprechen"], past), again = withNoteReads({ ...fixture(), noteReads: first }, "eins", ["Hören"], future);
   assert.deepEqual(again.map(read => [read.section, read.readAt]), [["Sprechen", past], ["Hören", future]]);
+});
+
+test("the first attempt drives one review in the next lesson, and the saved exercise stays stable after a successful retry", () => {
+  let w = startLanguageRound(fixture({ completedStepIds: ["s-start"] }), "id", "first", now);
+  const target = courseOf(w).latest.lesson.at(-1).target;
+  assert.equal(target.mode, "build");
+  w = recordPractice(w, "first", target, "missed", new Date(now));
+  assert.equal(recordPractice(w, "first", target, "right", new Date(now)), w);
+  assert.equal(recordPractice(w, "first", { cardId: "f0", mode: "build" }, "missed", new Date(now)), w);
+  w = finish(w, now);
+  const next = courseOf(w, now + 60_000).round;
+  assert.deepEqual(next.lesson[0].target, target);
+  assert.equal(next.lesson[0].kind, "build");
+  assert.equal(next.plan.newCards, 2);
+  assert.equal(languageCourse(w, areaOf(w, "fr"), now).round.drill, undefined);
+  const revised = { ...w, cards: w.cards.map(card => card.id === target.cardId ? { ...card, question: "Geändert" } : card) };
+  assert.equal(courseOf(revised).round.drill, undefined);
+  w = workspaceSchema.parse(startLanguageRound(w, "id", "second", now + 60_000));
+  w = recordPractice(w, "second", target, "right", new Date(now + 61_000));
+  assert.deepEqual(courseOf(w, now + 62_000).latest.lesson, next.lesson);
+  assert.equal(courseOf(finish(w, now + 62_000), now + 90_000).round.drill, undefined);
+});
+
+test("consistent success removes answer choices, while an uncertain card brings support back", () => {
+  let w = fixture({ completedStepIds: ["s-start"] });
+  for (const [index, id] of ["first", "second"].entries()) {
+    const time = now + index * 60_000;
+    w = startLanguageRound(w, "id", id, time);
+    for (const step of courseOf(w, time).latest.lesson) if (step.target) w = recordPractice(w, id, step.target, "right", new Date(time));
+    w = finish(w, time);
+  }
+  const next = courseOf(w, now + 120_000).round;
+  assert.equal(next.drill.kind, "challenge");
+  assert.ok(next.lesson.some(step => step.kind === "answer" && !step.open));
+  assert.ok(!next.lesson.some(step => ["listen", "respond"].includes(step.kind)));
+  const uncertain = structuredClone(w);
+  uncertain.cardReviewEvents.at(-1).known = false;
+  assert.equal(planDrill(uncertain, uncertain.cards, [], "id").kind, "review");
+  assert.deepEqual(adaptLesson([], next.drill, w, "id"), []);
+});
+
+test("Claude sees only one exercise, caches by owner and rejects invalid output without exposing credentials", async () => {
+  const w = finish(startLanguageRound(fixture({ completedStepIds: ["s-start"] }), "id", "first", now), now);
+  const calls = [];
+  const coach = createCoach(async (system, data) => {
+    calls.push(JSON.parse(data));
+    return JSON.stringify({ situation: "Stelle dich kurz vor.", tipp: "Sprich langsam." });
+  });
+  assert.equal(await coach("owner", w, "unrelated"), null);
+  const [a, b] = await Promise.all([coach("owner", w, "first"), coach("owner", w, "first")]);
+  assert.deepEqual(a, b);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(calls[0]).sort(), ["bedeutung", "satz", "schwerpunkt", "sprache"]);
+  await coach("other", w, "first");
+  assert.equal(calls.length, 2);
+  for (const text of ["bad", '{"situation":"https://invalid.example","tipp":"abcde"}', '{"situation":"Satz e1","tipp":"abcde"}']) {
+    assert.equal(await createCoach(async () => text)("owner", w, "first"), null);
+  }
+  assert.equal(await claudeMessage("system", "data", { key: async () => null }), null);
+  let sent;
+  const reply = await claudeMessage("system", "data", { key: async () => "fake-secret", fetch: async (url, init) => {
+    sent = { url, init };
+    return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "fake-secret" }] });
+  } });
+  assert.equal(reply, null);
+  assert.equal(sent.url, "https://api.anthropic.com/v1/messages");
+  assert.equal(sent.init.redirect, "error");
+  assert.ok(!sent.init.body.includes("fake-secret"));
+});
+
+test("the first French conversation starts with greeting and name, even with earlier progress and a shuffled deck", () => {
+  const data = fixture();
+  const ids = ["start", "aussprache", "reparatur", "vorstellen"].map(name => "fr-note-" + name);
+  data.notes = data.notes.filter(item => item.topicId !== "fr-topic");
+  data.notes.push(...ids.map(id => note(id, "fr-topic", id, "## Zwölf hilfreiche Bausteine\n\n" + text(650))));
+  data.paths.push({ id: "fr-path", title: "Französisch", description: "", steps: ids.map(noteId => ({ id: noteId + "-step", noteId, objective: "Eine Aufgabe." })) });
+  data.cards = data.cards.filter(card => card.noteId !== "fr-eins");
+  for (const [id, satz, index] of [["a", "Je ne sais pas.", 2], ["b", "Je ne comprends pas.", 2], ["c", "J’habite à Paris.", 3], ["d", "Je m’appelle Lou.", 3], ["e", "Bonjour !", 3], ["f", "Vous habitez où ?", 3]]) {
+    data.cards.push(word(id, ids[index], "fr", { answer: formatVocabulary({ sprache: "fr", satz }) }));
+  }
+  const course = w => languageCourse(w, areaOf(w, "fr"), now);
+  const { references, round } = course(data);
+  assert.deepEqual(references.map(unit => unit.noteId), ids.slice(0, 2));
+  assert.deepEqual(round.plan.cardIds, ["e", "d"]);
+  assert.deepEqual(round.lesson.map(step => step.kind), ["repeat", "repeat", "respond", "build"]);
+  assert.equal(round.lesson[2].answer.text, "Je m’appelle Lou.");
+  assert.deepEqual(round.sections, []);
+  data.completedStepIds = ids.slice(0, 2).map(id => id + "-step");
+  const started = workspaceSchema.parse(startLanguageRound(data, "fr", "intro", now));
+  assert.deepEqual(course(started).latest.lesson, round.lesson);
+  const rated = rateAll(markLanguageReading(started, "intro", new Date(now)), now + 1000);
+  assert.deepEqual(course(rated).round.plan.cardIds, ["f", "c"]);
+  const dialogue = course(rated).round.lesson.at(-1);
+  assert.equal(dialogue.kind, "dialog");
+  assert.deepEqual(dialogue.lines.map(line => [line.who, line.text]), [["Gegenüber", "Vous habitez où ?"], ["Du", "J’habite à Paris."]]);
+  assert.deepEqual(rated.completedStepIds, data.completedStepIds);
+  assert.equal(rated.noteReads?.length ?? 0, 0);
+});
+
+test("only untouched oversized rounds are replanned, a partial queue survives and the long list stays unread", () => {
+  const data = startLanguageRound(fixture({ completedStepIds: ["s-start"] }), "id", "old", now);
+  Object.assign(current(data), { sections: ["Hören", "Sprechen"], cardIds: ["e0", "e1", "e2", "e3"], newCards: 4 });
+  data.flashcardSession.queue = data.cards.slice(0, 4).map(({ id, reviews, dueAt }) => ({ id, reviews, dueAt }));
+  assert.equal(courseOf(data).latest, null);
+  assert.deepEqual(current(startLanguageRound(data, "id", "new", now)).cardIds, ["e0", "e1"]);
+  data.flashcardSession.index = 1;
+  data.cards[0] = reviewCard(data.cards[0], true, new Date(now));
+  assert.throws(() => startLanguageRound(data, "id", "new", now), /offene Runde/);
+  const { lesson, sections } = courseOf(data).latest;
+  assert.deepEqual(sections, []);
+  assert.deepEqual(lesson.map(step => step.kind === "listen" ? "respond" : step.kind), Array(2).fill(["repeat", "repeat", "respond", "build"]).flat());
+  const read = markLanguageReading(data, "old", new Date(now));
+  assert.equal(read.noteReads?.length ?? 0, 0);
+  assert.equal(courseOf(read).latest.next, "cards");
+  assert.equal(read.flashcardSession.index, 1);
+  assert.equal(current(read).completedAt, null);
 });

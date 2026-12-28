@@ -14,13 +14,14 @@ import { learningStreak } from "@/lib/brain/progress";
 import { roundQuestions, type RoundStepId } from "@/lib/brain/rounds";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { Flashcards } from "./flashcards";
+import { EverydayPractice } from "./everyday";
 import { Notice, Reading, Results, RoundHead } from "./round-parts";
 import { RoundQuestions } from "./round-questions";
 import { Week } from "./series";
 import { TaskView, useThinkingPlay } from "./thinking";
 import type { DailyRoundState } from "./use-rounds";
 
-function Finished({ workspace, now, onExit }: { workspace: Workspace; now: number; onExit: () => void }) {
+function Finished({ workspace, now, save, onExit }: { workspace: Workspace; now: number; save: SaveWorkspace; onExit: () => void }) {
   const streak = learningStreak(workspace, now), { cards, questions, thinking } = dailyRoundResult(workspace, now);
   return <section className="sb-station-view" aria-label="Runde geschafft">
     <div className="sb-finish">
@@ -29,6 +30,7 @@ function Finished({ workspace, now, onExit }: { workspace: Workspace; now: numbe
       <p>{plural(streak.current, "Tag", "Tage")} in Serie</p>
       <Week days={streak.week} />
       <Results results={[["Karten gewusst", cards], ["Fragen richtig", questions], ["Denkaufgaben gelöst", thinking]]} />
+      {!workspace.dailyPackage?.short && <EverydayPractice compact workspace={workspace} save={save} now={now} />}
     </div>
     <div className="sb-round-foot"><Button autoFocus onClick={onExit}>Fertig</Button></div>
   </section>;
@@ -59,7 +61,7 @@ export function DailyRound({ daily, firstStep, revision, save, saving, now, onAc
   }, [shown, playing, begun, play]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [shown]);
 
-  if (!shown) return <Finished workspace={workspace} now={now} onExit={onExit} />;
+  if (!shown) return <Finished workspace={workspace} now={now} save={save} onExit={onExit} />;
   const head = (done: number, position: number | undefined, total: number, tools?: ReactNode) =>
     <RoundHead steps={round.steps} current={shown} done={done} position={position} total={total} tools={tools} onStep={setStation} onExit={onExit} />;
   const resting = head(step?.done ?? 0, undefined, step?.total ?? 1);

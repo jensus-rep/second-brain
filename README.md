@@ -167,7 +167,15 @@ Die Vorbereitungsprüfung ergänzt Themenabdeckung, kurze und vollständige Übu
 
 Die Sammlungsprüfung testet Umfang und Quellenzuordnung, gemeinsame Auswahl in Lernkarten und Tests, drei Prioritätsstufen, exakt gefilterte fällige Karten, Speichern und Neuladen, eigene Sammlungen und konsistente Verweise beim Kartenlöschen. `BRAIN_TEST_URL` muss auf localhost zeigen; `BRAIN_TEST_SQLITE_PATH` benennt die tatsächliche lokale SQLite-Datei. Vor jeder Testdatenänderung wird geprüft, dass API und diese Datei denselben Ausgangsbestand enthalten. Screenshots prüfen auch 320 und 390 Pixel Breite; anschließend wird der Ausgangsbestand wiederhergestellt.
 
-Die Sprachprüfung (`test:languages`) prüft die Schalter für den Fokus, Tagespakete ohne Sprachen, Runden mit Lesen, Sätzen, Fragen und Aufgabe, schnelles Weiterlernen während einer laufenden Speicherung, Stufenabschluss, Adressen und die Breite bei 390 und 320 Pixeln.
+Die Sprachprüfung (`test:languages`) prüft die Schalter für den Fokus, Tagespakete ohne Sprachen, kurze Gesprächssituationen, gezielte Wiederholungen, zusätzliche Übungen, schnelles Weiterlernen während einer laufenden Speicherung, Stufenabschluss, Adressen und die Breite bei 390 und 320 Pixeln.
+
+### Adaptive Sprachübungen
+
+Eine geführte Runde führt höchstens zwei neue Wendungen ein. Für die nächste Runde berücksichtigt die App die letzten zwölf Erstversuche und acht Kartenbewertungen der jeweiligen Sprache. Eine schwierige Wortstellung führt etwa zu einer erneuten Satzbauaufgabe. Nach vier richtigen Erstversuchen aus mindestens zwei Runden kann eine freie Antwort die Auswahl ersetzen. Die App speichert die gewählte Aufgabe mit der Runde. Die letzten 300 Erstversuche stehen in `languagePractice` mit Kartenbezug, Übungsart, Ergebnis und Zeitpunkt. Dieser Verlauf enthält keine Aufnahmen oder Eingabetexte.
+
+Die Anpassung funktioniert ohne API. Erst ein Klick auf „Extraübung mit Claude“ sendet die Sprache, einen Satz, seine Bedeutung und den Übungsschwerpunkt an Anthropic. Der Server liest die abgeschlossene Runde aus der angemeldeten Sitzung. Der Browser erhält keinen API-Schlüssel. Wenn die Anfrage fehlschlägt, bietet die App eine lokale Aufgabe an.
+
+`lib/server/anthropic.ts` verwendet serverseitig `ANTHROPIC_API_KEY` und optional `ANTHROPIC_MODEL`. Im Windows-Entwicklungsbetrieb kann es die geschützte Datei `%LOCALAPPDATA%\adrm02-studie\anthropic-api-key.dpapi` unter dem aktuellen Benutzerkonto lesen. Die gehostete App verwendet die Azure-App-Einstellung. Keine Schlüssel in das Repository oder in `NEXT_PUBLIC_*` eintragen. Anfragen sind pro Serverprozess auf 20 je Konto und Stunde begrenzt. Antworten werden innerhalb dieser Stunde pro Runde wiederverwendet. Ein monatliches Ausgabenlimit muss beim Anbieter konfiguriert werden.
 
 Die Wiedereinstiegsprüfung (`test:reentry`) prüft gespeicherte Kartenpositionen nach Pause und Neuladen, direkte Vorbereitungseinheiten, Speicherfehler und gezielte Wiederholung unsicherer Lernbereiche. Sie kontrolliert Auswertungslinks, vergleichbare Ergebnisse sowie kurze Tests mit verborgenen Lösungen bis zur Abgabe. Sie nutzt dieselben lokalen Umgebungsvariablen, prüft die SQLite-Datei vor Schreibvorgängen und stellt den Ausgangsbestand wieder her.
 
