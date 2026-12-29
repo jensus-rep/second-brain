@@ -67,10 +67,41 @@ export function planAlphabet(items: AlphabetItem[] = [], seed: string, now = new
   return WAYS.flatMap(way => planWay(items, way, rng, today));
 }
 
+export type AlphabetMode = "mix" | AlphabetWay | "weak" | "daily";
+const DAILY_PER_WAY = 3;
+
+/** Count distinct prompts, including practice outside the daily package. */
+export function alphabetToday(items: AlphabetItem[] = [], now: number) {
+  const date = tutorDate(now);
+  const seen = { zahl: new Set<number>(), buchstabe: new Set<number>() };
+  for (const item of items) if (tutorDate(Date.parse(item.at)) === date) seen[item.way].add(item.n);
+  const done = WAYS.reduce((sum, way) => sum + Math.min(DAILY_PER_WAY, seen[way].size), 0);
+  return { done, total: DAILY_PER_WAY * 2, seen };
+}
+
+export function planTraining(items: AlphabetItem[] = [], seed: string, mode: AlphabetMode, now = new Date()): AlphabetQuestion[] {
+  if (mode === "mix" || mode === "zahl" || mode === "buchstabe") {
+    return planAlphabet(items, seed, now).filter(q => mode === "mix" || mode === q.way);
+  }
+  const rng = createRng(seed), { seen } = alphabetToday(items, now.getTime());
+  return WAYS.flatMap(way => {
+    const known = items.filter(item => item.way === way).sort((a, b) => a.strength - b.strength || a.at.localeCompare(b.at));
+    const weak = known.filter(item => item.strength < SOLID).map(item => item.n);
+    if (mode === "weak") return rng.shuffle(weak.slice(0, 5)).map(n => ({ n, way }));
+    const remaining = Math.max(0, DAILY_PER_WAY - seen[way].size);
+    const fresh = ORDER.filter(n => !find(items, n, way));
+    const review = known.filter(item => item.strength === SOLID).map(item => item.n);
+    const due = weak.filter(n => !seen[way].has(n));
+    // Leave room for one new position even when many previous attempts need work.
+    const pool = [...due.slice(0, 2), ...fresh, ...due.slice(2), ...review.filter(n => !seen[way].has(n))];
+    return rng.shuffle(pool.slice(0, remaining)).map(n => ({ n, way }));
+  });
+}
+
 /** A missed letter comes back a few questions later, before the keys change. */
 export function repeatMissed(queue: AlphabetQuestion[], index: number): AlphabetQuestion[] {
   const question = queue[index], same = (item: AlphabetQuestion) => item.n === question.n && item.way === question.way;
-  if (queue.slice(index + 1).some(same)) return queue;
+  if (queue.some((item, i) => i !== index && same(item))) return queue;
   const end = queue.findLastIndex(item => item.way === question.way) + 1, at = Math.min(index + 4, end);
   return [...queue.slice(0, at), question, ...queue.slice(at)];
 }

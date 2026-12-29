@@ -19,7 +19,7 @@ import type { LanguageCourse } from "@/lib/brain/language-course";
 import { areaTopicId, languageAreas } from "@/lib/brain/languages";
 import { collectionItems, learningCollections } from "@/lib/brain/learning-collections";
 import { recommendLearning, type LearningAction } from "@/lib/brain/learning-resume";
-import { DAILY_PACKAGE_DECK, newFlashcard, type Flashcard, type LearningPath, type Note, type ThinkingFocus, type Topic, type Workspace } from "@/lib/brain/model";
+import { DAILY_PACKAGE_DECK, newFlashcard, type Flashcard, type LearningPath, type Note, type Pattern, type ThinkingFocus, type Topic, type Workspace } from "@/lib/brain/model";
 import type { RoundStepId } from "@/lib/brain/rounds";
 import type { BrainView, Route } from "@/lib/brain/routes";
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
@@ -83,6 +83,7 @@ type Launch = {
   resume?: number;
   quiz?: QuizLaunchRequest;
   thinking?: ThinkingFocus;
+  pattern?: Pattern;
   result?: { id: string; runId: string; collectionId?: string };
   returnTo?: Route;
 };
@@ -269,7 +270,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const onCardsStudied = useCallback((active: boolean) => { setStudying(active); if (active) consumeLaunch({ cards: undefined }); }, [consumeLaunch]);
   const onCardsResumed = useCallback(() => consumeLaunch({ resume: undefined }), [consumeLaunch]);
   const onQuizLaunched = useCallback(() => consumeLaunch({ quiz: undefined }), [consumeLaunch]);
-  const onThinkingBegun = useCallback(() => consumeLaunch({ thinking: undefined }), [consumeLaunch]);
+  const onThinkingBegun = useCallback(() => consumeLaunch({ thinking: undefined, pattern: undefined }), [consumeLaunch]);
   const onResultShown = useCallback(() => consumeLaunch({ result: undefined }), [consumeLaunch]);
 
   // The round of the day and the courses of the languages
@@ -280,7 +281,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const lessonOpen = view === "lesson" ? findStop(lessons.courses, route.lessonId) : null;
   const openLesson = (lessonId: string) => { go({ view: "lesson", lessonId }, { replace: view === "lesson" }); };
   const lessonActions: AreaCourseActions = { open: (stop: CourseStop) => stop.kind === "read" ? openNote(stop.noteId) : openLesson(stop.id), tick: lessons.tick };
-  function startThinking(focus: ThinkingFocus) { if (go({ view: "thinking" })) setLaunch({ thinking: focus }); }
+  function startThinking(focus: ThinkingFocus, pattern?: Pattern) { if (go({ view: "thinking" })) setLaunch({ thinking: focus, pattern }); }
   // A round of a language stays open until it is left, also with its result.
   const languageOpen = view === "round" ? languages.courses.find(course => course.topicId === route.topicId && course.latest) : undefined;
   function startLanguage({ topicId, language, round }: LanguageCourse, step: RoundStepId | null = null) {
@@ -305,7 +306,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   }
   function reviewStep(step: RoundStepId) {
     const item = daily?.status.package, run = item && w.quizRuns.find(entry => entry.dailyPackageId === item.id && entry.finishedAt);
-    if (step === "thinking") go({ view: "thinking" });
+    if (step === "thinking" || step === "alphabet") go({ view: "thinking" });
     else if (step === "read" && item?.reading) openNote(item.reading.noteId);
     else if (step === "quiz" && run) openResult(run.id, run.collectionId ?? null);
   }
@@ -377,7 +378,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
         onOpenCards={id => openOverview("flashcards", id)} onOpenQuizzes={id => openOverview("quizzes", id)} onStartCards={id => startCards(id, "due")} onOpenPath={pathId => go({ view: "paths", pathId })} onOpenScript={openScript} />;
       case "tutor": return tutorLaunching ? <LearningTransition title="Deine kurze Lernrunde wird vorbereitet …" description="Dein Tutor stellt die passenden Karten und Fragen zusammen." />
         : <LearningTutor mode={tutorMode} onModeChange={setTutorMode} revision={brain.revision} onOpenCollections={() => go({ view: "collections" })} workspace={w} save={save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onOpenCollection={id => go({ view: "collections", collectionId: id })} onViewResult={openResult} />;
-      case "thinking": return <ThinkingTraining workspace={w} save={save} saving={saving} now={clock} begin={launch.thinking} onBegun={onThinkingBegun} onBack={() => leave({ view: "today" })} onStudyChange={setStudying} />;
+      case "thinking": return <ThinkingTraining workspace={w} save={save} saving={saving} now={clock} begin={launch.thinking} initialPattern={launch.pattern} onBegun={onThinkingBegun} onBack={() => leave({ view: "today" })} onStudyChange={setStudying} />;
       case "flashcards": return <Flashcards revision={brain.revision} workspace={w} save={save} saving={saving} onLearningAction={onAction} onBackToTutor={() => openTutor()} onExit={launch.returnTo && (() => leave(launch.returnTo!))}
         onEdit={card => setEditor({ kind: "card", card })} onStudyChange={onCardsStudied} onOpenNote={openNote} collectionId={collectionId} onCollectionChange={setCollectionId} startRequest={launch.cards?.request} startMode={launch.cards?.mode} startCardIds={launch.cards?.ids}
         resumeRequest={launch.resume} onResumeRequestConsumed={onCardsResumed} onBackToCollection={collectionId ? () => go({ view: "collections", collectionId }) : undefined} />;

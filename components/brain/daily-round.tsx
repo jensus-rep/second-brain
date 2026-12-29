@@ -13,6 +13,7 @@ import { DAILY_PACKAGE_DECK, type Workspace } from "@/lib/brain/model";
 import { learningStreak } from "@/lib/brain/progress";
 import { roundQuestions, type RoundStepId } from "@/lib/brain/rounds";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
+import { AlphabetRound } from "./alphabet";
 import { Flashcards } from "./flashcards";
 import { EverydayPractice } from "./everyday";
 import { Notice, Reading, Results, RoundHead } from "./round-parts";
@@ -76,6 +77,9 @@ export function DailyRound({ daily, firstStep, revision, save, saving, now, onAc
     if (status.openTest && !quiz?.run) return <Notice head={resting} title="Ein anderer Test ist noch offen" action="Zum offenen Test" onAction={() => onAction(status.openTest!)} />;
     if (quiz) return <RoundQuestions key={status.package!.id} run={quiz.run} questions={quiz.questions} head={(done, position) => head(done, position, quiz.questions.length)} onAnswer={daily.answer} onDone={() => setStation(null)} />;
   }
+  if (shown === "alphabet") return <section className="sb-station-view">
+    <AlphabetRound workspace={workspace} save={save} mode="daily" head={head} onClose={() => setStation(null)} />
+  </section>;
   if (shown === "thinking") {
     if (playing) return <TaskView key={thinking.attempt} workspace={workspace} head={head} onAnswer={thinking.answer} onPause={thinking.pause}
       onFinished={answered => { thinking.finished(answered); if (answered.outcome.finished) setStation(null); }} />;

@@ -31,6 +31,7 @@ for (let attempt = 0; ; attempt++) {
   await page.reload({ waitUntil: "domcontentloaded" });
 }
 
+await page.getByRole("region", { name: "Wissenslandkarte" }).waitFor();
 await openView(page, "Denktraining");
 const card = page.getByRole("region", { name: "Alphabet mit Stellen" }), round = page.getByRole("region", { name: "Alphabet üben" });
 const heading = round.getByRole("heading"), result = page.getByRole("region", { name: "Ergebnis der Alphabet-Runde" });

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { THINKING_FAMILIES, emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { answerText, checkAnswer, parseNumber } from "../lib/brain/thinking-core.ts";
+import { indexSeriesTask } from "../lib/brain/thinking-patterns.ts";
 import { TEMPLATES, conditionalVerdict, syllogismVerdict } from "../lib/brain/thinking-logic.ts";
 import { SCENARIOS } from "../lib/brain/thinking-social.ts";
 import { THINKING_TOOLS, toolById } from "../lib/brain/thinking-tools.ts";
@@ -36,6 +37,35 @@ test("every discipline produces sound tasks on every level", () => {
     assert.ok(!checkAnswer(task, wrongResponse(task)), label + " rejects a wrong answer");
     assert.ok(!JSON.stringify(task).includes("undefined"), label + " no undefined text");
     assert.deepEqual(generateTask(family, level, `${family}-${level}-${seed}`), task, label + " deterministic");
+  }
+});
+
+test("alphabet transfer tasks have one matching answer and preserve the rule through every gap", () => {
+  for (const format of ["number", "letter", "gap", "mirror"]) for (let i = 0; i < 250; i++) {
+    const task = indexSeriesTask("series" + i, 1 + i % 10, format);
+    assert.equal(new Set(task.answer.options.map(o => o.text)).size, 5);
+    const solution = answerText(task);
+    assert.match(solution, format === "number" ? /^\d+$/ : /^[A-Z]$/);
+    const values = task.visual.items.map(s => s === "?" ? solution : s).map(s => Number(s) || s.charCodeAt(0) - 64);
+    assert.ok(values.every(n => n >= 1 && n <= 26));
+    if (format === "mirror") for (let j = 0; j < 6; j += 2) assert.equal(values[j] + values[j + 1], 27);
+    else for (let j = 2; j < 6; j++) assert.equal(values[j] - values[j - 1], values[1] - values[0]);
+  }
+});
+
+test("focused pattern rounds survive pending saves and reloads without granting speed credit", () => {
+  for (const pattern of ["buchstaben", "matrizen", "ausreisser", "zahlenreihen"]) {
+    const step = { kind: "start", id: "drill", focus: "muster", pattern, timed: false, at: now };
+    let data = withPendingThinking(emptyWorkspace, [step]);
+    for (let i = 0; i < 6; i++) {
+      const task = currentTask(data);
+      assert.equal(task.family, pattern);
+      assert.deepEqual(currentTask(workspaceSchema.parse(data)), task);
+      const input = { roundId: step.id, taskId: task.id, response: correctResponse(task), hint: i === 1, seconds: 4 };
+      data = answerThinkingTask(data, input, now).workspace;
+    }
+    assert.equal(currentTask(data), null);
+    assert.equal(data.alphabet, undefined);
   }
 });
 

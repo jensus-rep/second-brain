@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cardStatus, cardStatusIndex } from "../lib/brain/card-status.ts";
 import { dailyRound, dailyRoundResult } from "../lib/brain/daily-round.ts";
+import { planTraining, recordAlphabet, repeatMissed } from "../lib/brain/alphabet.ts";
 import { markDailyReading, settleDailyPackage, startDailyPackage } from "../lib/brain/daily-package.ts";
 import { recordCardReview } from "../lib/brain/learning-tutor.ts";
 import { emptyWorkspace, EVERYDAY_SKILLS, reviewCard, workspaceSchema } from "../lib/brain/model.ts";
@@ -48,6 +49,35 @@ test("the proposal already shows every station with its contents and minutes", (
   const round = dailyRound(fixture(), now);
   assert.deepEqual(lines(round), ["Karten: 5 fällig, 3 neu 0/8, 4 Min.", "Lesen: Gütekriterien 0/1, 3 Min.", "Fragen: 3 zum Gelesenen 0/3, 2 Min.", "Denken: 6 Aufgaben 0/6, 5 Min."]);
   assert.deepEqual([round.next, round.minutes, round.started, round.finished], ["cards", 14, false, false]);
+});
+
+test("the optional alphabet station resumes by direction, excludes repeats and leaves short packages alone", () => {
+  const data = fixture({ alphabetDaily: true }), date = new Date(now);
+  const step = data => dailyRound(data, now).steps.find(s => s.id === "alphabet");
+  assert.equal(step(startDailyPackage(data, "short", true, now)), undefined);
+  assert.equal(step(data).done, 0);
+  const train = (data, mode) => planTraining(data.alphabet, "one", mode, date);
+  const play = (data, questions) => workspaceSchema.parse(recordAlphabet(data, questions.map(q => ({ ...q, correct: false, seconds: 1 })), date));
+  const questions = train(data, "daily");
+  assert.deepEqual(questions.map(q => q.way), ["zahl", "zahl", "zahl", "buchstabe", "buchstabe", "buchstabe"]);
+  const repeated = repeatMissed(questions, 0);
+  assert.equal(repeatMissed(repeated, 3), repeated);
+  const first = play(data, [questions[0], questions[0], questions[4]]);
+  assert.equal(step(first).done, 2);
+  const pending = train(first, "daily");
+  assert.equal(pending.length, 4);
+  assert.equal(step(play(first, pending)).finished, true);
+  for (const way of ["zahl", "buchstabe"]) {
+    const single = train(data, way);
+    assert.ok(single.length === 10 && single.every(q => q.way === way));
+    const partial = play(data, single);
+    assert.equal(step(partial).done, 3);
+    assert.ok(train(partial, "daily").every(q => q.way !== way));
+    assert.ok(train(partial, "weak").length === 5 && train(partial, "weak").every(q => q.way === way));
+  }
+  const complete = play(data, questions);
+  assert.deepEqual(train(complete, "daily"), []);
+  assert.equal(planTraining(complete.alphabet, "next", "daily", new Date(now + 86400000)).length, 6);
 });
 
 test("the details name where cards and questions come from", () => {

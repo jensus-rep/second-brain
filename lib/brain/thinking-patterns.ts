@@ -155,8 +155,35 @@ export function letterSeriesTask(seed: string, level: number): ThinkingTask {
   return { id: seed, family: "buchstaben", level, prompt: "Welcher Buchstabe setzt die Reihe fort?",
     visual: { kind: "sequence", items: [...series.positions.map(letter), "?"] },
     answer: { kind: "choice", options: shuffled.map((text, index) => ({ id: ids[index], text })), correct: ids[shuffled.indexOf(correct)] },
-    tools: series.tools, hint: "Schreibe unter jeden Buchstaben seine Stelle im Alphabet (A = 1).",
+    tools: series.tools, hint: "Vergleiche die Stellen unter den Buchstaben. Wie verändern sich die Abstände?",
     steps: [`Als Zahlen: ${numbers.join(", ")}`, series.rule, `Nächste Stelle: ${((series.next - 1) % 26 + 26) % 26 + 1} = ${correct}`], seconds: 35 + level * 6 };
+}
+
+/** The same 1–26 mapping as the speed drill, this time applied to a rule. */
+export function indexSeriesTask(seed: string, level: number, format: "number" | "letter" | "gap" | "mirror"): ThinkingTask {
+  const rng = createRng(seed);
+  const mirror = format === "mirror", numeric = format === "number";
+  const gap = format === "gap" ? rng.int(1, 4) : 5;
+  const mixed = numeric || format === "letter";
+  const jump = rng.int(1, level < 3 ? 2 : 4);
+  const first = rng.int(1, mirror ? 12 - 2 * jump : 26 - 5 * jump);
+  const row = Array.from({ length: 6 }, (_, i) => {
+    const n = first + (mirror ? Math.floor(i / 2) : i) * jump;
+    return mirror && i % 2 ? 27 - n : n;
+  });
+  if (level >= 3 && rng.chance(0.5)) row.reverse();
+  const target = row[gap], delta = row[1] - row[0];
+  const items = row.map((n, i) => i === gap ? "?" : mixed && i % 2 === Number(numeric) ? String(n) : letter(n));
+  const options = rng.shuffle([target, ...[1, -1, 2, -2, 3, -3, 4, -4].map(d => target + d).filter(n => n >= 1 && n <= 26).slice(0, 4)]);
+  const rule = mirror
+    ? [`Jedes Paar ergibt 27. Die ersten beiden Paare sind ${row[0]} + ${row[1]} und ${row[2]} + ${row[3]}.`, `Zum letzten Partner fehlen 27 − ${row[4]} = ${target}.`]
+    : [`Die Stellen ändern sich immer um ${signed(delta)}.`, `${row[gap - 1]} ${plus(delta)} = ${target}`];
+  return { id: seed, family: "buchstaben", level, prompt: numeric ? "Welche Zahl fehlt in der Reihe?" : "Welcher Buchstabe fehlt in der Reihe?",
+    visual: { kind: "sequence", items },
+    answer: { kind: "choice", options: options.map((n, i) => ({ id: "abcde"[i], text: numeric ? String(n) : letter(n) })), correct: "abcde"[options.indexOf(target)] },
+    tools: ["buchstaben-als-zahlen", mirror ? "verschraenkt" : "differenzen"],
+    hint: mirror ? "Bilde Paare von links nach rechts. Was ergibt die Summe der beiden Stellen?" : "Lies die Stellen als Zahlenreihe. Vergleiche zwei benachbarte Stellen.",
+    steps: [...rule, `An Stelle ${target} steht ${letter(target)}.`], seconds: 35 + level * 6 };
 }
 
 // --- Figurenmatrizen --------------------------------------------------------

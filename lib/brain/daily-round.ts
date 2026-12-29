@@ -1,4 +1,5 @@
 import type { Workspace } from "./model.ts";
+import { alphabetToday } from "./alphabet.ts";
 import { rootTopicId } from "./areas.ts";
 import { dailyPackageStatus, type DailyStatus } from "./daily-package.ts";
 import { splitNoteTitle } from "./glossary.ts";
@@ -55,6 +56,10 @@ export function dailyRound(workspace: Workspace, now = Date.now(), status: Daily
   if (plan) steps.push(...questionStation(workspace, plan, questionDetail(workspace, plan.reading?.noteId, plan.questionIds)));
   // The short version is for days without time: three cards and nothing else.
   if (!item?.short) {
+    if (workspace.alphabetDaily) {
+      const { done, total } = alphabetToday(workspace.alphabet, now);
+      steps.push(roundStep("alphabet", "Alphabet", "3 je Richtung", total, done, (total - done) / total));
+    }
     const { rounds, openRound } = thinkingToday(workspace, now), total = openRound?.total ?? ROUND_TASKS;
     const done = rounds ? total : openRound?.answered ?? 0;
     steps.push(roundStep("thinking", "Denken", `${total} Aufgaben`, total, done, (total - done) / total * THINKING_MINUTES));

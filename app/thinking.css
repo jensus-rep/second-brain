@@ -45,6 +45,23 @@
 .thinking-tool-example { color: var(--muted-foreground) !important; font-size: 12.5px !important; font-variant-numeric: tabular-nums; }
 
 /* Alphabet mit Stellen */
+.alphabet-today { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 20px; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--k-line); border-radius: 22px; }
+.alphabet-today > div:first-child { flex: 1 1 250px; }
+.sb-today .alphabet-today h2 { margin: 0 0 3px; font-size: 1.0625rem; }
+.alphabet-today p { color: var(--k-muted); font-size: 14px; }
+.alphabet-today label { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.alphabet-launch { flex: 1.5 1 320px; min-width: 0; }
+.alphabet-launch .sb-text-button { display: flex; align-items: center; justify-content: center; width: 100%; gap: 6px; min-height: 44px; margin-bottom: -8px; font-size: 14px; }
+.alphabet-directions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.alphabet-directions button { display: grid; align-content: center; gap: 4px; background: var(--accent-tint); color: var(--accent-ink); padding: 12px 4px; font-size: 17px; font-weight: 650; border-radius: 14px; line-height: 1.25; }
+.alphabet-directions small { font-size: 12px; color: var(--foreground-soft); font-weight: 500; text-wrap: balance; }
+.alphabet-directions button:active { box-shadow: inset 0 0 0 2px var(--accent-line); }
+.alphabet-card .alphabet-directions { margin-bottom: 14px; }
+.alphabet-card header { flex-wrap: wrap; }
+.alphabet-direction { display: flex; justify-content: space-between; gap: 8px; color: var(--accent-ink); font-size: 15px; font-weight: 600; }
+.alphabet-direction span { font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.sb-station-view > :is(.alphabet-round, .alphabet-result) { width: 100%; margin-top: 16px; }
+.lesson-window > .thinking-view { padding-block: max(14px, env(safe-area-inset-top)) 24px; }
 .alphabet-card { margin: 0 0 26px; padding: 18px 20px 20px; background: #fff; border: 1px solid var(--border); border-radius: 16px; }
 .alphabet-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .alphabet-card h2 { font-size: 18px; font-weight: 650; }
@@ -103,6 +120,24 @@
 .thinking-timer.is-low { color: var(--bad); background: var(--bad-soft); }
 .thinking-prompt { margin: 0 0 16px; font-size: 21px; font-weight: 650; line-height: 1.35; }
 
+.pattern-choice { display: flex; align-items: end; gap: 4px 16px; flex-wrap: wrap; margin-block: 14px; }
+.pattern-choice label { display: grid; min-width: 0; flex: 1 1 210px; font-size: 14px; font-weight: 600; gap: 6px; }
+.pattern-choice select { width: 100%; min-width: 0; min-height: 46px; padding-inline: 8px; border-radius: 10px; background: #fff; border: 1px solid var(--border-strong); font-size: 16px; font-weight: 500; }
+.pattern-choice .sb-text-button { min-height: 44px; font-size: 14px; color: var(--accent-ink); }
+.pattern-example { flex: 1 0 100%; min-width: 0; padding: 14px; background: #fff; border-radius: 14px; font-size: 15px; }
+.pattern-example > :last-child, .example-figures { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.example-figures > span { display: grid; justify-items: center; position: relative; border-radius: 12px; }
+.example-figures .is-answer { background: var(--good-soft); box-shadow: inset 0 0 0 2px var(--good); }
+.pattern-example .thinking-sequence { margin-block: 12px; }
+.thinking-sequence.is-indexed li { height: auto; min-height: 60px; padding: 5px 6px; }
+.thinking-sequence small { font-size: 14px; color: var(--accent-ink); }
+@media (width <= 520px) {
+  .thinking-view .thinking-sequence { gap: 4px; }
+  .thinking-view .thinking-sequence li { min-width: 0; flex: 1 0 auto; padding-inline: 5px; }
+  .thinking-view .thinking-start-actions [data-slot="button"] { white-space: normal; height: auto; }
+  .alphabet-keys.is-letters > div { gap: 3px; }
+  .alphabet-directions button { font-size: 15px; }
+}
 .thinking-sequence { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; }
 .thinking-sequence li { display: grid; place-items: center; min-width: 52px; height: 52px; padding: 0 10px; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 12px; }
 .thinking-sequence li.is-gap { color: var(--muted-foreground); background: #fff; border: 2px dashed var(--border-strong); }

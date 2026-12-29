@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { chromium, expect } from "@playwright/test";
+import { DatabaseSync } from "node:sqlite";
+import { ALPHABET } from "../lib/brain/alphabet.ts";
+import { currentTask } from "../lib/brain/thinking.ts";
+import { openView } from "./navigation.mjs";
+
+const origin = process.env.BRAIN_TEST_URL, file = process.env.BRAIN_TEST_SQLITE_PATH;
+if (!file || !["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Use isolated local SQLite.");
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const page = await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true, timezoneId: "Europe/Berlin" });
+const errors = [];
+page.on("pageerror", e => errors.push(e.message));
+const api = origin + "/api/brain", read = async () => (await page.request.get(api)).json();
+const wait = { timeout: 30000 };
+const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+const shot = async name => { if (process.env.BRAIN_TEST_SHOTS) await page.screenshot({ path: process.env.BRAIN_TEST_SHOTS + "/" + name + ".png" }); };
+const button = name => page.getByRole("button", { name, exact: true });
+const home = page.getByRole("region", { name: "Alphabet trainieren" });
+const progress = page.locator(".alphabet-direction span");
+async function answer(index) {
+  const prompt = await page.locator(".alphabet-question h2").innerText();
+  const text = /[A-Z]/.test(prompt) ? String(ALPHABET.indexOf(prompt) + 1) : ALPHABET[Number(prompt) - 1];
+  for (const key of text) await page.locator(".alphabet-keys").getByRole("button", { name: key, exact: true }).tap();
+  if (index) await expect(progress).toHaveText(index + " / 5");
+}
+
+try {
+  await page.goto(origin, { waitUntil: "domcontentloaded", timeout: 120000 });
+  const current = await read(), db = new DatabaseSync(file, { readOnly: true });
+  assert.equal(db.prepare("SELECT revision FROM newhope_workspaces WHERE owner_id = 'local_dev'").get()?.revision, current.revision);
+  db.close();
+  const workspace = { ...current.workspace, alphabetDaily: false };
+  for (const key of ["alphabet", "thinking", "dailyPackage"]) delete workspace[key];
+  const response = await page.request.put(api, { data: { workspace, revision: current.revision } });
+  assert.equal(response.status(), 200);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("region", { name: "Wissenslandkarte" }).waitFor();
+  await openView(page, "Heute");
+  await expect(home).toBeVisible(wait);
+  await home.getByRole("switch").tap();
+  await expect.poll(async () => (await read()).workspace.alphabetDaily, wait).toBe(true);
+  await home.getByRole("button", { name: /Buchstabe nennen/ }).tap();
+  await expect(progress).toHaveText("1 / 10");
+  await answer();
+  await expect(progress).toHaveText("2 / 10");
+  await button("Beenden").tap();
+  await expect.poll(async () => (await read()).workspace.alphabet?.length, wait).toBe(1);
+  await page.reload();
+  await expect(home).toContainText("Heute 1 von 6", wait);
+  await home.scrollIntoViewIfNeeded();
+  await fits();
+  await shot("index-today");
+  await page.locator(".sb-stations button").filter({ hasText: "Alphabet" }).tap();
+  await expect(progress).toHaveText("1 / 5", wait);
+  await fits();
+  for (let i = 1; i <= 5; i++) await answer(i < 5 ? i + 1 : 0);
+  await button("Weiter im Tagespaket").tap();
+  await expect.poll(async () => (await read()).workspace.alphabet.length, wait).toBe(6);
+  await expect(progress).toBeHidden();
+  await button("Runde verlassen").tap();
+  await expect(home).toContainText("Heute 6 von 6", wait);
+  await button("Buchstabenmuster üben").tap();
+  await expect.poll(async () => (await read()).workspace.thinking?.round?.pattern, wait).toBe("buchstaben");
+  await button("Pause").tap();
+  await button("Runde abbrechen").tap();
+  await expect.poll(async () => (await read()).workspace.thinking?.round, wait).toBeNull();
+  await page.getByRole("radio", { name: "Muster", exact: true }).tap();
+  const menu = page.getByRole("combobox", { name: "Muster auswählen" });
+  await button("Beispiel ohne Wertung").tap();
+  for (const family of ["matrizen", "ausreisser", "zahlenreihen", "buchstaben"]) {
+    await menu.selectOption(family);
+    await button("Lösung zeigen").tap();
+    await expect(page.locator(".pattern-example .thinking-steps")).toBeVisible();
+    await fits();
+    await button("Nächstes Beispiel").tap();
+  }
+  await menu.scrollIntoViewIfNeeded();
+  await shot("index-choice");
+  await page.getByRole("button", { name: /^Runde starten/ }).tap();
+  await expect.poll(async () => (await read()).workspace.thinking?.round?.pattern, wait).toBe("buchstaben");
+  const task = currentTask((await read()).workspace);
+  const indices = page.locator(".thinking-sequence small");
+  await expect(indices).toHaveCount(0);
+  await button("Hinweis").tap();
+  await expect(indices).toHaveCount(6);
+  await expect(indices.last()).toHaveText("?");
+  await shot("index-hint");
+  await page.getByRole("radio").nth(task.answer.options.findIndex(o => o.id === task.answer.correct)).tap();
+  await button("Prüfen").tap();
+  await expect(page.getByText("Richtig, mit Hinweis")).toBeVisible();
+  await expect(indices.last()).not.toHaveText("?");
+  await expect.poll(async () => (await read()).workspace.thinking.round.answered, wait).toBe(1);
+  await page.reload();
+  await button("Weitermachen").click();
+  await expect(page.locator(".thinking-family")).toContainText("Buchstabenreihen");
+  await fits();
+  assert.deepEqual(errors, []);
+  console.log("PASS: phone alphabet, daily credit, saved preference, four pattern examples, hints, feedback and resume.");
+} finally {
+  await browser.close();
+}

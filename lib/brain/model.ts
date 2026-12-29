@@ -267,6 +267,8 @@ export const learningCollectionSchema = z.object({
 // result log are stored. The workspace is close to its size limit.
 export const THINKING_FAMILIES = ["zahlenreihen", "buchstaben", "matrizen", "schluesse", "wenn-dann", "anordnung", "kopfrechnen", "prozent", "tabellen", "situationen", "ausreisser", "wahrheit", "codes"] as const;
 export const THINKING_FOCUS = ["mix", "muster", "logik", "mathe", "sozial"] as const;
+export const PATTERNS = ["zahlenreihen", "buchstaben", "matrizen", "ausreisser"] as const;
+export type Pattern = (typeof PATTERNS)[number];
 const thinkingFamily = z.enum(THINKING_FAMILIES);
 export const thinkingSchema = z.object({
   levels: z.array(z.object({
@@ -281,6 +283,7 @@ export const thinkingSchema = z.object({
   tools: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(100),
   round: z.object({
     id, date: calendarDate, focus: z.enum(THINKING_FOCUS), timed: z.boolean(),
+    pattern: z.enum(PATTERNS).optional(),
     total: z.number().int().min(1).max(12), answered: z.number().int().min(0), correct: z.number().int().min(0), startedAt: z.string().datetime(),
   }).nullable(),
 }).superRefine((value, ctx) => {
@@ -331,6 +334,7 @@ export const workspaceSchema = z.object({
   thinking: thinkingSchema.optional(),
   lessonResults: z.array(lessonResultSchema).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length, "Jede Lektion hat nur ein Ergebnis.").optional(),
   alphabet: alphabetSchema.optional(),
+  alphabetDaily: z.boolean().optional(),
   everyday: z.array(everydayResultSchema).max(EVERYDAY_SKILLS.length).refine(rows => new Set(rows.map(row => row.id)).size === rows.length, "Pro Alltagstrick gibt es nur einen Lernstand.").optional(),
 }).superRefine((data, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
