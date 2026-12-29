@@ -1,5 +1,5 @@
 import { referenceAnswer } from "./answer-comparison.ts";
-import { entryTask } from "./entry-practice.ts";
+import { practiceProse } from "./entry-practice.ts";
 import { parseFlashcardChoices } from "./flashcard-choices.ts";
 import { guidePosition, guideTask } from "./guided-reading.ts";
 import type { Note, QuizQuestion, Workspace } from "./model.ts";
@@ -15,11 +15,21 @@ export type SectionExercise = { kind: "choice"; task: Choice } | { kind: "pairs"
 const words = (text: string) => new Set(plainText(text).toLocaleLowerCase("de").match(/[\p{L}\d-]{5,}/gu) ?? []);
 const overlap = (left: Set<string>, right: Set<string>) => [...left].filter(word => right.has(word)).length;
 
+export function keyedChoice(question: string, answer: string): Extract<SectionExercise, { kind: "choice" }> | undefined {
+  const parsed = parseFlashcardChoices(question, answer);
+  if (!parsed?.correctIds?.length || !parsed.prompt.trim()) return;
+  return { kind: "choice", task: {
+    prompt: [parsed.prompt, parsed.suffix].filter(Boolean).join("\n\n"),
+    options: parsed.choices.map(option => ({ id: option.id, text: option.content, feedback: "" })),
+    correctOptionIds: parsed.correctIds, explanation: answer,
+  } };
+}
+
 /** Use only authored links and answer keys. Assign each quiz to its closest section once. */
 export function sectionExercise(workspace: Workspace, note: Note): SectionExercise | undefined {
   const { progress, sections, index } = guidePosition(workspace, note);
   if (progress.phase !== "check") return;
-  const passages = sections.map(section => words(entryTask(section.content).body));
+  const passages = sections.map(section => words(practiceProse(section.content)));
   const linked = workspace.quizQuestions.filter(item => questionNoteIds(item).includes(note.id));
   const matches = linked.flatMap(task => {
     const terms = words(task.concept + " " + task.prompt);
@@ -31,12 +41,8 @@ export function sectionExercise(workspace: Workspace, note: Note): SectionExerci
   if (matches.length) return { kind: "choice", task: matches[0].task };
 
   const task = guideTask(workspace, note);
-  const parsed = parseFlashcardChoices(task.question, task.answer);
-  if (parsed?.correctIds?.length && parsed.prompt.trim()) return { kind: "choice", task: {
-    prompt: [parsed.prompt, parsed.suffix].filter(Boolean).join("\n\n"),
-    options: parsed.choices.map(option => ({ id: option.id, text: option.content, feedback: "" })),
-    correctOptionIds: parsed.correctIds, explanation: task.answer,
-  } };
+  const choice = keyedChoice(task.question, task.answer);
+  if (choice) return choice;
 
   const pairs: Pair[] = [];
   for (const card of workspace.cards) {
@@ -54,8 +60,7 @@ export function sectionExercise(workspace: Workspace, note: Note): SectionExerci
 /** Short help and a second retrieval prompt come from the entry itself. */
 export function guideAid(note: Note, sectionKey: string, applying: boolean) {
   const section = noteSections(note).find(item => item.key === sectionKey);
-  const body = entryTask(section?.content ?? note.content).body;
-  const paragraphs = body.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, "")
+  const paragraphs = practiceProse(section?.content ?? note.content)
     .replace(/^#{1,6}\s+((?:Praxis|Fall)?Beispiel)\s*\n+/gim, "$1: ")
     .split(/\n\s*\n/).map(part => plainText(part.replace(/^#{1,6}\s+.*$/gm, ""))).filter(Boolean);
   const sentences = paragraphs.flatMap(text => text.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/u));
@@ -74,5 +79,5 @@ export function guideAid(note: Note, sectionKey: string, applying: boolean) {
     .map(term => ({ term, sentence, score: (concepts.has(term.toLocaleLowerCase("de")) ? 4 : 0) +
       (sentence === focus ? 2 : 0) + (sentence.includes("Beispiel:") ? 0 : 1) })));
   const best = candidates.sort((a, b) => b.score - a.score || b.term.length - a.term.length)[0];
-  return { topic, summary, sample, gap: best ? best.sentence.replace(best.term, "____") : "", answer: best?.term ?? "" };
+  return { topic, summary, sample, text: paragraphs.join("\n"), gap: best ? best.sentence.replace(best.term, "____") : "", answer: best?.term ?? "" };
 }

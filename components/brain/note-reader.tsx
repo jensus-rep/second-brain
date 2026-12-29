@@ -249,7 +249,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
             <GlossaryContext.Provider value={links.glossary ?? glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="entry-section" linkTerms={!!links.glossary} skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
             <EntrySources content={sources} />
-            <EntryPractice note={note} cards={workspace.cards.filter(card => card.noteId === note.id)} prompt={prompt} solution={solution} objective={objective} />
+            <EntryPractice note={note} prompt={prompt} solution={solution} objective={objective} />
             <footer className="entry-context">
               <nav className="entry-continuation" aria-label="Weiterlesen in deiner Auswahl">
                 {nextNote ? <><div><span>Als Nächstes</span><p>{nextNote.title}</p></div><Button type="button" onClick={() => onTurn(nextNote.id)} aria-label={`Nächsten Eintrag öffnen: ${nextNote.title}`}>Nächster Eintrag<ArrowRight size={17} aria-hidden="true" /></Button></> : <><p>Am Ende dieses Eintrags angekommen.</p><Button type="button" variant="outline" onClick={requestClose}>{closeLabel}</Button></>}

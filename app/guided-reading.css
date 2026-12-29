@@ -44,7 +44,7 @@
 .guide-aid strong { display: block; margin-bottom: 4px; }
 .guide-aid p + strong { margin-top: 16px; }
 .guide-fast { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
-.guide-retry input, .guide-retry textarea { margin-block: 14px; font-size: 1rem; min-height: 46px; }
+.guide-actions button, .guide-options label { min-height: 46px; }
 .guide-reviews { flex: none; min-width: 0; margin-bottom: 16px; border-block: 1px solid var(--k-line); }
 .guide-reviews > div { max-height: 38dvh; overflow-y: auto; }
 .guide-review-toggle, .guide-review-item { display: flex; align-items: center; width: 100%; min-height: 48px; gap: 12px; text-align: left; justify-content: space-between; overflow-wrap: anywhere; }

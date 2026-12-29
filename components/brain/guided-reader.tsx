@@ -16,6 +16,8 @@ import { SpokenArea } from "./spoken";
 import { splitSources } from "@/lib/brain/content-blocks";
 import { sectionExercise } from "@/lib/brain/guide-exercises";
 import { CheckExplanation, QuickCheck, SecondTry } from "./guide-exercises";
+import { passageTasks } from "@/lib/brain/tap-exercises";
+import { TapTask } from "./tap-task";
 
 type Advance = (action: Parameters<typeof advanceGuide>[2], reason?: string) => void;
 
@@ -24,6 +26,7 @@ function Exercise({ note, progress, revision, next, advance }: {
 }) {
   const { workspace, saving } = useKnowledge()!;
   const [answer, setAnswer] = useState("");
+  const [custom, setCustom] = useState(false);
   const [result, setResult] = useState<AnswerComparisonResult | "local" | "unavailable">();
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
@@ -33,6 +36,11 @@ function Exercise({ note, progress, revision, next, advance }: {
   const hints = result ? wordHints(reference, answer) : null;
   const tutor = typeof result === "object" ? result : null;
   const applying = progress.phase === "apply";
+  const tap = useMemo(() => {
+    if (exercise || progress.support) return;
+    const { gap, order, recall } = passageTasks(note, progress.section, applying);
+    return (applying ? order ?? gap : gap ?? order) ?? recall;
+  }, [note, progress.section, applying, exercise, progress.support]);
   const needsHelp = tutor?.verdict === "partial" || tutor?.verdict === "needs_revision";
   useLayoutEffect(() => {
     if (result) {
@@ -66,7 +74,21 @@ function Exercise({ note, progress, revision, next, advance }: {
     </SecondTry>
   </>;
   if (exercise) return <QuickCheck exercise={exercise} advance={advance} next={next} />;
+  if (tap && !custom) return <TapTask task={tap} disabled={saving}
+    before={<div className="guide-actions">
+      <Button variant="outline" disabled={saving} onClick={() => advance("help")}>Noch unsicher</Button>
+      <Button variant="ghost" disabled={saving} onClick={() => setCustom(true)}>Eigene Antwort mit Tutor</Button>
+    </div>}
+    after={correct => <div className="guide-actions">
+      {correct !== false && <Button disabled={saving} onClick={() => advance(applying ? "confident" : "next")}>
+        {applying ? "Sicher verstanden" : next}<ArrowRight size={17} />
+      </Button>}
+      <Button variant={correct === false ? "default" : "outline"} disabled={saving} onClick={() => advance("help")}>
+        {correct === false ? "Mit Hilfestellung üben" : "Noch unsicher"}
+      </Button>
+    </div>} />;
   return <>
+    <Button variant="ghost" disabled={waiting} onClick={() => setCustom(false)}><ArrowLeft />Zur Auswahlaufgabe</Button>
     <Markdown content={question} />
     {!result ? <>
       <label className="guide-draft">Deine Antwort

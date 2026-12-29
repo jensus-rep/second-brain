@@ -215,13 +215,39 @@ body, .brain-main { background: var(--surface-subtle); }
 .entry-practice { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); overflow-wrap: anywhere; scroll-margin-block: 20px; }
 .entry-practice h3 { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 650; }
 .entry-practice :is(h3, p) { margin: 0; }
-.entry-practice > :is(p, .prose-brain), .practice-check, .practice-answer { margin-top: 14px; font-size: 1rem; line-height: 1.65; }
-.entry-practice label { display: grid; gap: 8px; margin-top: 18px; font-weight: 550; }
-.entry-practice textarea { min-height: 108px; font-size: 1rem; font-weight: 400; resize: vertical; }
-.entry-practice small { color: var(--foreground-soft); font-weight: 400; }
-.practice-check { border-left: 3px solid var(--accent-line); padding-left: 16px; }
-.practice-check p { margin-top: 6px; }
-.practice-answer p { white-space: pre-wrap; }
+.entry-practice h3 { outline: none; }
+.entry-practice h3 svg { width: 21px; height: 21px; }
+.entry-practice h3 small { margin-left: auto; font-size: .875rem; font-weight: 500; color: var(--foreground-soft); }
+.practice-original { margin-top: 16px; }
+.practice-original summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-size: .925rem; color: var(--foreground-soft); }
+.tap-task { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; line-height: 1.5; font-size: 1rem; outline: none; overflow-wrap: anywhere; scroll-margin-block: 24px; }
+.tap-task .tap-hint { color: var(--foreground-soft); font-size: .93rem; }
+.tap-task .tap-sentence { font-size: 1.09rem; font-weight: 500; line-height: 1.8; }
+.tap-sentence mark { display: inline; border-radius: 6px; background: color-mix(in srgb, var(--accent-line) 32%, transparent); color: inherit; padding: 2px 9px; box-decoration-break: clone; }
+.tap-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.tap-options button { min-height: 52px; border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px; display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 12px; text-align: left; font-weight: 500; line-height: 1.42; background: var(--background); color: var(--foreground); cursor: pointer; touch-action: manipulation; }
+.tap-options button span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-subtle); font-size: .82rem; font-weight: 650; }
+.tap-options svg { width: 17px; height: 17px; }
+.tap-options button:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.tap-options button[aria-pressed=true] { border-color: var(--foreground); background: var(--surface-subtle); }
+.tap-options button[aria-pressed=true] span { background: var(--foreground); color: var(--background); }
+@media (hover: hover) { .tap-options button:enabled:hover { border-color: var(--foreground); } }
+.tap-options button:disabled { cursor: default; }
+.tap-options button[data-state=right] { border-color: #3c8666; background: #edf9f2; }
+.tap-options button[data-state=right] span { color: white; background: #186944; }
+.tap-options button[data-state=wrong] { border-color: #c97656; background: #fff4ed; }
+.tap-options button[data-state=wrong] span { color: white; background: #a44025; }
+.tap-order { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 68px; border-radius: 12px; background: var(--surface-subtle); padding: 10px 12px 10px 16px; }
+.tap-order button { flex: none; min-height: 44px; min-width: 44px; }
+.tap-feedback { border-left: 3px solid var(--accent-line); padding: 2px 0 2px 14px; outline: none; scroll-margin-block: 20px; }
+.tap-feedback[data-correct=true] { border-left-color: #258059; }
+.tap-feedback[data-correct=false] { border-left-color: #bc5732; }
+.tap-feedback > strong { display: block; font-size: 1.05rem; }
+.tap-feedback > p, .tap-feedback .prose-brain { margin-top: 6px; }
+.tap-task > .practice-actions, .tap-task > .guide-actions { margin: 0; }
+.tap-task > button, .tap-task .guide-actions button { min-height: 46px; height: auto; white-space: normal; }
+.tap-task > button { justify-self: start; }
+@media (width < 520px) { .tap-task > button { width: 100%; } .tap-options button { padding: 10px 12px; gap: 10px; } }
 .practice-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 .practice-actions button { min-height: 44px; height: auto; white-space: normal; }
 .entry-practice + .sb-pane-next { width: 100%; margin-top: 24px; overflow-wrap: anywhere; }

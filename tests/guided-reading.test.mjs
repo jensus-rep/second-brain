@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { advanceGuide, finishGuideReview, guidePosition, guideReviews, startGuide } from "../lib/brain/guided-reading.ts";
 import { guideAid, sectionExercise } from "../lib/brain/guide-exercises.ts";
+import { entryExercises, passageTasks } from "../lib/brain/tap-exercises.ts";
 import { plainText } from "../lib/brain/search-all.ts";
 
 const now = "2026-03-28T15:00:00.000Z";
@@ -67,4 +68,53 @@ test("only associated questions, known answer keys or distinct pairs are used fo
   const one = card("1", "Wie viel?", "Budget");
   assert.equal(sectionExercise({ ...check, cards: [one, card("2", "Was?", "Budget")] }, note), undefined);
   assert.equal(sectionExercise({ ...check, cards: [one, card("2", "Was?", "Projekt")] }, note).kind, "pairs");
+});
+
+test("tap tasks use the original passage, give distinct choices and start with an unsolved order", () => {
+  const { gap, order } = passageTasks(note, "Einführung", true);
+  assert.equal(gap.kind, "gap");
+  assert.equal(gap.answer, "Budget");
+  assert.ok(plainText(note.content).includes(gap.sentence.replace("____", gap.answer)));
+  assert.ok(gap.options.length >= 2 && gap.options.length <= 3);
+  assert.equal(new Set(gap.options).size, gap.options.length);
+  assert.ok(gap.options.includes(gap.answer));
+  assert.equal(order.pieces.join(" "), note.summary);
+  assert.notDeepEqual(order.pieces, order.options);
+  assert.deepEqual([...order.options].sort(), [...order.pieces].sort());
+  assert.deepEqual(entryExercises([], note, []), [gap, order]);
+});
+
+test("an entry uses only linked questions and unambiguous card keys, never grades a free answer", () => {
+  const keyed = card("c", "Was passt?\nA) Rahmen\nB) Dauer\nC) Kosten", "Richtig: A, C");
+  const quiz = { id: "q", noteIds: ["n"], prompt: "Wozu dient das Budget?", correctOptionIds: ["a"],
+    options: [{ id: "a", text: "Ausgaben planen", feedback: "" }, { id: "b", text: "Dauer messen", feedback: "" }], explanation: "Ein Budget begrenzt Ausgaben." };
+  const exercises = entryExercises([{ ...quiz, noteIds: ["other"] }, quiz], note, [keyed]);
+  assert.equal(exercises.length, 3);
+  assert.equal(exercises[0].task, quiz);
+  assert.deepEqual(exercises[2].task.correctOptionIds, ["A", "C"]);
+  const short = { ...note, summary: "", content: "Kurz." };
+  assert.equal(entryExercises([], short, [card("x", keyed.question, "Keine eindeutige Lösung.")])[0].kind, "recall");
+  assert.equal(entryExercises([], short, [])[0].kind, "recall");
+});
+
+test("a standalone writing assignment does not become an automatically graded statement", () => {
+  const task = { ...note, summary: "", content: "> **Deine Aufgabe:** Schreibe eine Erklärung zum Thema Budget auf." };
+  assert.equal(entryExercises([], task, [])[0].kind, "recall");
+});
+
+test("tap tasks skip writing sections, solutions, code and sources, then resume at the next topic", () => {
+  const task = { ...note, title: "Budget und Kosten", summary: "", content: [
+    "## Miniübung mit Lösung", "Schreibe eine Erklärung zum Thema Budget auf.",
+    "### Hinweise", "Ein Lösungsbeispiel beschreibt den Materialbedarf.",
+    "**Lösung:** Die Finanzierung ist gesichert.",
+    "## Ausgaben", "~~~text", "## Budget", "Die Prüfung ist im Code versteckt.", "~~~",
+    "Ein Projekt braucht ein Budget für Material.",
+    "## Musterlösung", "Die Finanzierung besteht aus einem Kredit.",
+    "## Quellen", "Ein Verzeichnis steht am Ende des Buches.",
+  ].join("\n") };
+  const { aid, gap, order } = passageTasks(task, "", true);
+  assert.equal(aid.text, "Ein Projekt braucht ein Budget für Material.");
+  assert.equal(gap.answer, "Budget");
+  assert.equal(order, undefined);
+  assert.equal(entryExercises([], { ...task, content: "## Quellen\nEine Literaturangabe braucht einen Titel." }, [])[0].kind, "recall");
 });

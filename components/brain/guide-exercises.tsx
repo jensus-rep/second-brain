@@ -1,11 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { guideAid, type SectionExercise } from "@/lib/brain/guide-exercises";
+import { TapTask } from "./tap-task";
+import { passageTasks } from "@/lib/brain/tap-exercises";
+import type { SectionExercise } from "@/lib/brain/guide-exercises";
 import type { Note } from "@/lib/brain/model";
 import { isCorrect } from "@/lib/brain/quiz";
 import { useKnowledge } from "./knowledge-context";
@@ -99,10 +99,8 @@ export function SecondTry({ note, section, applying, review = false, children }:
   note: Note; section: string; applying: boolean; review?: boolean; children: ReactNode;
 }) {
   const [started, setStarted] = useState(review);
-  const [draft, setDraft] = useState("");
-  const [checked, setChecked] = useState(false);
-  const aid = guideAid(note, section, applying);
-  const prompt = aid.gap ? "Welches Wort fehlt im Satz aus dem Eintrag?" : `Erkläre „${aid.topic}“ an einem anderen Beispiel. Was würde sich ändern, wenn eine Voraussetzung wegfällt?`;
+  const { saving } = useKnowledge()!;
+  const { aid, gap, order, recall } = useMemo(() => passageTasks(note, section, applying), [note, section, applying]);
   const retry = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (started && !review) {
@@ -117,19 +115,6 @@ export function SecondTry({ note, section, applying, review = false, children }:
   </div>;
   if (!started) return <>{hint}<div className="guide-actions"><Button onClick={() => setStarted(true)}>Andere Aufgabe ausprobieren<ArrowRight size={17} /></Button></div>{children}</>;
   return <div className="guide-retry" ref={retry} tabIndex={-1}>
-    <p>{prompt}</p>
-    {aid.gap && <p className="guide-gap">{aid.gap}</p>}
-    {!checked ? <>
-      {aid.gap ? <Input aria-label="Fehlendes Wort" value={draft} maxLength={150} autoComplete="off" onChange={event => setDraft(event.target.value)} />
-        : <Textarea aria-label="Dein Beispiel" value={draft} maxLength={1500} onChange={event => setDraft(event.target.value)} />}
-      <div className="guide-actions"><Button onClick={() => setChecked(true)}>{draft.trim() ? "Vergleichen" : "Mündlich beantwortet"}</Button></div>
-    </> : <>
-      {draft.trim() && <p className="guide-answer">{draft}</p>}
-      <Feedback>
-        {aid.gap && <p>{draft.trim().toLocaleLowerCase("de") === aid.answer.toLocaleLowerCase("de") && <Check size={18} aria-label="Richtig" />} Im Eintrag steht „<strong>{aid.answer}</strong>“.</p>}
-        {hint}
-      </Feedback>
-      {children}
-    </>}
+    <TapTask task={gap ?? order ?? recall} disabled={saving} after={() => <>{hint}{children}</>} />
   </div>;
 }

@@ -39,7 +39,7 @@ export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequen
       </EntryHeading>
       <SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="pane-section" /></SpokenArea>
       <EntrySources content={sources} />
-      <EntryPractice note={note} cards={cards} prompt={prompt} solution={solution} />
+      <EntryPractice note={note} prompt={prompt} solution={solution} />
       {next && <button type="button" className="sb-pane-next" onClick={onNext}><span><small>Als Nächstes</small><strong>{splitNoteTitle(next.title).head}</strong></span><ArrowRight size={20} aria-hidden="true" /></button>}
     </article>
     <aside className="sb-pane-side" aria-label="Zum Eintrag">
