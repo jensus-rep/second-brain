@@ -176,6 +176,7 @@ function Drawn({ draw: drawAt, label, title, source, details, changing = false }
   };
   const walk = count > 2 && now === undefined && <button type="button" className="figure-round" aria-label="Schritt für Schritt" title="Schritt für Schritt" onClick={() => { setPhase("done"); setStep(0); }}><Play size={18} /></button>;
   const interactive = now === undefined && !!details && details.some(Boolean);
+  const speechInCards = interactive && lexicon && details.every(item => item?.language === lexicon.language);
   const preview = drawing && <DrawingImage drawing={drawing} label={label} width={drawing.width} plan={plan} step={now} />;
   return <div ref={frameRef} className="drawing-frame" data-phase={phase} data-changing={changing || undefined} data-walk={now !== undefined || undefined}>
     {title && <div className="drawing-head"><p className="drawing-title">{title}</p>{walk}</div>}
@@ -184,8 +185,9 @@ function Drawn({ draw: drawAt, label, title, source, details, changing = false }
       {drawing && <div className="drawing-window"><div className="drawing-sheet" style={{ width: drawing.width }}>
         {interactive && details.every(Boolean) ? preview : <Zoomable title={label} onTap={now === undefined ? undefined : tap} preview={preview} viewer={<DiagramViewer drawing={drawing} />} />}
         {interactive && <TimelineButtons drawing={drawing} details={details} />}
-        {/* What a voice can say lies above the picture; a tap beside it still enlarges the drawing. */}
-        {labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
+        {/* Illustrated language cards have their own playback button. */}
+        {!speechInCards &&
+          labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
       </div></div>}
       {!title && walk && <div className="drawing-foot">{walk}</div>}
       {now !== undefined && <div className="figure-walk" role="group" aria-label="Schritt für Schritt">

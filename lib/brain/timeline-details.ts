@@ -1,4 +1,6 @@
 import type { FigureOf } from "./figure-schema.ts";
+import { timelineLibrary } from "./timeline-library.ts";
+import type { Language } from "./vocabulary.ts";
 
 export type TimelineDetail = {
   title: string;
@@ -7,6 +9,8 @@ export type TimelineDetail = {
   image?: { src: string; alt: string };
   text: string;
   source?: string;
+  language?: Language;
+  illustrated?: boolean;
 };
 
 const campaign: TimelineDetail[] = [
@@ -47,7 +51,16 @@ export function timelineDetails(figure: FigureOf<"zeitachse">) {
   const events = figure.punkte.map(({ zeit, name }) => campaign.find(event =>
     event.title === name.titel && (event.when === zeit || event.when === zeit + " v. Chr.")));
   const isCampaign = events.some(event => event?.title === "Granikos" || event?.title === "Gaugamela");
-  return figure.punkte.map(({ name, zeit, detail }, index): TimelineDetail | undefined =>
-    detail ? { title: name.titel, when: zeit, place: detail.ort, text: detail.text, image: detail.bild }
-      : isCampaign ? events[index] : undefined);
+  const series = timelineLibrary.find(item => item.heading === figure.titel);
+  return figure.punkte.map(({ name, zeit, detail }, index): TimelineDetail | undefined => {
+    const title = name.titel;
+    if (detail) return { title, when: zeit, place: detail.ort, text: detail.text, image: detail.bild };
+    if (isCampaign && events[index]) return { ...events[index], illustrated: true };
+    const event = series?.events.find(([date, label]) => date === zeit && label === title);
+    if (!series || !event) return;
+    const [, , file, alt, text, source] = event;
+    const when = series.bce && !zeit.endsWith("v. Chr.") ? zeit + " v. Chr." : zeit;
+    return { title, when, place: series.subject, text, source, language: series.language,
+      image: { src: "/timelines/" + file + ".webp", alt }, illustrated: true };
+  });
 }

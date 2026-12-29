@@ -1,11 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { timelineLibrary } from "../lib/brain/timeline-library.ts";
 import { figureSchema } from "../lib/brain/figure-schema.ts";
 import { drawFigure } from "../lib/brain/figure-drawing.ts";
 import { timelineDetails } from "../lib/brain/timeline-details.ts";
 
 const points = [{ zeit: "334 v. Chr.", name: "Granikos | erster Sieg" }, { zeit: "333", name: "* Issos | Dareios flieht" }];
 const timeline = punkte => figureSchema.parse({ form: "zeitachse", punkte });
+
+test("the library matches by timeline, title and date, including recurring titles", () => {
+  const images = new Set();
+  for (const { heading, events, language } of timelineLibrary) {
+    const punkte = events.map(([zeit, name]) => ({ zeit, name })).reverse();
+    const figure = figureSchema.parse({ form: "zeitachse", titel: heading, punkte });
+    const cards = timelineDetails(figure);
+    for (const [i, card] of cards.entries()) {
+      assert.equal(card.title, punkte[i].name);
+      assert.equal(card.language, language);
+      assert.ok(card.image.alt && card.text.length > 50);
+      assert.match(card.image.src, /^\/timelines\/[a-z\d-]+\.webp$/);
+      assert.equal(readFileSync(new URL("../public" + card.image.src, import.meta.url)).toString("ascii", 8, 12), "WEBP");
+      images.add(card.image.src);
+    }
+    assert.ok(timelineDetails({ ...figure, titel: "Andere Zeitachse" }).every(card => !card));
+  }
+  assert.equal(images.size, timelineLibrary.flatMap(item => item.events).length);
+});
+
+test("abbreviated dates in Caesar's campaign use the same era and only exact dates match", () => {
+  const figure = timeline([{ zeit: "49", name: "Rubikon" }, { zeit: "50", name: "Rubikon" }]);
+  const cards = timelineDetails({ ...figure, titel: "Vom Konsul zum Diktator" });
+  assert.equal(cards[0].when, "49 v. Chr.");
+  assert.equal(cards[1], undefined);
+});
 
 test("illustrations follow the dated event when points are reordered, with no match on a place alone", () => {
   const events = timelineDetails(timeline([...points].reverse()));

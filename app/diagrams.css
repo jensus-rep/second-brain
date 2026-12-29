@@ -24,6 +24,10 @@
 .event-card button { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; font-size: .94rem; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
 .event-card button svg { width: 18px; height: 18px; flex: none; }
 .event-card footer { border-top: 1px solid var(--k-line); padding-block: 9px; }
+.event-card footer button { min-width: 0; max-width: 100%; }
+.event-card footer button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.event-card .event-speech { color: var(--accent-ink); gap: 7px; }
+.event-credit > span:last-child { margin-left: auto; }
 .event-card .event-next { margin-left: auto; padding: 6px 12px 6px 16px; border-radius: 24px; background: var(--accent-tint); color: var(--accent-ink); }
 .event-body { overflow-y: auto; overscroll-behavior: contain; }
 .event-body > img { display: block; width: 100%; height: auto; }

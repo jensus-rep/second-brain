@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
+import { formatVocabulary } from "../lib/brain/vocabulary.ts";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw Error("Local tests only");
@@ -44,7 +45,11 @@ try {
     const check = async i => {
       await expect(card).toBeVisible();
       await expect(card.getByRole("heading")).toHaveText(events[i]);
-      await expect.poll(() => card.locator("img").evaluate(el => el.naturalWidth)).toBeGreaterThan(500);
+      const width = await card.locator("img").evaluate(async el => {
+        await el.decode();
+        return el.naturalWidth;
+      });
+      assert.ok(width > 500);
       assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
       await expect(page.locator(".zoom-lightbox")).toHaveCount(0);
     };
@@ -82,4 +87,40 @@ try {
     await page.close();
     console.log("PASS timeline", width);
   }
+
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, reducedMotion: "reduce", hasTouch: true });
+  const phrase = "Selamat pagi.";
+  const greeting = { form: "zeitachse", titel: "Der Gruß folgt dem Tag", punkte: [
+    { zeit: "Morgen", name: phrase }, { zeit: "Abend", name: "Selamat malam." },
+  ] };
+  const lesson = workspaceSchema.parse({ ...emptyWorkspace,
+    topics: [{ id: "sprache", title: "Indonesisch", description: "", color: "blue", parentId: null }],
+    notes: [{ ...workspace.notes[0], id: "gruss", title: "Grüße", topicId: "sprache",
+      content: "\x60\x60\x60schaubild\n" + JSON.stringify(greeting) + "\n\x60\x60\x60" }],
+    cards: [{ id: "k1", noteId: "gruss", question: "Guten Morgen.", reviews: 0, intervalDays: 0, dueAt: stamp,
+      answer: formatVocabulary({ sprache: "id", satz: phrase }) }],
+  });
+  await page.addInitScript(() => {
+    window.said = [];
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class { constructor(text) { this.text = text; } }, configurable: true,
+    });
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => [{ name: "Test", lang: "id-ID" }], cancel() {}, addEventListener() {}, removeEventListener() {},
+      speak(item) { window.said.push(item.text); },
+    } });
+  });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/brain", route => route.fulfill({ json: { workspace: lesson, revision: 1 } }));
+  await page.goto(origin + "/#note=gruss", { waitUntil: "domcontentloaded" });
+  const reader = page.locator(".entry-reader");
+  await expect(reader.locator(".timeline-target")).toHaveCount(2, { timeout: 30000 });
+  await expect(reader.locator(".drawing-voice")).toHaveCount(0);
+  await reader.locator(".timeline-target").first().tap();
+  await page.locator(".event-speech").tap();
+  assert.deepEqual(errors, []);
+  await expect.poll(() => page.evaluate(() => window.said)).toEqual([phrase]);
+  await page.screenshot({ path: ".sites-runtime/qa/story-language.png" });
+  console.log("PASS pronunciation from an illustrated timeline");
 } finally { await browser.close(); }
