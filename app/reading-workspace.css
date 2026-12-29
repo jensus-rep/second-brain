@@ -216,6 +216,33 @@ body, .brain-main { background: var(--surface-subtle); }
 .entry-practice h3 { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 650; }
 .entry-practice :is(h3, p) { margin: 0; }
 .entry-practice h3 { outline: none; }
+.picture-start[data-slot="button"] { background: var(--accent-tint); color: var(--accent-ink); border-color: var(--accent-line); }
+.picture-dialog[data-slot="dialog-content"][role="dialog"] {
+  width: min(94vw, 490px); max-width: none; max-height: 92dvh; padding: 0; gap: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto; border: 0; border-radius: 22px; overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.picture-dialog [data-slot="dialog-close"] { top: 6px; right: 6px; display: grid; width: 44px; height: 44px; place-content: center; }
+.picture-dialog header { padding: 16px 48px 14px 18px; }
+.picture-dialog header > span { font-size: .825rem; font-weight: 600; color: var(--accent-ink); }
+.picture-dialog h2 { font-size: 1.3rem; line-height: 1.2; margin-top: 4px; }
+.picture-body { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px; outline: none; }
+.picture-body .tap-options button { min-height: 46px; }
+.picture-question { width: 100%; aspect-ratio: 1.65; height: auto; max-height: 32dvh; object-fit: cover; border-radius: 14px; }
+.picture-hint { font-size: .93rem; }
+.picture-hint summary { cursor: pointer; color: var(--accent-ink); font-weight: 550; padding-block: 6px; }
+.picture-order { display: grid; gap: 10px; }
+.picture-order button { display: grid; grid-template-columns: 31% minmax(0,1fr) 28px; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; text-align: left; border: 1px solid var(--k-line); border-radius: 14px; }
+.picture-order img { width: 100%; height: auto; aspect-ratio: 1.5; object-fit: cover; border-radius: 10px; }
+.picture-order strong { font-weight: 550; font-size: .94rem; line-height: 1.25; }
+.picture-order span { display: grid; place-items: center; width: 28px; height: 28px; background: var(--k-soft); border-radius: 50%; font-weight: 600; }
+.picture-order button:disabled { border-color: var(--accent-line); background: var(--accent-tint); }
+.picture-order button:disabled span { background: var(--accent-ink); color: white; }
+.picture-body ol { list-style-type: decimal; padding-left: 1.3em; margin-top: 6px; }
+.picture-dialog footer { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: wrap; border-top: 1px solid var(--k-line); padding: 10px; }
+.picture-dialog [data-slot="button"] { min-height: 44px; border-radius: 24px; }
+.picture-result { display: flex; gap: 10px; }
+.picture-result svg { flex: none; color: #186944; }
 .entry-practice h3 svg { width: 21px; height: 21px; }
 .entry-practice h3 small { margin-left: auto; font-size: .875rem; font-weight: 500; color: var(--foreground-soft); }
 .practice-original { margin-top: 16px; }

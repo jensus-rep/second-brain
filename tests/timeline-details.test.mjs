@@ -5,9 +5,50 @@ import { timelineLibrary } from "../lib/brain/timeline-library.ts";
 import { figureSchema } from "../lib/brain/figure-schema.ts";
 import { drawFigure } from "../lib/brain/figure-drawing.ts";
 import { timelineDetails } from "../lib/brain/timeline-details.ts";
+import { pictureRound, pictureSeries } from "../lib/brain/picture-round.ts";
+import { knowledgePause } from "../lib/brain/knowledge-pause.ts";
 
 const points = [{ zeit: "334 v. Chr.", name: "Granikos | erster Sieg" }, { zeit: "333", name: "* Issos | Dareios flieht" }];
 const timeline = punkte => figureSchema.parse({ form: "zeitachse", punkte });
+
+test("picture practice covers every illustrated series and never grades an unchanged order", () => {
+  for (const { heading, events } of timelineLibrary) {
+    const punkte = events.map(([zeit, name]) => ({ zeit, name }));
+    const content = "```schaubild\n" + JSON.stringify({ form: "zeitachse", titel: heading, punkte }) + "\n```";
+    const groups = pictureSeries(content);
+    assert.equal(groups.length, 1, heading);
+    for (let turn = 0; turn < events.length; turn++) {
+      const round = pictureRound(groups, turn);
+      assert.equal(round.target.title, events[turn][1]);
+      assert.equal(new Set(round.choices.map(card => card.label)).size, 3);
+      assert.ok(round.choices.includes(round.target));
+      assert.notDeepEqual(round.options, round.order);
+      assert.deepEqual(groups[0].scenes.filter(scene => round.options.includes(scene)), round.order);
+    }
+  }
+  assert.equal(pictureRound(pictureSeries("```schaubild\n{zeitachse}\n```"), 0), null);
+});
+
+test("a daily pause is stable, skips the archive and respects later corrections and active tests", () => {
+  const note = id => ({ id, title: id, summary: "Ein kurzer Gedanke.", content: "", relatedIds: [] });
+  const question = { id: "q", noteIds: ["b"], prompt: "Warum?", correctOptionIds: ["a"] };
+  const run = (day, choice) => ({ finishedAt: day, questions: [question], answers: [{questionId: "q", selectedOptionIds: [choice]}] });
+  const wrong = run("2026-03-01", "b");
+  const workspace = { notes: [{...note("a"), content:"![Bild](/api/media/00000000-0000-4000-8000-000000000001)", relatedIds:["c"]},
+    note("b"), note("c"), {...note("d"), archived:true}, note("e"), note("f"), note("g")],
+    quizRuns:[wrong], quizQuestions:[question], cards:[{noteId:"e",reviews:2,dueAt:"2026-03-02"}], topics:[] };
+  const pick = (quizRuns = workspace.quizRuns) => knowledgePause({ ...workspace, quizRuns }, Date.parse("2026-03-12"), null);
+  const items = pick();
+  assert.deepEqual(items, pick());
+  assert.equal(items.length, 5);
+  assert.equal(new Set(items.map(item => item.note.id)).size, 5);
+  assert.equal(items.some(item => item.note.id === "d"), false);
+  assert.equal(items.find(item => item.question)?.note.id, "b");
+  assert.ok(items.some(item => item.note.id === "e" && item.reason === "Zum Wiederholen"));
+  assert.ok(items.some(item => item.note.id === "c" && item.reason.includes("Verknüpft")));
+  assert.ok(!pick([wrong, run("2026-03-03", "a")]).some(item => item.question));
+  assert.ok(!pick([wrong, run(null, "a")]).some(item => item.question));
+});
 
 test("the library matches by timeline, title and date, including recurring titles", () => {
   const images = new Set();

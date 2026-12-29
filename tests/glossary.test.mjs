@@ -1,8 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mentionSentence, withEntryTerms } from "../lib/brain/glossary.ts";
 import { buildGlossary, findGlossaryTerms, linkGlossaryTerms, noteSection, noteTerms, noteVisuals, parseTerms, preferredVisual, splitNoteTitle } from "../lib/brain/glossary.ts";
 
 const note = (id, title, archived = false) => ({ id, title, archived });
+test("the entry keeps local terms, adds distinct concepts and leaves speech controls intact", () => {
+  const local = buildGlossary([{ id: "event:0", title: "Rom" }]);
+  const global = buildGlossary([{ id: "other", title: "Rom" }, { id: "a", title: "Aristoteles" }]);
+  const both = withEntryTerms(local, global);
+  assert.deepEqual(findGlossaryTerms("Rom und Aristoteles", both).map(m => m.noteId), ["event:0", "a"]);
+  const tree = { type: "element", tagName: "spoken-term", children: [{type:"text",value:"Rom"}] };
+  linkGlossaryTerms(tree, both);
+  assert.equal(tree.children[0].type, "text");
+  assert.equal(mentionSentence("Rom ist eine Stadt. Aristoteles lehrt.", 21), "Aristoteles lehrt.");
+});
+
 const glossary = buildGlossary([
   note("vision", "Product Vision Board: Strategie auf einer Seite"),
   note("impact", "Impact Mapping: vom Ziel zur wirksamen Funktion"),

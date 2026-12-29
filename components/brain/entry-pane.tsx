@@ -11,6 +11,9 @@ import { languageOf } from "@/lib/brain/spoken";
 import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
 import { EntryCards, GuideButton } from "./entry-parts";
 import { EntryPractice } from "./entry-practice";
+import { PicturePractice } from "./picture-practice";
+import { GlossaryContext } from "./glossary-context";
+import { useEntryLinks } from "./moment";
 import { useKnowledge } from "./knowledge-context";
 import { PracticeButton } from "./lesson";
 import { Markdown } from "./markdown";
@@ -21,6 +24,7 @@ import { useOutline } from "./use-outline";
 export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequence: string[]; next?: Note; onNext: () => void }) {
   const { workspace, openNote, studyNotes } = useKnowledge()!;
   const articleRef = useRef<HTMLElement>(null);
+  const links = useEntryLinks(note);
   const { head, subtitle } = splitNoteTitle(note.title);
   const { body, sources, cover, prompt, solution } = useMemo(() => entryParts(note.content), [note.content]);
   const { headings, active, jump } = useOutline(articleRef, "pane-section", note.content);
@@ -33,11 +37,13 @@ export function EntryPane({ note, sequence, next, onNext }: { note: Note; sequen
         <div className="sb-pane-actions">
           <GuideButton note={note} sequence={sequence} />
           <PracticeButton note={note} />
+          <PicturePractice note={note} />
           {cards.length > 0 && <Button variant={languageOf(workspace, note.topicId) ? "outline" : "default"} onClick={() => studyNotes([note.id])}>{plural(cards.length, "Karte", "Karten")} üben</Button>}
           <Button variant="outline" onClick={() => openNote(note.id, sequence)}><Maximize2 size={16} aria-hidden="true" />Lesemodus <em>{readingMinutes(note.content)} Min.</em></Button>
         </div>
       </EntryHeading>
-      <SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="pane-section" /></SpokenArea>
+      <GlossaryContext.Provider value={links.glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="pane-section" linkTerms skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
+      {links.sheet}
       <EntrySources content={sources} />
       <EntryPractice note={note} prompt={prompt} solution={solution} />
       {next && <button type="button" className="sb-pane-next" onClick={onNext}><span><small>Als Nächstes</small><strong>{splitNoteTitle(next.title).head}</strong></span><ArrowRight size={20} aria-hidden="true" /></button>}

@@ -5,8 +5,12 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { EVENT_KINDS, type EventKind, type TimelineLane } from "@/lib/brain/content-blocks";
-import { findGlossaryTerms } from "@/lib/brain/glossary";
-import { contemporaries, formatEvent, formatSpan, formatYear, reachAround, sameTime, yearsApart, type History, type Moment } from "@/lib/brain/history";
+import type { Note } from "@/lib/brain/model";
+import { rootTopicId } from "@/lib/brain/areas";
+import { mentionAt, MentionQuote, useGlossary, type GlossaryApi, type Mention } from "./glossary-context";
+import { usePreviewBack } from "./use-preview-back";
+import { findGlossaryTerms, splitNoteTitle, withEntryTerms } from "@/lib/brain/glossary";
+import { areaHistory, contemporaries, formatEvent, formatSpan, formatYear, reachAround, sameTime, yearsApart, type History, type Moment } from "@/lib/brain/history";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { HistoryFigure } from "./history-figure";
 import { useKnowledge } from "./knowledge-context";
@@ -70,7 +74,8 @@ export function MomentRow({ moment: { event, cover, portrait, lead }, region, on
 const titleOf = (history: History, target: Target) => target.type === "now" ? `Um ${formatYear(target.year)}` : target.type === "event" ? history.moments[target.id].event.title : history.timeline.bridges[target.id].title;
 
 /** One event, person, connection or year at a glance. Every name in it can be followed. */
-export function MomentCard({ history, trail, lanes, kinds, sequence, noteId, sheet, showLabel, onShow }: {
+export function MomentCard({ history, trail, lanes, kinds, sequence, noteId, sheet, showLabel, onShow, mention, leaveForEntry }: {
+  mention?: Mention; leaveForEntry?: (next: () => void) => void;
   history: History; trail: Trail; lanes: TimelineLane[]; kinds?: Set<EventKind>;
   /** The events around this one in the view it was opened from. */
   sequence?: number[];
@@ -83,6 +88,10 @@ export function MomentCard({ history, trail, lanes, kinds, sequence, noteId, she
   const around = useMemo(() => moment ? { people: moment.portrait ? contemporaries(history, moment) : [], elsewhere: sameTime(history, moment) } : { people: [], elsewhere: [] }, [history, moment]);
   if (!current) return null;
   const region = (lane: string) => timeline.lanes.find(item => item.id === lane)?.name ?? lane, followEvent = (id: number) => follow({ type: "event", id });
+  const openEntry = (id: string) => {
+    if (leaveForEntry) leaveForEntry(() => knowledge!.openNote(id));
+    else { close(); knowledge!.openNote(id); }
+  };
   const event = moment?.event, previous = trail.trail.at(-2), title = titleOf(history, current);
   // Outside the list it was opened from, an event has its own region around it.
   const list = event ? sequence?.includes(event.id) ? sequence : moments.filter(item => item.event.lane === event.lane).sort((a, b) => a.event.year - b.event.year).map(item => item.event.id) : [];
@@ -103,6 +112,7 @@ export function MomentCard({ history, trail, lanes, kinds, sequence, noteId, she
       {moment && event ? <>
         <p className="tl-date">{formatEvent(event)}{previous && ` · ${region(event.lane)}`}</p>
         {event.text && <LinkedText history={history} moment={moment} text={event.text} onFollow={followEvent} />}
+        {mention && <MentionQuote mention={mention} />}
         <HistoryFigure event={event} />
         {event.why && <div><h4>Warum das wichtig ist</h4><LinkedText history={history} moment={moment} text={event.why} onFollow={followEvent} /></div>}
         {around.people.length > 0 && <div><h4>Lebten zur selben Zeit</h4><div className="mo-people">{around.people.map(item => <button key={item.event.id} type="button" onClick={() => followEvent(item.event.id)}>
@@ -116,8 +126,8 @@ export function MomentCard({ history, trail, lanes, kinds, sequence, noteId, she
     {event && (list.length > 1 || entry || place || onShow) && <div className="tl-actions">
       {stepButton(-1)}
       {onShow && <Button variant="outline" onClick={() => onShow(moment!)}>{showLabel}</Button>}
-      {entry && <Button onClick={() => { close(); knowledge!.openNote(entry.id); }}>Eintrag öffnen</Button>}
-      {place && <Button variant="outline" onClick={() => { close(); knowledge!.openNote(place); }}>Zur Region</Button>}
+      {entry && <Button onClick={() => openEntry(entry.id)}>Eintrag öffnen</Button>}
+      {place && <Button variant="outline" onClick={() => openEntry(place)}>Zur Region</Button>}
       {!entry && !place && !onShow && <span />}
       {stepButton(1)}
     </div>}
@@ -141,19 +151,37 @@ export function MomentSheet(props: Omit<Parameters<typeof MomentCard>[0], "sheet
   const focus = useReturnFocus(), { current, close } = props.trail;
   return <Sheet open={!!current} onOpenChange={open => { if (!open) close(); }}>
     <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} className="tl-detail tl-sheet" {...focus}
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+      onEscapeKeyDown={event => { event.preventDefault(); close(); }}>
       <MomentCard {...props} sheet />
     </SheetContent>
   </Sheet>;
 }
 
-/** The people and events a text names, as they are called there. */
-export function useHistoryLinks(history: History | null, noteId: string) {
-  const trail = useTrail(), { open } = trail;
-  const glossary = useMemo(() => history && {
-    glossary: history.glossary, everySection: true,
-    open: (link: string) => { const id = history.eventFor(link); if (id !== undefined) open({ type: "event", id }); },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history]);
-  return { glossary, sheet: history && <MomentSheet history={history} trail={trail} lanes={history.timeline.lanes} noteId={noteId} /> };
+/** Prefer a historical event where available and keep the rest of the library within reach. */
+export function useEntryLinks(note: Note) {
+  const { workspace: { notes, topics } } = useKnowledge()!;
+  const general = useGlossary();
+  const history = useMemo(() => {
+    const root = rootTopicId(topics, note.topicId);
+    return root ? areaHistory(notes, topics, root) : null;
+  }, [notes, topics, note.topicId]);
+  const trail = useTrail();
+  const [context, setContext] = useState<{ id: number; mention?: Mention }>();
+  const { begin, close } = usePreviewBack(trail.close);
+  const glossary = useMemo(() => history && general ? withEntryTerms(history.glossary, general.glossary)
+    : history?.glossary ?? general?.glossary, [history, general]);
+  const links: GlossaryApi | null = glossary ? {
+    glossary, everySection: true,
+    open(link, term, origin) {
+      const mention = origin && mentionAt(origin, splitNoteTitle(note.title).head);
+      const id = history?.eventFor(link);
+      if (id === undefined) { general?.open(link, term, origin, mention); return; }
+      begin();
+      setContext({ id, mention });
+      trail.open({ type: "event", id });
+    },
+  } : null;
+  const mention = trail.trail.length === 1 && trail.current?.type === "event" && trail.current.id === context?.id ? context.mention : undefined;
+  return { glossary: links, sheet: history && <MomentSheet history={history} trail={{ ...trail, close: () => close() }}
+    lanes={history.timeline.lanes} noteId={note.id} mention={mention} leaveForEntry={close} /> };
 }

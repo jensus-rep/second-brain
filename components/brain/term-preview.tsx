@@ -7,12 +7,13 @@ import { buildGlossary, noteSection, noteTerms, noteVisuals, preferredVisual, sa
 import { noteExcerpt } from "@/lib/brain/media";
 import type { Note, Topic } from "@/lib/brain/model";
 import { getTopicPathLabel } from "@/lib/brain/topics";
-import { GlossaryContext, type GlossaryApi } from "./glossary-context";
+import { GlossaryContext, MentionQuote, type GlossaryApi, type Mention } from "./glossary-context";
+import { usePreviewBack } from "./use-preview-back";
 import { Markdown } from "./markdown";
 import { Diagram } from "./diagram";
 import { Figure } from "./visual";
 
-type Visit = { noteId: string; term: string };
+type Visit = { noteId: string; term: string; mention?: Mention };
 const MAX_RELATED = 8;
 
 /** Lets linked concepts in learning material open a short preview of their note. */
@@ -25,7 +26,12 @@ export function GlossaryProvider({ notes, topics, onOpenNote, children }: { note
   const [trail, setTrail] = useState<Visit[]>([]);
   // Without a dialog trigger, focus has to return to the term that opened the preview.
   const origin = useRef<HTMLElement | null>(null);
-  const open = useCallback((noteId: string, term: string, from?: HTMLElement) => { origin.current = from ?? null; setTrail([{ noteId, term }]); }, []);
+  const { begin, close } = usePreviewBack(() => setTrail([]));
+  const open = useCallback<GlossaryApi["open"]>((noteId, term, from, mention) => {
+    if (from?.closest(".entry-article")) begin();
+    origin.current = from ?? null;
+    setTrail([{ noteId, term, mention }]);
+  }, [begin]);
   // Concepts inside the preview continue the trail, so "Zurück" leads to the previous one.
   const follow = useCallback((noteId: string, term: string) => setTrail(current => current.at(-1)?.noteId === noteId && sameTerm(current.at(-1)!.term, term) ? current : [...current, { noteId, term }]), []);
   const learning = useMemo<GlossaryApi>(() => ({ glossary, open }), [glossary, open]);
@@ -35,20 +41,21 @@ export function GlossaryProvider({ notes, topics, onOpenNote, children }: { note
   const previous = trail.length > 1 ? trail[trail.length - 2] : undefined;
   return <GlossaryContext.Provider value={learning}>
     {children}
-    <Dialog open={!!note} onOpenChange={isOpen => { if (!isOpen) setTrail([]); }}>
+    <Dialog open={!!note} onOpenChange={isOpen => { if (!isOpen) close(); }}>
       {note && visit && <DialogContent className="term-preview" onEscapeKeyDown={event => { if (document.querySelector(".lightbox")) event.preventDefault(); }}
         onCloseAutoFocus={event => { event.preventDefault(); origin.current?.focus({ preventScroll: true }); origin.current = null; }}>
         <GlossaryContext.Provider value={preview}>
           <TermPreview key={trail.length + ":" + note.id + ":" + visit.term} note={note} term={visit.term} topics={topics} notesById={notesById}
-            previousTitle={previous?.term} onBack={() => setTrail(current => current.slice(0, -1))}
-            onFollow={follow} onOpenNote={onOpenNote ? id => { origin.current = null; setTrail([]); onOpenNote(id); } : undefined} />
+            mention={visit.mention} previousTitle={previous?.term} onBack={() => setTrail(current => current.slice(0, -1))}
+            onFollow={follow} onOpenNote={onOpenNote ? id => { origin.current = null; close(() => onOpenNote(id)); } : undefined} />
         </GlossaryContext.Provider>
       </DialogContent>}
     </Dialog>
   </GlossaryContext.Provider>;
 }
 
-function TermPreview({ note, term, topics, notesById, previousTitle, onBack, onFollow, onOpenNote }: {
+function TermPreview({ note, term, topics, notesById, mention, previousTitle, onBack, onFollow, onOpenNote }: {
+  mention?: Mention;
   note: Note; term: string; topics: Topic[]; notesById: Map<string, Note>; previousTitle?: string;
   onBack: () => void; onFollow: (noteId: string, term: string) => void; onOpenNote?: (id: string) => void;
 }) {
@@ -75,6 +82,7 @@ function TermPreview({ note, term, topics, notesById, previousTitle, onBack, onF
       {section?.text && !sameTerm(section.heading, term) && <h3 className="term-preview-section">{section.heading}</h3>}
       <Markdown content={section?.text || note.summary.trim() || noteExcerpt(note.content)} linkTerms skipTermNoteId={note.id} />
     </div></DialogDescription>
+    {mention && <MentionQuote mention={mention} />}
     {visual ? <div className="term-preview-visual">
       {visuals.length > 1 && <div className="term-preview-pager" role="group" aria-label="Abbildungen dieses Lerninhalts">
         <Button type="button" variant="ghost" size="icon" aria-label="Vorherige Abbildung" onClick={() => step(-1)}><ChevronLeft size={18} /></Button>
@@ -83,7 +91,7 @@ function TermPreview({ note, term, topics, notesById, previousTitle, onBack, onF
       </div>}
       {visual.kind === "image" ? <Figure key={visual.src} src={visual.src} alt={visual.alt || head} caption={visual.caption} />
         : visual.kind === "diagram" ? <Diagram key={visual.source} source={visual.source} /> : <Markdown key={visual.markdown} content={visual.markdown} />}
-    </div> : <p className="term-preview-empty"><ImageOff size={16} aria-hidden="true" />Zu diesem Begriff gibt es noch keine Abbildung.</p>}
+    </div> : !mention && <p className="term-preview-empty"><ImageOff size={16} aria-hidden="true" />Zu diesem Begriff gibt es noch keine Abbildung.</p>}
     {related.length > 0 && <section className="term-preview-related" aria-label="Verwandte Lerninhalte">
       <h3>Hängt zusammen mit</h3>
       <div>{related.map(item => { const label = splitNoteTitle(item.title).head; return <button key={item.id} type="button" className="term-chip" onClick={() => onFollow(item.id, label)}>{label}</button>; })}</div>

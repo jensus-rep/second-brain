@@ -69,7 +69,7 @@
     grid-template-columns: minmax(0, 1fr);
     border-radius: 20px;
   }
-  [data-slot="dialog-content"]:not(.entry-reader, .zoom-lightbox):not(:has(> .editor-form)) { padding: 18px 16px; }
+  [data-slot="dialog-content"]:not(.entry-reader, .zoom-lightbox, .picture-dialog):not(:has(> .editor-form)) { padding: 18px 16px; }
   .editor-form > .dialog-actions { flex-wrap: nowrap; gap: 6px; }
   .editor-form > .dialog-actions > button { min-width: 0; font-size: .8125rem; padding-inline: 8px; line-height: 1.25; }
   .editor-form > .dialog-actions > button[type="submit"] { flex-grow: 1.5; }

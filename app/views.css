@@ -32,6 +32,20 @@
 /* Heute: next to its title the topic of the day gives way first. */
 .sb-today > .sb-head { flex-wrap: nowrap; }
 .sb-today > .sb-head h1 { flex: 1 0 auto; }
+.sb-today .pause-start { display: flex; align-items: center; gap: 14px; padding: 14px 18px; width: 100%; margin-top: 16px; text-align: left; background: var(--accent-tint); color: var(--accent-ink); border-radius: 18px; }
+.pause-start span { display: grid; gap: 2px; }
+.pause-start svg { flex: none; width: 21px; }
+.pause-start svg:last-child { margin-left: auto; }
+.pause-start strong { font-size: 1.05rem; }
+.sb-today .pause-start small { color: var(--foreground); }
+.pause-body { touch-action: pan-y pinch-zoom; }
+.pause-body .picture-question[data-portrait] { background: var(--paper); object-fit: contain; }
+.pause-body small { color: var(--k-muted); }
+.pause-body h3 { font-size: 1.4rem; font-weight: 650; line-height: 1.2; }
+.pause-body [data-slot="dialog-description"] { font-size: 1rem; line-height: 1.55; color: var(--foreground); }
+.pause-dialog footer { justify-content: space-between; }
+.pause-dialog footer [data-slot="button"] { padding-inline: 12px; }
+.pause-dialog footer [aria-label="Vorige Karte"] { width: 44px; }
 .sb-today > .sb-head .sb-chip { flex: 0 1 auto; min-width: 0; }
 .sb-today > .sb-head .sb-chip > span:not(.sr-only) { overflow: hidden; text-overflow: ellipsis; }
 .sb-today h2 { margin: 44px 0 8px; font-size: 1.25rem; font-weight: 600; line-height: 1.25; }

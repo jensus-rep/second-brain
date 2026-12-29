@@ -11,6 +11,7 @@ import type { Note, Workspace } from "@/lib/brain/model";
 import { getTopicAncestors } from "@/lib/brain/topics";
 import { PracticeButton } from "./lesson";
 import { EntryPractice } from "./entry-practice";
+import { PicturePractice } from "./picture-practice";
 import { GuideButton } from "./entry-parts";
 import { Markdown } from "./markdown";
 import { SpokenArea } from "./spoken";
@@ -18,10 +19,8 @@ import { splitNoteTitle } from "@/lib/brain/glossary";
 import { readingMinutes } from "@/lib/brain/reading-time";
 import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
 import { useOutline } from "./use-outline";
-import { rootTopicId } from "@/lib/brain/areas";
-import { areaHistory } from "@/lib/brain/history";
-import { GlossaryContext, useGlossary } from "./glossary-context";
-import { useHistoryLinks } from "./moment";
+import { GlossaryContext } from "./glossary-context";
+import { useEntryLinks } from "./moment";
 
 // Related notes remount the reader; only the first one in a reading session plays the entrance.
 let mountedReaders = 0;
@@ -82,10 +81,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
   const { head, subtitle } = splitNoteTitle(note.title);
   const separator = subtitle ? note.title.slice(head.length, note.title.length - subtitle.length) : "";
   const minutes = readingMinutes(note.content);
-  // In a Gebiet with a timeline, the people and events a text names can be opened from it.
-  const glossary = useGlossary();
-  const history = useMemo(() => { const root = rootTopicId(workspace.topics, note.topicId); return root ? areaHistory(workspace.notes, workspace.topics, root) : null; }, [workspace.notes, workspace.topics, note.topicId]);
-  const links = useHistoryLinks(history, note.id);
+  const links = useEntryLinks(note);
 
   useEffect(() => {
     mountedReaders++;
@@ -244,10 +240,10 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
               <div className="entry-kicker">{!ancestors.length && <button className="entry-topic" onClick={() => onTopic(note.topicId ?? "::unassigned")}>{topic?.title ?? "Ohne Thema"}</button>}{note.archived && <span className="badge">Archiviert</span>}{note.favorite && <Star size={14} className="entry-favorite" fill="currentColor" />}<span className="entry-reading-time"><Clock3 size={14} />{minutes} Min. Lesezeit</span></div>
               <DialogTitle className="entry-title">{subtitle ? <>{head}<span className="sr-only">{separator}</span><span className="entry-title-sub">{subtitle}</span></> : note.title}</DialogTitle>
               <DialogDescription className={note.summary ? "entry-summary" : "sr-only"}>{note.summary || "Wissenseintrag lesen"}</DialogDescription>
-              <div className="reader-practice"><GuideButton note={note} /><PracticeButton note={note} /></div>
+              <div className="reader-practice"><GuideButton note={note} /><PracticeButton note={note} /><PicturePractice note={note} /></div>
             </EntryHeading>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
-            <GlossaryContext.Provider value={links.glossary ?? glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="entry-section" linkTerms={!!links.glossary} skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
+            <GlossaryContext.Provider value={links.glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="entry-section" linkTerms skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
             <EntrySources content={sources} />
             <EntryPractice note={note} prompt={prompt} solution={solution} objective={objective} />
             <footer className="entry-context">

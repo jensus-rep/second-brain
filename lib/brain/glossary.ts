@@ -117,9 +117,33 @@ export function buildGlossary(notes: (Pick<Note, "id" | "title" | "archived"> & 
     if (explicit.size) return explicit.size === 1 ? [{ term, noteId: [...explicit][0], caseSensitive: isAcronym(term), group: keyOf(term) }] : [];
     return derived.size === 1 ? [...derived].map(([noteId, group]) => ({ term, noteId, caseSensitive: isAcronym(term), group })) : [];
   }).sort((a, b) => b.term.length - a.term.length || a.term.localeCompare(b.term, "de"));
+  return indexGlossary(entries);
+}
+
+function indexGlossary(entries: GlossaryEntry[]): Glossary {
   const byKey = new Map(entries.map(entry => [keyOf(entry.term), entry]));
   const pattern = entries.length ? new RegExp(`(?<![\\p{L}\\p{N}])(${entries.map(entry => termSource(entry.term)).join("|")})${SUFFIX}(?![\\p{L}\\p{N}])`, "giu") : null;
   return { entries, byKey, pattern };
+}
+
+/** Keep regional event names ahead of more general links. Match longer phrases first. */
+export function withEntryTerms(local: Glossary, other: Glossary): Glossary {
+  const extra = other.entries.filter(entry => !local.byKey.has(keyOf(entry.term)));
+  return indexGlossary([...local.entries, ...extra].sort((a, b) => b.term.length - a.term.length));
+}
+
+/** Quote the actual sentence the reader tapped, even when it contains inline emphasis. */
+export function mentionSentence(paragraph: string, offset: number) {
+  const segments = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("de", { granularity: "sentence" }).segment(paragraph)
+    : [{ segment: paragraph, index: 0 }];
+  for (const { segment, index } of segments) {
+    if (index + segment.length <= offset) continue;
+    const text = tidy(segment);
+    if (text.length <= 260) return text;
+    const start = Math.max(0, offset - index - 90);
+    return (start ? "…" : "") + tidy(segment.slice(start, start + 240)) + (start + 240 < segment.length ? "…" : "");
+  }
+  return "";
 }
 
 export function findGlossaryTerms(text: string, glossary: Glossary): GlossaryMatch[] {
@@ -139,7 +163,7 @@ export function findGlossaryTerms(text: string, glossary: Glossary): GlossaryMat
 }
 
 export type TreeNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: TreeNode[] };
-const UNLINKED_TAGS = new Set(["a", "button", "code", "pre", "svg", "glossary-term", "translation-term"]);
+const UNLINKED_TAGS = new Set(["a", "button", "code", "pre", "svg", "glossary-term", "translation-term", "spoken-term"]);
 export const GLOSSARY_TAG = "glossary-term";
 
 /** Marks the first mention of each glossary term in a rendered Markdown tree, on request once per section. "Scrum" and "Product Owner" open different parts of one note, so both stay links. */

@@ -1,8 +1,23 @@
 "use client";
 import { Children, createContext, useContext, type ReactNode } from "react";
-import { linkGlossaryTerms, type Glossary, type TreeNode } from "@/lib/brain/glossary";
+import { linkGlossaryTerms, mentionSentence, type Glossary, type TreeNode } from "@/lib/brain/glossary";
 
-export type GlossaryApi = { glossary: Glossary; everySection?: boolean; open: (noteId: string, term: string, origin?: HTMLElement) => void };
+export type Mention = { title: string; sentence: string };
+export type GlossaryApi = { glossary: Glossary; everySection?: boolean; open: (noteId: string, term: string, origin?: HTMLElement, mention?: Mention) => void };
+
+export function mentionAt(origin: HTMLElement, title: string): Mention | undefined {
+  const paragraph = origin.closest("p, li, td");
+  if (!paragraph) return;
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  range.setEndBefore(origin);
+  const sentence = mentionSentence(paragraph.textContent ?? "", range.toString().length);
+  if (sentence && sentence !== origin.textContent) return { title, sentence };
+}
+
+export function MentionQuote({ mention }: { mention: Mention }) {
+  return <blockquote className="mention-quote"><small>Aus „{mention.title}“</small>{mention.sentence}</blockquote>;
+}
 export const GlossaryContext = createContext<GlossaryApi | null>(null);
 export const useGlossary = () => useContext(GlossaryContext);
 

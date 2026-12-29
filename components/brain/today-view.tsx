@@ -17,6 +17,7 @@ import { AreaCourseRows, type AreaCourseActions } from "./area-course";
 import { CardBar, EntryPicture, GuideResume } from "./entry-parts";
 import { EverydayPractice } from "./everyday";
 import { GuideReviews } from "./guide-reviews";
+import { KnowledgePause } from "./knowledge-pause";
 import { useKnowledge } from "./knowledge-context";
 import { CourseList, type StartLanguage } from "./language-course";
 import { StartButton, Stations } from "./round-parts";
@@ -68,6 +69,7 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
       </section>
       <SeriesCard workspace={workspace} now={now} />
     </div>
+    <KnowledgePause now={now} topicId={status.topicId} />
     <EverydayPractice workspace={workspace} save={save} now={now} />
     {children}
     {courses.length + lessons.length > 0 && <section className="sb-today-side" aria-labelledby="sb-course-title"><h2 id="sb-course-title">Kurse</h2><CourseList courses={courses} onStart={onStartLanguage}><AreaCourseRows courses={lessons} onOpen={onOpenLesson} /></CourseList></section>}
