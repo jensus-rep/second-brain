@@ -5,6 +5,47 @@
 .drawing-frame { width: 100%; min-height: 90px; font-family: var(--font-sans); }
 .diagram-zoom:has(> .drawing) { width: 100%; border-radius: 16px; }
 .drawing { display: block; max-width: 100%; margin-inline: auto; overflow: visible; }
+
+/* Buttons track the original date layout through both orientations. */
+.timeline-hint { color: var(--accent-ink); margin: 0 0 14px; font-size: .9rem; font-weight: 500; }
+.drawing-head + .timeline-hint { margin-top: -10px; }
+.timeline-target { position: absolute; border-radius: 10px; touch-action: manipulation; cursor: pointer; }
+.diagram-zoom ~ .timeline-target { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.timeline-target:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.timeline-target:active { background: #ff6b3526; }
+.event-shade[data-slot="dialog-overlay"] { z-index: 90; background: #17141080; }
+.event-card[data-slot="dialog-content"][role="dialog"] {
+  z-index: 91; width: min(94vw, 504px); max-width: none; max-height: min(92dvh, 830px);
+  grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; padding: 0; border: 0;
+  border-radius: 24px; overflow: hidden; background: white; text-align: left;
+}
+.event-card header, .event-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 16px; }
+.event-card header { color: var(--k-muted); font-size: .875rem; }
+.event-card button { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; font-size: .94rem; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
+.event-card button svg { width: 18px; height: 18px; flex: none; }
+.event-card footer { border-top: 1px solid var(--k-line); padding-block: 9px; }
+.event-card .event-next { margin-left: auto; padding: 6px 12px 6px 16px; border-radius: 24px; background: var(--accent-tint); color: var(--accent-ink); }
+.event-body { overflow-y: auto; overscroll-behavior: contain; }
+.event-body > img { display: block; width: 100%; height: auto; }
+.event-copy { padding: 18px 22px 14px; overflow-wrap: anywhere; }
+.event-place { color: var(--accent-ink); font-size: .875rem; font-weight: 600; }
+.event-copy h2 { margin: 6px 0 9px; font-size: 1.65rem; line-height: 1.15; letter-spacing: -.025em; }
+.event-copy p { margin: 0; font-size: 1rem; line-height: 1.52; color: var(--foreground); }
+.event-credit { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; color: var(--k-muted); font-size: .8rem; margin-top: 6px; }
+.event-credit a { display: inline-flex; gap: 5px; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) {
+  .timeline-target:hover { box-shadow: inset 0 0 0 2px var(--accent-line); background: #ff6b3510; }
+  .event-card button:hover { color: var(--accent-ink); }
+  .event-card .event-next:hover { background: var(--accent-line); color: var(--foreground); }
+}
+@media (width < 380px) {
+  .event-copy { padding: 14px 16px 8px; }
+  .event-copy p { line-height: 1.43; }
+  .event-card footer { padding-inline: 10px; }
+  .event-card button { font-size: .875rem; }
+}
+@media (prefers-reduced-motion: reduce) { .event-card[data-state], .event-shade[data-state] { animation: none; } }
+
 .diagram-zoom > .drawing { height: auto; }
 .diagram-canvas > .drawing { max-width: none; margin: 0; font-family: var(--font-sans); user-select: none; }
 .diagram-viewport:has(.drawing) { background: #fff; }

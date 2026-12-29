@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isAllowedDiagram } from "./diagram.ts";
 import { diagramForm } from "./diagram-graph.ts";
 import { parsePart } from "./figure-parts.ts";
+import { isPrivateImage } from "./media.ts";
 
 /**
  * A ```schaubild block: knowledge as a picture, drawn by the app for the width at hand.
@@ -30,7 +31,13 @@ const FORMS = [
   z.object({ ...common, form: z.literal("spektrum"), von: label, bis: label, punkte: z.array(z.object({ bei: share, name: item })).min(1).max(6) }),
   z.object({ ...common, form: z.literal("matrix"), x: label, y: label, felder: z.array(item).length(4) }),
   z.object({ ...common, form: z.literal("raster"), spalten: z.array(label).max(7).default([]), zeilen: z.array(z.object({ titel: item.optional(), felder: z.array(z.string().trim().max(80)).min(1).max(7) })).min(1).max(9) }),
-  z.object({ ...common, form: z.literal("zeitachse"), punkte: z.array(z.object({ zeit: z.string().trim().min(1).max(24), name: item })).min(2).max(10) }),
+  z.object({ ...common, form: z.literal("zeitachse"), punkte: z.array(z.object({
+    zeit: z.string().trim().min(1).max(24), name: item,
+    detail: z.object({
+      text: z.string().trim().min(1).max(700), ort: label.optional(),
+      bild: z.object({ src: z.string().refine(isPrivateImage), alt: label }).optional(),
+    }).optional(),
+  })).min(2).max(10) }),
   z.object({ ...common, form: z.literal("wirkung"), ursachen: items(1, 5), kern: item, folgen: items(1, 5) }),
   z.object({ ...common, form: z.literal("diagramm"), x: label.optional(), y: label.optional(),
     linien: z.array(z.object({ name: z.string().trim().max(60).optional(), punkte: z.array(point).min(2).max(60), betont: z.boolean().default(false), gestrichelt: z.boolean().default(false), glatt: z.boolean().default(false), namebei: point.optional() })).max(6).default([]),

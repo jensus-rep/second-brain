@@ -21,6 +21,7 @@ Der Workflow `.github/workflows/availability.yml` prüft die Live-App stündlich
 - Eine Suche für alles (Strg K): Gebiete, Einträge, Karten, Skriptkapitel, Tags und Aktionen, beste Treffer zuerst.
 - Bibliothek mit Filtern nach Zustand, Gebiet und Tag und wählbarer Reihenfolge.
 - Aufklappbare Themenstruktur mit Eintragszahlen und klickbaren Themenpfaden; Elternansichten und Themenfilter schließen das Wissen ihrer Unterthemen ein.
+- In einer Zeitachse öffnet ein Punkt mit `"detail": {"ort": "…", "text": "…"}` eine Kurzansicht. Optional enthält `detail` ein `bild` mit privater Medienadresse `src` und Bildbeschreibung `alt`. Die fünf Stationen von Alexanders Feldzug haben bereits illustrierte Kurztexte. Eigene Angaben haben Vorrang.
 - Großzügige Eintragsansicht mit moderner Lesetypografie, Gliederung aus den tatsächlichen Markdown-Überschriften und einklappbaren Metadaten.
 - Unter „Kurz üben“ lassen sich pro Eintrag bis zu drei Aufgaben durch Antippen lösen. Zur Auswahl stehen Quizfragen, Lückensätze, Satzteile zum Sortieren und ein Selbstcheck zum Aufdecken. „Abschließen“ speichert den Übungsfortschritt. Die Wiederholungsintervalle der Lernkarten bleiben dabei unverändert. Im geführten Lernen ist die Texteingabe für den Tutor freiwillig.
 - Verwandte Einträge mit Browsernavigation; nach dem Bearbeiten oder Erstellen einer Lernkarte zurück zum gelesenen Eintrag.

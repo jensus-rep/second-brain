@@ -9,7 +9,8 @@ export type Mark =
   | { kind: "text"; x: number; y: number; text: string; size: number; weight: number; anchor: "start" | "middle" | "end" } & Told;
 /** `part` is the place in the order of reading; marks without one are the frame. `run`: a point can travel along this line. `keep`: the accent does not follow the reader here. */
 type Told = { part?: number; keep?: boolean; alpha?: number };
-export type Drawing = { width: number; height: number; marks: Mark[] };
+export type Drawing = { width: number; height: number; marks: Mark[];
+  timeline?: { x: number; y: number; width: number; height: number }[] };
 
 export const LINE = 2;
 export const round = (value: number) => Math.round(value * 10) / 10;

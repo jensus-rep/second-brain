@@ -220,7 +220,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
   </>;
 
   return <Dialog open={open} onOpenChange={value => { if (!value) requestClose(); }}>
-    <DialogContent ref={anchorReader} className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"]')) event.preventDefault(); }}>
+    <DialogContent ref={anchorReader} className={"entry-reader " + entrance} overlayClassName={"reader-backdrop " + entrance} showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); articleRef.current?.focus({ preventScroll: true }); }} onEscapeKeyDown={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"], .event-card')) event.preventDefault(); }} onInteractOutside={event => { if (document.querySelector('.lightbox, .lesson-window, .tl-sheet[data-state="open"], .event-card')) event.preventDefault(); }}>
       <header className="entry-toolbar">
         <DialogClose asChild><Button variant="ghost" className="reader-back"><X size={17} /><span>Schließen</span></Button></DialogClose>
         {backTo}

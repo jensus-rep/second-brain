@@ -15,6 +15,8 @@ import { DiagramViewer, useLightboxEscape } from "./diagram-viewer";
 import { DrawingImage } from "./drawing-image";
 import { spokenLabels, type SpokenLabel } from "@/lib/brain/drawing-labels";
 import { SayButton, useLexicon } from "./spoken";
+import { timelineDetails, type TimelineDetail } from "@/lib/brain/timeline-details";
+import { TimelineButtons } from "./timeline-buttons";
 
 /** The app draws its diagrams itself; Mermaid only loads for the kinds the app cannot draw. */
 export function Diagram({ source }: { source: string }) {
@@ -25,9 +27,10 @@ export function Diagram({ source }: { source: string }) {
 
 /** Knowledge as a picture: a headline, the drawing and what it says. */
 export function FigureBlock({ figure }: { figure: Figure }) {
+  const details = useMemo(() => figure.form === "zeitachse" ? timelineDetails(figure) : undefined, [figure]);
   const draw = useCallback<Draw>((width, measure) => drawFigure(figure, width, measure), [figure]), source = useMemo(() => JSON.stringify(figure), [figure]);
   return <figure className="diagram-figure" data-own="true">
-    {figure.form === "wandel" ? <ChangingFigure key={source} figure={figure} source={source} /> : <Drawn draw={draw} title={figure.titel} label={figure.titel ?? "Schaubild"} source={source} />}
+    {figure.form === "wandel" ? <ChangingFigure key={source} figure={figure} source={source} /> : <Drawn draw={draw} title={figure.titel} label={figure.titel ?? "Schaubild"} source={source} details={details} />}
     {figure.text && <figcaption>{figure.text}</figcaption>}
   </figure>;
 }
@@ -92,7 +95,7 @@ const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matche
 const built = new Set<string>();
 const CHANGE_TIME = 520;
 
-function Drawn({ draw: drawAt, label, title, source, changing = false }: { draw: Draw; label: string; title?: string; source: string; changing?: boolean }) {
+function Drawn({ draw: drawAt, label, title, source, details, changing = false }: { draw: Draw; label: string; title?: string; source: string; details?: (TimelineDetail | undefined)[]; changing?: boolean }) {
   const frameRef = useRef<HTMLDivElement>(null), shownRef = useRef<{ drawing: Drawing; width: number } | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [phase, setPhase] = useState<"wait" | "build" | "done">(() => typeof window !== "undefined" && (built.has(source) || still() || !("IntersectionObserver" in window)) ? "done" : "wait");
@@ -172,11 +175,15 @@ function Drawn({ draw: drawAt, label, title, source, changing = false }: { draw:
     go(Number.isNaN(part) || part === now ? now! + 1 : part);
   };
   const walk = count > 2 && now === undefined && <button type="button" className="figure-round" aria-label="Schritt für Schritt" title="Schritt für Schritt" onClick={() => { setPhase("done"); setStep(0); }}><Play size={18} /></button>;
+  const interactive = now === undefined && !!details && details.some(Boolean);
+  const preview = drawing && <DrawingImage drawing={drawing} label={label} width={drawing.width} plan={plan} step={now} />;
   return <div ref={frameRef} className="drawing-frame" data-phase={phase} data-changing={changing || undefined} data-walk={now !== undefined || undefined}>
     {title && <div className="drawing-head"><p className="drawing-title">{title}</p>{walk}</div>}
+    {interactive && <div className="timeline-hint">{details.every(Boolean) ? "Station antippen und mehr erfahren" : "Markierte Stationen antippen"}</div>}
     <div className="drawing-stage">
       {drawing && <div className="drawing-window"><div className="drawing-sheet" style={{ width: drawing.width }}>
-        <Zoomable title={label} onTap={now === undefined ? undefined : tap} preview={<DrawingImage drawing={drawing} label={label} width={drawing.width} plan={plan} step={now} />} viewer={<DiagramViewer drawing={drawing} />} />
+        {interactive && details.every(Boolean) ? preview : <Zoomable title={label} onTap={now === undefined ? undefined : tap} preview={preview} viewer={<DiagramViewer drawing={drawing} />} />}
+        {interactive && <TimelineButtons drawing={drawing} details={details} />}
         {/* What a voice can say lies above the picture; a tap beside it still enlarges the drawing. */}
         {labels.map((item, index) => <SayButton key={index} text={item.text} className="drawing-voice" style={{ left: percent(item.x - 6, drawing.width), top: percent(item.y - 3, drawing.height), width: percent(item.width + 12, drawing.width), height: percent(item.height + 6, drawing.height) }} />)}
       </div></div>}

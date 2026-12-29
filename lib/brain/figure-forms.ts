@@ -227,7 +227,8 @@ export function drawDates(figure: FigureOf<"zeitachse">, width: number, measure:
   if (column >= 112 && texts.every(text => !text.split && text.height <= 170) && figure.punkte.every(point => measure(point.zeit, 17, 700) <= column - 8)) {
     marks.push(line(`M2 42H${width - 3}`, { width: 3 }), arrow(width - 2, 42, 1, 0, { width: 3 }));
     figure.punkte.forEach((point, index) => { const x = index * column; marks.push(...inPart(index, word(x, 18, point.zeit, 17, 700), dot(x + 11, 42, 9, color(point.name.betont)), ...itemMarks(texts[index], x, 62))); });
-    return { width, height: Math.ceil(64 + Math.max(...texts.map(text => text.height))), marks };
+    const height = Math.ceil(64 + Math.max(...texts.map(text => text.height)));
+    return { width, height, marks, timeline: texts.map((_, i) => ({ x: i * column, y: 0, width: column, height })) };
   }
   const dates = Math.max(...figure.punkte.map(point => measure(point.zeit, 17, 700))), beside = dates <= Math.min(110, width * .3), textX = 34 + (beside ? dates + 16 : 0); let y = 2; const places: number[] = [];
   figure.punkte.forEach((point, index) => {
@@ -236,7 +237,10 @@ export function drawDates(figure: FigureOf<"zeitachse">, width: number, measure:
     y += text.height + (beside ? 0 : 22) + 16;
   });
   const axis: Mark[] = [line(`M11 ${places[0]}V${y - 8}`, { width: 3 }), arrow(11, y - 7, 0, 1, { width: 3 }), ...places.flatMap((at, index) => inPart(index, dot(11, at, 9, color(figure.punkte[index].name.betont))))];
-  return { width, height: Math.ceil(y - 2), marks: [...axis, ...marks] };
+  const height = Math.ceil(y - 2);
+  const starts = places.map(at => Math.max(0, at - 11 - 8));
+  const timeline = starts.map((top, i) => ({ x: 0, y: top, width, height: (starts[i + 1] ?? height) - top }));
+  return { width, height, marks: [...axis, ...marks], timeline };
 }
 
 export function drawEffect(figure: FigureOf<"wirkung">, width: number, measure: Measure): Drawing {
