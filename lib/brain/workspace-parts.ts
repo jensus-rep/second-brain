@@ -1,18 +1,18 @@
 import type { Workspace } from "./model.ts";
 
 /**
- * The collection is one document with one revision. Skripte and test runs grow on their own,
- * so they are stored in records next to it; every record has its own size limit, and a save
- * writes only the records it changed.
+ * The collection has one revision. Large lists live in separate records so a
+ * card rating does not rewrite the notes, question bank, scripts or test runs.
+ * The envelope lists the actual parts, including for older two-part collections.
  */
-export const WORKSPACE_PARTS = ["scripts", "quizRuns"] as const;
+export const WORKSPACE_PARTS = ["scripts", "quizRuns", "notes", "quizQuestions"] as const;
 export type StoredWorkspace = { body: string; parts: Record<string, string> };
 export type RecordChange = { body?: string; parts: Record<string, string> };
 
-/** Limit for each record: the collection itself, the Skripte and the test runs. */
+/** Limit for each list and the remaining core. */
 export const MAX_RECORD_BYTES = 4_000_000;
-/** The largest complete collection, as a full save or a backup carries it. */
-export const MAX_WORKSPACE_BYTES = MAX_RECORD_BYTES * (WORKSPACE_PARTS.length + 1);
+/** Splitting additional lists must not raise the upload and decompression limit. */
+export const MAX_WORKSPACE_BYTES = 12_000_000;
 
 const FORMAT = 2;
 type Envelope = { format?: unknown; parts?: unknown; core?: unknown };
@@ -46,16 +46,22 @@ export function changedRecords(stored: StoredWorkspace | undefined, next: Stored
   return stored?.body === next.body ? { parts } : { body: next.body, parts };
 }
 
-const byteLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
-const LABELS = { scripts: "Die Skripte sind", quizRuns: "Die Testläufe sind" };
+const LABELS = { scripts: "Die Skripte", quizRuns: "Die Testläufe", notes: "Die Notizen", quizQuestions: "Die Testfragen" };
 
-/** Says which record no longer fits, or null. `totalBytes` is the size of the whole collection. */
-export function workspaceSizeError(workspace: Workspace, totalBytes: number): string | null {
+/** totalBytes is the UTF-8 length of JSON.stringify(workspace). The server already has the serialized lists. */
+export function workspaceSizeError(workspace: Workspace, totalBytes: number, stored?: StoredWorkspace): string | null {
   if (totalBytes <= MAX_RECORD_BYTES) return null;
-  const core: Record<string, unknown> = { ...workspace };
+  if (totalBytes > MAX_WORKSPACE_BYTES) return "Die gesamte Sammlung ist zu groß (maximal 12 MB).";
+  const encoder = new TextEncoder();
+  let remaining = totalBytes;
   for (const key of WORKSPACE_PARTS) {
-    delete core[key];
-    if (workspace[key] !== undefined && byteLength(workspace[key]) > MAX_RECORD_BYTES) return LABELS[key] + " zu groß (maximal 4 MB).";
+    if (workspace[key] === undefined) continue;
+    const bytes = encoder.encode(stored?.parts[key] ?? JSON.stringify(workspace[key])).length;
+    if (bytes > MAX_RECORD_BYTES) return LABELS[key] + " sind zu groß (maximal 4 MB).";
+    // The core always contains schemaVersion. Each ASCII key also costs two
+    // quotes, a colon and a comma. Once the remainder fits, every subset fits.
+    remaining -= bytes + key.length + 4;
+    if (remaining <= MAX_RECORD_BYTES) return null;
   }
-  return byteLength(core) > MAX_RECORD_BYTES ? "Die Sammlung ist zu groß (maximal 4 MB)." : null;
+  return "Die Sammlung ist zu groß (maximal 4 MB).";
 }

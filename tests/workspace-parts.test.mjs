@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { workspaceSchema } from "../lib/brain/model.ts";
 import { seedWorkspace } from "../lib/brain/seed.ts";
-import { changedRecords, joinWorkspace, MAX_RECORD_BYTES, splitWorkspace, workspaceSizeError } from "../lib/brain/workspace-parts.ts";
+import { changedRecords, joinWorkspace, MAX_RECORD_BYTES, MAX_WORKSPACE_BYTES, splitWorkspace, workspaceSizeError } from "../lib/brain/workspace-parts.ts";
 import { createSqliteStore } from "../lib/server/store-sqlite.ts";
 
 const at = new Date(0).toISOString();
@@ -20,19 +20,40 @@ const again = stored => workspaceSchema.parse(joinWorkspace(stored));
 
 test("a split collection comes back unchanged, byte for byte", () => {
   const workspace = base(), stored = splitWorkspace(workspace);
-  assert.deepEqual(Object.keys(stored.parts), ["scripts", "quizRuns"]);
-  assert.equal("scripts" in JSON.parse(stored.body).core, false);
+  assert.deepEqual(Object.keys(stored.parts), ["scripts", "quizRuns", "notes", "quizQuestions"]);
+  for (const key of Object.keys(stored.parts)) assert.equal(key in JSON.parse(stored.body).core, false);
   assert.equal(text(again(stored)), text(workspace));
   const without = base();
   delete without.scripts;
   const older = splitWorkspace(without);
-  assert.deepEqual(Object.keys(older.parts), ["quizRuns"], "A collection without Skripte stays without them.");
+  assert.deepEqual(Object.keys(older.parts), ["quizRuns", "notes", "quizQuestions"], "A collection without Skripte stays without them.");
   assert.equal(again(older).scripts, undefined);
 });
 
 test("a whole collection from before the split is read as it is, leftover parts are ignored", () => {
   const workspace = base();
   assert.equal(text(again({ body: text(workspace), parts: { scripts: "[]", quizRuns: "kaputt" } })), text(workspace));
+});
+
+test("the first confirmed write upgrades a two-part collection without losing notes or questions", async () => {
+  const workspace = base();
+  const { scripts, quizRuns, ...core } = workspace;
+  const parts = { scripts: text(scripts), quizRuns: text(quizRuns) };
+  const body = text({ format: 2, parts: Object.keys(parts), core });
+  const db = createSqliteStore(":memory:");
+  await db.createWorkspace("test", body);
+  await db.updateWorkspace("test", { parts }, 0);
+  const before = await db.getWorkspace("test");
+  assert.deepEqual(again(before), workspace);
+  const next = splitWorkspace(again(before));
+  const upgrade = changedRecords(before, next);
+  assert.deepEqual(Object.keys(upgrade.parts), ["notes", "quizQuestions"]);
+  assert.equal(await db.updateWorkspace("test", upgrade, 0), false);
+  assert.deepEqual(await db.getWorkspace("test"), before);
+  assert.equal(await db.updateWorkspace("test", upgrade, 1), true);
+  const after = await db.getWorkspace("test");
+  assert.deepEqual(after, { ...next, revision: 2 });
+  assert.equal(text(again(after)), text(workspace));
 });
 
 test("missing parts and unknown formats are refused, never replaced by empty lists", () => {
@@ -46,7 +67,11 @@ test("a save writes only the records it changed", () => {
   const workspace = base(), stored = splitWorkspace(workspace);
   assert.deepEqual(changedRecords(stored, splitWorkspace(workspace)), { parts: {} });
   const read = splitWorkspace({ ...workspace, notes: workspace.notes.map((note, index) => index ? note : { ...note, favorite: !note.favorite }) });
-  assert.deepEqual(changedRecords(stored, read), { body: read.body, parts: {} });
+  assert.deepEqual(changedRecords(stored, read), { parts: { notes: read.parts.notes } });
+  const questions = splitWorkspace({ ...workspace, quizQuestions: [...workspace.quizQuestions, { id: "changed" }] });
+  assert.deepEqual(changedRecords(stored, questions), { parts: { quizQuestions: questions.parts.quizQuestions } });
+  const progress = splitWorkspace({ ...workspace, cardReviewDays: [{ date: "2026-12-29", collectionId: null, reviewed: 1, known: 1 }] });
+  assert.deepEqual(changedRecords(stored, progress), { body: progress.body, parts: {} });
   const written = splitWorkspace({ ...workspace, scripts: [script("script-a", "Neu")] });
   assert.deepEqual(changedRecords(stored, written), { parts: { scripts: written.parts.scripts } });
   assert.deepEqual(changedRecords(undefined, stored), { body: stored.body, parts: stored.parts }, "Without a known state everything is written.");
@@ -65,7 +90,25 @@ test("every record has its own limit", () => {
   assert.equal(workspaceSizeError(heavy, size(heavy)), "Die Skripte sind zu groß (maximal 4 MB).");
   const full = { ...base() };
   full.notes = Array.from({ length: 60 }, (_, index) => ({ ...full.notes[0], id: "note-" + index, content: long }));
-  assert.equal(workspaceSizeError(full, size(full)), "Die Sammlung ist zu groß (maximal 4 MB).");
+  assert.equal(workspaceSizeError(full, size(full)), "Die Notizen sind zu groß (maximal 4 MB).");
+  const bank = { ...base(), quizQuestions: Array(60).fill(long) };
+  assert.equal(workspaceSizeError(bank, size(bank)), "Die Testfragen sind zu groß (maximal 4 MB).");
+  assert.equal(MAX_WORKSPACE_BYTES, 12_000_000);
+  assert.match(workspaceSizeError(roomy, MAX_WORKSPACE_BYTES + 1), /12 MB/);
+});
+
+test("the remaining core fits exactly at the UTF-8 byte limit with and without optional parts", () => {
+  for (const scripts of [undefined, [script()]]) {
+    const workspace = { ...base(), scripts, cards: ["ä😊"] };
+    const coreBytes = Buffer.byteLength(text(JSON.parse(splitWorkspace(workspace).body).core));
+    workspace.cards[0] += "x".repeat(MAX_RECORD_BYTES - coreBytes);
+    for (const expected of [null, "Die Sammlung ist zu groß (maximal 4 MB)."]) {
+      const size = Buffer.byteLength(text(workspace));
+      assert.equal(workspaceSizeError(workspace, size), expected);
+      assert.equal(workspaceSizeError(workspace, size, splitWorkspace(workspace)), expected);
+      workspace.cards[0] += "x";
+    }
+  }
 });
 
 test("the local store keeps body and parts of one revision together", async () => {

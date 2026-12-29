@@ -1,7 +1,7 @@
 import { getApiUser, sameOrigin } from "@/lib/server/auth";
 import { readWorkspace, readWorkspaceBody, readWorkspaceRevision, writeWorkspace } from "@/lib/brain/storage";
 import { workspaceSchema } from "@/lib/brain/model";
-import { MAX_WORKSPACE_BYTES, workspaceSizeError } from "@/lib/brain/workspace-parts";
+import { MAX_WORKSPACE_BYTES, splitWorkspace, workspaceSizeError } from "@/lib/brain/workspace-parts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { applyWorkspaceChanges, workspaceDeltaSchema } from "@/lib/brain/workspace-delta";
@@ -55,7 +55,8 @@ export async function PUT(request: Request) {
     const input = z.object({ revision: z.number().int().nonnegative(), workspace: workspaceSchema }).safeParse(JSON.parse(text));
     if (!input.success) return response({ error: input.error.issues[0]?.message ?? "Ungültige Daten." }, 400);
     const serialized = JSON.stringify(input.data.workspace);
-    const tooLarge = workspaceSizeError(input.data.workspace, Buffer.byteLength(serialized));
+    const stored = splitWorkspace(input.data.workspace);
+    const tooLarge = workspaceSizeError(input.data.workspace, Buffer.byteLength(serialized), stored);
     if (tooLarge) return response({ error: tooLarge }, 413);
     // Older clients do not know the script type. Never let them silently drop it.
     if (input.data.workspace.scripts === undefined) {
@@ -63,14 +64,14 @@ export async function PUT(request: Request) {
       if (current.revision !== input.data.revision) return response({ error: "Die Sammlung wurde inzwischen geändert. Lade den aktuellen Stand neu.", conflict: true }, 409);
       if (current.workspace.scripts?.length) return response({ error: "Diese Sammlung enthält Skripte. Lade die Anwendung neu, bevor du speicherst. Beim bewussten Wiederherstellen einer älteren Sicherung die aktuelle Importfunktion verwenden." }, 400);
     }
-    const saved = await writeWorkspace(user.userId, input.data.workspace, input.data.revision, serialized);
+    const saved = await writeWorkspace(user.userId, input.data.workspace, input.data.revision, serialized, stored);
     if (!saved) return conflictResponse();
     if (request.headers.get("prefer")?.split(",").some(preference => preference.trim().toLowerCase() === "return=minimal")) {
       return response({ revision: saved.revision }, 200, { "Preference-Applied": "return=minimal" });
     }
     return response(saved);
   } catch (error) {
-    if (error instanceof BodyTooLarge) return response({ error: "Die Sammlung ist zu groß (maximal 4 MB)." }, 413);
+    if (error instanceof BodyTooLarge) return response({ error: "Die gesamte Sammlung ist zu groß (maximal 12 MB)." }, 413);
     if (error instanceof InvalidEncoding) return response({ error: "Die komprimierten Daten sind beschädigt." }, 415);
     if (error instanceof SyntaxError) return response({ error: "Die Datei enthält kein gültiges JSON." }, 400);
     console.error("Workspace write failed", error);
@@ -96,14 +97,15 @@ export async function PATCH(request: Request) {
     const parsed = merged && workspaceSchema.safeParse(merged);
     if (!parsed?.success) return response({ error: "Die Änderung passt nicht zum gespeicherten Stand.", fallback: true }, 422);
     const serialized = JSON.stringify(parsed.data);
-    const tooLarge = workspaceSizeError(parsed.data, Buffer.byteLength(serialized));
+    const stored = splitWorkspace(parsed.data);
+    const tooLarge = workspaceSizeError(parsed.data, Buffer.byteLength(serialized), stored);
     if (tooLarge) return response({ error: tooLarge }, 413);
     if (createHash("sha256").update(serialized).digest("hex") !== sha256) return response({ error: "Die Änderung passt nicht zum gespeicherten Stand.", fallback: true }, 422);
-    const saved = await writeWorkspace(user.userId, parsed.data, revision, serialized);
+    const saved = await writeWorkspace(user.userId, parsed.data, revision, serialized, stored);
     if (!saved) return conflictResponse();
     return response({ revision: saved.revision });
   } catch (error) {
-    if (error instanceof BodyTooLarge) return response({ error: "Die Sammlung ist zu groß (maximal 4 MB)." }, 413);
+    if (error instanceof BodyTooLarge) return response({ error: "Die gesamte Sammlung ist zu groß (maximal 12 MB)." }, 413);
     if (error instanceof InvalidEncoding) return response({ error: "Die komprimierten Daten sind beschädigt." }, 415);
     if (error instanceof SyntaxError) return response({ error: "Ungültige Änderung.", fallback: true }, 422);
     console.error("Workspace patch failed", error);

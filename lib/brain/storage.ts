@@ -50,9 +50,9 @@ export async function readWorkspaceRevision(owner: string): Promise<number | nul
   return (await store()).getWorkspaceRevision(owner);
 }
 
-/** Writes a validated workspace; `serialized` saves a second JSON.stringify when the caller has it. */
-export async function writeWorkspace(owner: string, workspace: Workspace, revision: number, serialized = JSON.stringify(workspace)): Promise<Snapshot | null> {
-  const stored = splitWorkspace(workspace), known = cache.get(owner);
+/** Reuse the same JSON and records that passed the checksum and size checks. */
+export async function writeWorkspace(owner: string, workspace: Workspace, revision: number, serialized = JSON.stringify(workspace), stored = splitWorkspace(workspace)): Promise<Snapshot | null> {
+  const known = cache.get(owner);
   const saved = await (await store()).updateWorkspace(owner, changedRecords(known?.revision === revision ? known.stored : undefined, stored), revision);
   if (!saved) return null;
   remember(owner, { revision: revision + 1, workspace, serialized, stored });

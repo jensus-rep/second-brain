@@ -1,4 +1,4 @@
-import type { CardReviewDay, CardReviewEvent, Flashcard, QuizRun, Workspace } from "./model.ts";
+import { MAX_CARD_REVIEW_EVENTS, type CardReviewDay, type CardReviewEvent, type Flashcard, type QuizRun, type Workspace } from "./model.ts";
 import { collectionItems, learningCollections } from "./learning-collections.ts";
 import { comparableLearningRuns, runMatchesLearningCollection, selectCheckpointQuestions, type LearningAction, type LearningRecommendation } from "./learning-resume.ts";
 import { latestQuestionResults } from "./quiz-preparation.ts";
@@ -70,7 +70,7 @@ export function recordCardReview(workspace: Workspace, review: { collectionId: s
   };
   const events = workspace.cardReviewEvents ?? [];
   const duplicate = events.some(item => item.sessionId === event.sessionId && item.cardId === event.cardId && item.reviewedAt === event.reviewedAt);
-  return { ...result, cardReviewEvents: duplicate ? events : [...events, event].slice(-1500) };
+  return { ...result, cardReviewEvents: duplicate ? events : [...events, event].slice(-MAX_CARD_REVIEW_EVENTS) };
 }
 
 // Two deterministic 32-bit fingerprints detect ordinary wording edits in the

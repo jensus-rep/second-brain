@@ -32,7 +32,7 @@ async function verifyLocal(current) {
     assert.equal(row?.revision, current.revision, "API and local SQLite must match before writes.");
   } finally { db.close(); }
 }
-// The collection, the Skripte and the test runs are separate records under one revision.
+// The core and the large lists are separate records under one revision.
 function records() {
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
@@ -89,8 +89,9 @@ try {
   const started = await snapshot();
   assert.equal(started.workspace.flashcardSession.index, 0);
   const separate = records();
-  assert.deepEqual([separate.body.format, separate.body.parts], [2, ["scripts", "quizRuns"]]);
-  assert.ok(separate.body.core.cards.length === 40 && !("quizRuns" in separate.body.core) && !("scripts" in separate.body.core));
+  assert.deepEqual([separate.body.format, separate.body.parts], [2, ["scripts", "quizRuns", "notes", "quizQuestions"]]);
+  assert.equal(separate.body.core.cards.length, 40);
+  for (const key of separate.body.parts) assert.ok(!(key in separate.body.core));
 
   let release, arrived;
   const gate = new Promise(done => { release = done; });
@@ -120,11 +121,13 @@ try {
   assert.equal(saved.revision, started.revision + 2, "Ratings that queued up behind the first one share one write.");
   assert.equal(writes.length, 3);
   assert.ok(writes.every(item => item.method === "PATCH" && item.bytes < 8000), "Ratings upload only the changed cards.");
+  assert.equal(writes[2].body.changes.set.cardReviewEvents, undefined);
+  assert.deepEqual(writes[2].body.changes.appendCardReviews.map(event => event.cardId), cards.slice(1, 3).map(card => card.id));
   assert.deepEqual(saved.workspace.cardReviewEvents.map(event => event.cardId), cards.slice(0, 3).map(card => card.id));
   assert.equal(saved.workspace.flashcardSession.index, 3);
   assert.deepEqual(saved.workspace.cards.slice(0, 4).map(card => card.reviews), [1, 1, 1, 0]);
   assert.deepEqual(saved.workspace.cards.slice(0, 3).map(card => card.intervalDays), [1, 0, 1]);
-  assert.deepEqual(records().parts, separate.parts, "Ratings leave the records of Skripte and test runs alone.");
+  assert.deepEqual(records().parts, separate.parts, "Ratings leave all four large lists untouched.");
   assert.ok(records().at > separate.at);
   await verifyLocal(saved);
 

@@ -194,6 +194,7 @@ export const cardReviewDaySchema = z.object({
 }).superRefine((day, ctx) => {
   if (day.known > day.reviewed) ctx.addIssue({ code: "custom", path: ["known"], message: "Die sicheren Selbsteinschätzungen dürfen die Wiederholungen nicht übersteigen." });
 });
+export const MAX_CARD_REVIEW_EVENTS = 1500;
 export const cardReviewEventSchema = z.object({
   cardId: id, sessionId: id, collectionId: id.nullable(), noteId: id.nullable(),
   known: z.boolean(), reviewedAt: z.string().datetime(),
@@ -325,7 +326,7 @@ export const workspaceSchema = z.object({
   entryProgress: z.array(entryProgressSchema).max(1000).refine(rows => new Set(rows.map(row => row.id)).size === rows.length).optional(),
   guidedReading: z.object({ ids: z.array(id).min(1).max(1000), pathId: id.optional() }).optional(),
   cardReviewDays: z.array(cardReviewDaySchema).max(3000).optional(),
-  cardReviewEvents: z.array(cardReviewEventSchema).max(1500).optional(),
+  cardReviewEvents: z.array(cardReviewEventSchema).max(MAX_CARD_REVIEW_EVENTS).optional(),
   tutorCheckpointDecisions: z.array(tutorCheckpointDecisionSchema).max(300).optional(),
   thinking: thinkingSchema.optional(),
   lessonResults: z.array(lessonResultSchema).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length, "Jede Lektion hat nur ein Ergebnis.").optional(),

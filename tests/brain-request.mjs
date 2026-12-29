@@ -36,8 +36,8 @@ export function brainBody(request, interceptedWorkspace) {
   const raw = request.postDataBuffer() ?? Buffer.alloc(0);
   const body = JSON.parse((raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw).toString("utf8"));
   if (request.method() !== "PATCH") return body;
-  const { revision, set, items, unset } = body;
-  const changes = { set, items, unset };
+  const { revision, set, items, unset, appendCardReviews } = body;
+  const changes = { set, items, unset, appendCardReviews };
   const base = interceptedWorkspace ?? stored(revision);
   return { revision, changes, workspace: base ? applyWorkspaceChanges(base, changes) ?? undefined : undefined };
 }

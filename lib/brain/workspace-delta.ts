@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CARD_REVIEW_EVENTS } from "./model.ts";
 
 /**
  * A save that carries only what changed since the confirmed revision. Lists whose
@@ -12,6 +13,7 @@ export const workspaceDeltaSchema = z.object({
   set: z.record(z.string(), z.unknown()),
   items: z.record(z.string(), z.object({ items: z.array(z.unknown()), ids: z.array(z.string()).optional() })),
   unset: z.array(z.string()),
+  appendCardReviews: z.array(z.unknown()).min(1).max(MAX_CARD_REVIEW_EVENTS).optional(),
 });
 export type WorkspaceDelta = z.infer<typeof workspaceDeltaSchema>;
 type Changes = Omit<WorkspaceDelta, "revision" | "sha256">;
@@ -33,6 +35,16 @@ function uniqueIds(list: unknown[]): boolean {
   return true;
 }
 
+/** A batch of reviews can push older events off the front of the bounded history.
+ * Only send the suffix when all retained events are unchanged, in order. */
+function appendedReviews(old: unknown[], next: unknown[]): unknown[] | null {
+  const start = next.length === MAX_CARD_REVIEW_EVENTS ? old.indexOf(next[0]) : 0;
+  const retained = old.length - start;
+  if (start < 0 || !retained || retained >= next.length) return null;
+  for (let i = 0; i < retained; i++) if (old[start + i] !== next[i]) return null;
+  return next.slice(retained);
+}
+
 /** Compares by reference: updates copy what they change and keep everything else. */
 export function workspaceChanges(previous: object, next: object): Changes {
   const before = previous as Plain, after = next as Plain;
@@ -41,6 +53,10 @@ export function workspaceChanges(previous: object, next: object): Changes {
   for (const [key, value] of Object.entries(after)) {
     const old = before[key];
     if (value === undefined || value === old) continue;
+    if (key === "cardReviewEvents" && Array.isArray(old) && Array.isArray(value)) {
+      const appended = appendedReviews(old, value);
+      if (appended) { changes.appendCardReviews = appended; continue; }
+    }
     if (Array.isArray(value) && Array.isArray(old) && uniqueIds(value) && uniqueIds(old)) {
       const oldById = new Map(old.map(item => [idOf(item)!, item]));
       const items = value.filter(item => oldById.get(idOf(item)!) !== item);
@@ -73,6 +89,11 @@ export function applyWorkspaceChanges(current: object, changes: Changes): Plain 
   const keys = [...changes.unset, ...Object.keys(changes.set), ...Object.keys(changes.items)];
   if (keys.some(key => FORBIDDEN.has(key))) return null;
   const result: Plain = { ...base };
+  if (changes.appendCardReviews) {
+    const history = base.cardReviewEvents;
+    if (!Array.isArray(history) || keys.includes("cardReviewEvents")) return null;
+    result.cardReviewEvents = [...history, ...changes.appendCardReviews].slice(-MAX_CARD_REVIEW_EVENTS);
+  }
   for (const key of changes.unset) delete result[key];
   for (const [key, value] of Object.entries(changes.set)) result[key] = value;
   for (const [key, change] of Object.entries(changes.items)) {
