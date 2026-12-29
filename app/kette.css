@@ -12,6 +12,8 @@
   --flame: #ea580c;
   --flame-soft: #fff7ed;
   --accent-line: #ff6b35;
+  --accent-tint: color-mix(in srgb, var(--accent-line) 12%, white);
+  --accent-ink: #a6380a;
   --hue-teal: #0c8478;
   --hue-blue: #2557e8;
   --hue-violet: #8a2be2;

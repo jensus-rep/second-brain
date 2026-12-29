@@ -69,7 +69,8 @@ export function CardCount({ status: { cards, fresh, due } }: { status: CardStatu
 
 /** The more cards have been reviewed, the darker; the same scale as on the map. */
 export const shareColor = (share: number) => `color-mix(in srgb, var(--foreground) ${Math.round(share * 100)}%, var(--k-soft))`;
-export const isDarkShare = (share: number) => share > .45;
+// At 54% the rounded background mix needs white text on both the peach and grey scales.
+export const isDarkShare = (share: number) => Math.round(share * 100) >= 54;
 
 /** The first picture of an entry, with a document or its card count as fallback. */
 export function EntryThumb({ note, status }: { note: Note; status?: CardStatus }) {
