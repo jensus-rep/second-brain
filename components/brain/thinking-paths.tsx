@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { ThinkingFocus, Workspace } from "@/lib/brain/model";
+import type { Drill, Pattern, ThinkingFocus, Workspace } from "@/lib/brain/model";
 import { branchLevel, START_LEVEL, thinkingToday } from "@/lib/brain/thinking";
 import { BRANCHES } from "@/lib/brain/thinking-tools";
 import { plural } from "@/lib/brain/format";
@@ -20,7 +20,7 @@ const Drawing = ({ focus }: { focus: ThinkingFocus }) => <svg viewBox="0 0 100 4
 const level = (value: number) => `Stufe ${value.toLocaleString("de-DE")}`;
 
 /** The ways into the thinking training: mixed or one kind only. A tap starts its round, the open one goes on. */
-export function ThinkingPaths({ workspace, now, onStart }: { workspace: Workspace; now: number; onStart: (focus: ThinkingFocus) => void }) {
+export function ThinkingPaths({ workspace, now, onStart }: { workspace: Workspace; now: number; onStart: (focus: ThinkingFocus, pattern?: Pattern, drill?: Drill) => void }) {
   const { openRound, rounds } = thinkingToday(workspace, now);
   const paths = [{ id: "mix" as ThinkingFocus, title: "Gemischt", value: null as number | null }, ...BRANCHES.map(({ id, title }) => { const { level: value, practised } = branchLevel(workspace.thinking, id); return { id: id as ThinkingFocus, title, value: practised ? value : null }; })];
   return <section aria-labelledby="sb-thinking-title">
@@ -31,5 +31,13 @@ export function ThinkingPaths({ workspace, now, onStart }: { workspace: Workspac
         <Drawing focus={id} /><span><strong>{title}</strong><small>{state}</small></span>
         {id !== "mix" && <span className="sb-share" aria-hidden="true"><i style={{ width: `${(value ?? START_LEVEL) * 10}%` }} /></span>}
       </button></li>; })}</ul>
+      {!openRound && <div className="training-shortcuts">
+      <button type="button" onClick={() => onStart("muster", undefined, "bilder")}>
+        <strong>Bilder kombinieren</strong><small>6 Regeln bis zur Spiegelung</small>
+      </button>
+      <button type="button" onClick={() => onStart("mathe", undefined, "schnellrechnen")}>
+        <strong>Schnellrechnen</strong><small>6 Strategien im Wechsel</small>
+      </button>
+    </div>}
   </section>;
 }

@@ -269,6 +269,10 @@ export const THINKING_FAMILIES = ["zahlenreihen", "buchstaben", "matrizen", "sch
 export const THINKING_FOCUS = ["mix", "muster", "logik", "mathe", "sozial"] as const;
 export const PATTERNS = ["zahlenreihen", "buchstaben", "matrizen", "ausreisser"] as const;
 export type Pattern = (typeof PATTERNS)[number];
+export const METHODS = ["ausgleich", "halbieren", "viertel", "prozent", "mitte", "quadrat"] as const;
+export type Method = (typeof METHODS)[number];
+export const DRILLS = ["bilder", "schnellrechnen", ...METHODS] as const;
+export type Drill = (typeof DRILLS)[number];
 const thinkingFamily = z.enum(THINKING_FAMILIES);
 export const thinkingSchema = z.object({
   levels: z.array(z.object({
@@ -284,6 +288,7 @@ export const thinkingSchema = z.object({
   round: z.object({
     id, date: calendarDate, focus: z.enum(THINKING_FOCUS), timed: z.boolean(),
     pattern: z.enum(PATTERNS).optional(),
+    drill: z.enum(DRILLS).optional(),
     total: z.number().int().min(1).max(12), answered: z.number().int().min(0), correct: z.number().int().min(0), startedAt: z.string().datetime(),
   }).nullable(),
 }).superRefine((value, ctx) => {

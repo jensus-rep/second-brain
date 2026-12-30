@@ -1,4 +1,7 @@
 /* Prozesskette: white ground, near-black ink, Geist. Colour only carries meaning: the kind of a term, right and wrong. Loaded last. */
+.quick-example { padding: 16px; border-radius: 14px; background: var(--accent-tint); }
+.quick-example h3 { margin-bottom: 6px; font-size: 14px; font-weight: 650; color: var(--accent-ink); }
+.quick-source { display: block; padding: 10px 0; color: var(--muted-foreground); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 :root {
   --k-soft: #f4f4f5;
   --k-line: #dcdce1;

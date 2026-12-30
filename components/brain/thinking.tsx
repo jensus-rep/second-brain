@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { PATTERNS, type Pattern, type ThinkingFocus, type Workspace } from "@/lib/brain/model";
+import { METHOD_NAMES, methodTask } from "@/lib/brain/mental-methods";
+import { PICTURE_RULES, picturePattern } from "@/lib/brain/picture-patterns";
+import { METHODS, type Drill, PATTERNS, type Pattern, type ThinkingFocus, type Workspace } from "@/lib/brain/model";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { FAMILY_INFO, answerText, type ChoiceOption, type ThinkingTask } from "@/lib/brain/thinking-core";
 import { BRANCHES, THINKING_TOOLS, toolById, type ThinkingBranch } from "@/lib/brain/thinking-tools";
@@ -57,6 +59,16 @@ function Visual({ task, reveal, hint }: { task: ThinkingTask; reveal: boolean; h
   </div>;
 }
 
+function PictureSolution({ task }: { task: ThinkingTask }) {
+  const part = task.composition;
+  if (!part) return null;
+  return <figure className="picture-solution">
+    <figcaption>{part.operation}</figcaption>
+    <div><FigureSvg figure={part.first} size={62} /><span>und</span><FigureSvg figure={part.second} size={62} />
+      <ArrowRight size={17} aria-label="ergibt" /><FigureSvg figure={part.result} size={62} /></div>
+  </figure>;
+}
+
 function OptionContent({ option, index }: { option: ChoiceOption; index: number }) {
   return <>{option.figure ? <FigureSvg figure={option.figure} size={64} /> : null}<span className="thinking-option-key" aria-hidden="true">{LETTERS[index]}</span>{option.text && <span className="thinking-option-text">{option.text}</span>}</>;
 }
@@ -84,6 +96,7 @@ export function TaskView({ workspace, head, onAnswer, onPause, onFinished }: {
   const shownAt = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const taskRef = useRef<HTMLElement>(null);
   const task = feedback?.task ?? liveTask;
   // The next task is ready while the feedback is still open; its clock starts when it is shown.
   const shownTaskId = feedback ? null : liveTask?.id;
@@ -91,6 +104,7 @@ export function TaskView({ workspace, head, onAnswer, onPause, onFinished }: {
   useEffect(() => {
     if (!shownTaskId) return;
     shownAt.current = clock();
+    if (taskRef.current && taskRef.current.getBoundingClientRect().top < 0) taskRef.current.scrollIntoView({ block: "start" });
     queueMicrotask(() => { setElapsed(0); inputRef.current?.focus({ preventScroll: true }); });
   }, [shownTaskId]);
 
@@ -155,7 +169,7 @@ export function TaskView({ workspace, head, onAnswer, onPause, onFinished }: {
   const timer = round.timed && !feedback && <span className={"thinking-timer" + (remaining <= 10 ? " is-low" : "")} role="timer" aria-label={`Noch ${remaining} Sekunden`}><Timer size={15} aria-hidden="true" />{remaining} s</span>;
   const family = <span className="thinking-family">{info.title} · Stufe {task.level}</span>;
   const nextButton = outcome && <Button ref={nextRef} className="thinking-next" onClick={next}>{outcome.finished && !head ? "Zur Auswertung" : "Weiter"}<ArrowRight size={16} /></Button>;
-  return <section className="thinking-task" aria-label="Denkaufgabe">
+  return <section ref={taskRef} className="thinking-task" aria-label="Denkaufgabe">
     {head ? <>{head(answered, position, round.total, timer)}{family}</> : <header className="thinking-task-head">
       <div className="thinking-task-meta">{family}
         <ol className="thinking-dots" aria-label={`Aufgabe ${position} von ${round.total}`}>{Array.from({ length: round.total }, (_, index) =>
@@ -187,6 +201,7 @@ export function TaskView({ workspace, head, onAnswer, onPause, onFinished }: {
           {outcome.levelAfter > outcome.levelBefore ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}Stufe {outcome.levelAfter}</span>}
       </div>
       <ol className="thinking-steps">{task.steps.map(step => <li key={step}>{step}</li>)}</ol>
+      <PictureSolution task={task} />
       <ToolChips ids={task.tools} />
       {outcome.newTools.length > 0 && <p className="thinking-new-tools"><Sparkles size={14} aria-hidden="true" />Neu entdeckt: {outcome.newTools.map(id => toolById.get(id)?.title).join(", ")}</p>}
       {!head && nextButton}
@@ -275,13 +290,13 @@ export function useThinkingPlay(confirmed: Workspace, save: SaveWorkspace) {
     setPlaying(true);
   }
   /** Goes on with the open round of today, otherwise starts a new one. With `only` an open round of another kind makes room. */
-  function start(focus: ThinkingFocus = "mix", timed = false, only = false, pattern?: Pattern) {
+  function start(focus: ThinkingFocus = "mix", timed = false, only = false, pattern?: Pattern, drill?: Drill) {
     const open = thinkingToday(workspace, clock()).openRound;
     if (open && !(only && open.focus !== focus)) { resume(); return; }
-    const step: PendingThinkingStep = { kind: "start", id: crypto.randomUUID(), focus, timed, pattern, at: new Date(), replace: !!open };
+    const step: PendingThinkingStep = { kind: "start", id: crypto.randomUUID(), focus, timed, pattern, drill, at: new Date(), replace: !!open };
     before.current = reached();
     setOutcomes([]); setSummary(null); setPlaying(true);
-    store(step, current => startThinkingRound(current, step.id, step.focus, step.timed, step.at, step.replace, step.pattern), () => {
+    store(step, current => startThinkingRound(current, step.id, step.focus, step.timed, step.at, step.replace, step.pattern, step.drill), () => {
       setPlaying(false);
       toast.error("Die Runde konnte nicht gestartet werden. Bitte versuche es noch einmal.", { id: "thinking-unsaved" });
     });
@@ -303,13 +318,16 @@ export function useThinkingPlay(confirmed: Workspace, save: SaveWorkspace) {
   return { workspace, active: playing && !summary, summary, attempt, start, resume, answer, pause, finished };
 }
 
-function PatternExample({ pattern }: { pattern?: Pattern }) {
+type PatternChoiceId = Pattern | "bilder";
+function PatternExample({ pattern }: { pattern?: PatternChoiceId }) {
   const [index, setIndex] = useState(0);
   const [reveal, setReveal] = useState(false);
   const family = pattern ?? PATTERNS[index % PATTERNS.length];
   const turn = pattern ? index : Math.floor(index / PATTERNS.length);
   const seed = "example-" + family + "-" + turn;
-  const task = useMemo(() => family === "buchstaben"
+  const task = useMemo(() => family === "bilder"
+    ? picturePattern(seed, 3, PICTURE_RULES[turn % PICTURE_RULES.length])
+    : family === "buchstaben"
     ? indexSeriesTask(seed, 2 + turn % 5, (["number", "gap", "mirror", "letter"] as const)[turn % 4])
     : generateTask(family, 2 + turn % 6, seed), [family, seed, turn]);
   const choice = task.answer.kind === "choice" ? task.answer : null;
@@ -319,35 +337,69 @@ function PatternExample({ pattern }: { pattern?: Pattern }) {
     {family === "ausreisser" && choice && <div className="example-figures">
       {choice.options.map((option, i) => <span key={option.id} className={reveal && choice.correct === option.id ? "is-answer" : ""}><OptionContent option={option} index={i} /></span>)}
     </div>}
+    {reveal && <PictureSolution task={task} />}
     {reveal && <ol className="thinking-steps">{task.steps.map(step => <li key={step}>{step}</li>)}</ol>}
     <div><button type="button" className="sb-text-button" aria-expanded={reveal} onClick={() => setReveal(!reveal)}>{reveal ? "Lösung ausblenden" : "Lösung zeigen"}</button>
       <button type="button" className="sb-text-button" onClick={() => { setIndex(index + 1); setReveal(false); }}>Nächstes Beispiel</button></div>
   </div>;
 }
 
-function PatternChoice({ value, change }: { value?: Pattern; change: (value?: Pattern) => void }) {
+function PatternChoice({ value, change }: { value?: PatternChoiceId; change: (value?: PatternChoiceId) => void }) {
   const [example, setExample] = useState(false);
   return <div className="pattern-choice">
     <label>Muster auswählen
-      <select value={value ?? ""} onChange={event => change(PATTERNS.find(id => id === event.target.value))}>
+      <select value={value ?? ""} onChange={event => change(event.target.value === "bilder" ? "bilder" : PATTERNS.find(id => id === event.target.value))}>
         <option value="">Alle Muster im Wechsel</option>
+        <option value="bilder">Bilder kombinieren · 6 Regeln</option>
         {PATTERNS.map(id => <option key={id} value={id}>{id === "buchstaben" ? "Buchstaben & Stellen" : FAMILY_INFO[id].title}</option>)}
       </select>
     </label>
     <button type="button" className="sb-text-button" aria-expanded={example} onClick={() => setExample(!example)}>{example ? "Beispiel schließen" : "Beispiel ohne Wertung"}</button>
+    {value === "bilder" && <p className="drill-intro">Zwei Bilder ergeben ein drittes. Beginne mit Überlagern und Schnittmengen. Am Ende kommen Drehen und Spiegeln dazu.</p>}
     {example && <PatternExample key={value ?? "all"} pattern={value} />}
   </div>;
 }
 
-export function ThinkingTraining({ workspace: confirmed, save, saving, now, begin, initialPattern, onBegun, onBack, onStudyChange }: {
+type Arithmetic = Exclude<Drill, "bilder">;
+const drillTitle = (drill: Drill) => drill === "bilder" ? "Bilder kombinieren" : drill === "schnellrechnen" ? "Schnellrechnen" : METHOD_NAMES[drill];
+
+function MethodChoice({ value, change }: { value?: Arithmetic; change: (method?: Arithmetic) => void }) {
+  const [index, setIndex] = useState(0);
+  const method = value && value !== "schnellrechnen" ? value : METHODS[index % METHODS.length];
+  const example = methodTask("preview-" + index, 2, method, index, "preview-" + Math.floor(index / 6));
+  return <div className="pattern-choice">
+    <label>Rechenstrategie
+      <select value={value ?? ""} onChange={event => {
+        setIndex(0);
+        change(event.target.value === "schnellrechnen" ? "schnellrechnen" : METHODS.find(id => id === event.target.value));
+      }}>
+        <option value="">Alle Matheaufgaben</option>
+        <option value="schnellrechnen">Alle 6 Rechenstrategien</option>
+        {METHODS.map(id => <option key={id} value={id}>{METHOD_NAMES[id]}</option>)}
+      </select>
+    </label>
+    {value && <div className="method-example">
+      <small>{METHOD_NAMES[method]}</small><strong>{example.prompt} = {answerText(example)}</strong>
+      <p>{example.hint}</p>
+      <ol className="thinking-steps">{example.steps.map(step => <li key={step}>{step}</li>)}</ol>
+      <button type="button" className="sb-text-button" onClick={() => setIndex(index + 1)}>Nächstes Beispiel</button>
+    </div>}
+  </div>;
+}
+
+export function ThinkingTraining({ workspace: confirmed, save, saving, now, begin, initialPattern, initialDrill, onBegun, onBack, onStudyChange }: {
   workspace: Workspace; save: SaveWorkspace; saving: boolean; now: number;
   /** The kind of round to start with, chosen before the training was opened. */
-  begin?: ThinkingFocus; initialPattern?: Pattern; onBegun: () => void; onBack: () => void; onStudyChange: (active: boolean) => void;
+  begin?: ThinkingFocus; initialPattern?: Pattern; initialDrill?: Drill; onBegun: () => void; onBack: () => void; onStudyChange: (active: boolean) => void;
 }) {
   const [focus, setFocus] = useState<ThinkingFocus>(begin ?? confirmed.thinking?.round?.focus ?? "mix");
   const [timed, setTimed] = useState(false);
   const [spelling, setSpelling] = useState<AlphabetMode | null>(null);
-  const [pattern, setPattern] = useState<Pattern | undefined>(initialPattern ?? confirmed.thinking?.round?.pattern);
+  const chosen = initialDrill ?? confirmed.thinking?.round?.drill;
+  const [kind, setKind] = useState<PatternChoiceId | undefined>(chosen === "bilder" ? "bilder" : initialPattern ?? confirmed.thinking?.round?.pattern);
+  const [method, setMethod] = useState<Arithmetic | undefined>(chosen === "bilder" ? undefined : chosen);
+  const pattern = focus === "muster" && kind !== "bilder" ? kind : undefined;
+  const drill = focus === "mathe" ? method : focus === "muster" && kind === "bilder" ? "bilder" : undefined;
   const { workspace, active, summary, attempt, start, resume, answer, pause, finished } = useThinkingPlay(confirmed, save);
   const today = thinkingToday(workspace, now);
   const round = today.openRound;
@@ -356,14 +408,14 @@ export function ThinkingTraining({ workspace: confirmed, save, saving, now, begi
   useEffect(() => {
     if (!begin) return;
     let current = true;
-    queueMicrotask(() => { if (current) { onBegun(); start(begin, false, true, initialPattern); } });
+    queueMicrotask(() => { if (current) { onBegun(); start(begin, false, true, initialPattern, initialDrill); } });
     return () => { current = false; };
-  }, [begin, initialPattern, onBegun, start]);
+  }, [begin, initialPattern, initialDrill, onBegun, start]);
   // Nothing of the overview flashes up on the way into a round.
   if (begin) return null;
 
   if (spelling) return <div className="thinking-view"><AlphabetRound mode={spelling} workspace={workspace} save={save} onClose={() => setSpelling(null)} /></div>;
-  if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} onAgain={() => start(focus, timed, false, pattern)} onBack={onBack} /></div>;
+  if (summary) return <div className="thinking-view"><RoundSummary workspace={workspace} summary={summary} now={now} onAgain={() => start(focus, timed, false, pattern, drill)} onBack={onBack} /></div>;
   if (active) return <div className="thinking-view"><TaskView key={attempt} workspace={workspace} onAnswer={answer} onPause={pause} onFinished={finished} /></div>;
   const total = focus === "sozial" ? SOCIAL_ROUND_TASKS : ROUND_TASKS;
   return <div className="thinking-view">
@@ -373,6 +425,7 @@ export function ThinkingTraining({ workspace: confirmed, save, saving, now, begi
         <h2>{round ? `Deine Runde wartet (${round.answered} von ${round.total})` : "Trainiere Muster, Logik und Zahlen"}</h2>
         <p>Die Aufgaben passen sich an: Triffst du sicher, wird es schwerer, sonst leichter. Nach jeder Aufgabe erfährst du, nach welcher Regel sie gebaut ist.</p>
         {today.rounds > 0 && <p className="thinking-today-status"><Check size={14} aria-hidden="true" />Heute {today.rounds} {today.rounds === 1 ? "Runde" : "Runden"}, {today.solved} von {today.tasks} richtig</p>}
+        {round?.drill && <p>Schwerpunkt · {drillTitle(round.drill)}</p>}
         {round?.pattern && <p>Schwerpunkt · {FAMILY_INFO[round.pattern].title}</p>}
         {round ? <div className="thinking-start-actions">
           <Button onClick={resume}><Play size={16} />Weitermachen</Button>
@@ -380,14 +433,15 @@ export function ThinkingTraining({ workspace: confirmed, save, saving, now, begi
         </div> : <>
           <div className="thinking-focus" role="radiogroup" aria-label="Schwerpunkt">{FOCUS.map(item =>
             <button key={item.id} type="button" role="radio" aria-checked={focus === item.id} className={focus === item.id ? "is-active" : undefined} onClick={() => setFocus(item.id)}>{item.label}</button>)}</div>
-          {focus === "muster" && <PatternChoice value={pattern} change={setPattern} />}
+          {focus === "muster" && <PatternChoice value={kind} change={setKind} />}
+          {focus === "mathe" && <MethodChoice value={method} change={setMethod} />}
           <label className="thinking-timed"><Switch checked={timed} onCheckedChange={setTimed} />Mit Zeitlimit, wie im echten Test</label>
-          <div className="thinking-start-actions"><Button onClick={() => start(focus, timed, false, pattern)}><Play size={16} />Runde starten · {total} Aufgaben</Button></div>
+          <div className="thinking-start-actions"><Button onClick={() => start(focus, timed, false, pattern, drill)}><Play size={16} />Runde starten · {total} Aufgaben</Button></div>
         </>}
       </div>
     </section>
     <section className="thinking-branches" aria-label="Deine Stufen">{BRANCHES.map(branch => <BranchCard key={branch.id} workspace={workspace} branch={branch.id} />)}</section>
-    <AlphabetCard items={workspace.alphabet} onStart={setSpelling} />
+    <AlphabetCard workspace={workspace} save={save} onStart={setSpelling} />
     <ToolLibrary workspace={workspace} />
   </div>;
 }

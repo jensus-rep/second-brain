@@ -1,4 +1,4 @@
-import type { Figure } from "@/lib/brain/thinking-core";
+import type { Figure, PuzzleImage, TileImage } from "@/lib/brain/thinking-core";
 
 const FILL = { leer: "#ffffff", grau: "#9aa3b2", voll: "#1f2633" } as const;
 const NAMES = { kreis: "Kreis", quadrat: "Quadrat", dreieck: "Dreieck" } as const;
@@ -24,7 +24,21 @@ export function figureLabel(figure: Figure) {
   return figure.side ? `${base}, Markierung ${figure.side}` : base;
 }
 
-export function FigureSvg({ figure, size = 72 }: { figure: Figure; size?: number }) {
+function Tiles({ image, size }: { image: TileImage; size: number }) {
+  const cells = Array.from({ length: 9 }, (_, i) => !!(image.mask & (1 << i)));
+  const label = ["Oben", "Mitte", "Unten"].map((row, i) => row + " " +
+    (["links", "mittig", "rechts"].filter((_, j) => cells[i * 3 + j]).join(", ") || "frei")).join(". ");
+  return <svg viewBox="0 0 100 100" width={size} height={size} className="thinking-figure" role="img" aria-label={label}>
+    {cells.map((on, i) => <g key={i} transform={`translate(${20 + i % 3 * 30} ${20 + Math.floor(i / 3) * 30})`}
+      fill={on ? "#1f2633" : "#eef0f3"} stroke={on ? "#1f2633" : "#c4c4cc"} strokeWidth={1.5}>
+      {image.style === "kreise" ? <circle r={11} /> : image.style === "rauten" ? <path d="M0 -13L13 0 0 13 -13 0Z" />
+        : <rect x={-12} y={-12} width={24} height={24} rx={4} />}
+    </g>)}
+  </svg>;
+}
+
+export function FigureSvg({ figure, size = 72 }: { figure: PuzzleImage; size?: number }) {
+  if ("mask" in figure) return <Tiles image={figure} size={size} />;
   return <svg viewBox="0 0 100 100" width={size} height={size} role="img" aria-label={figureLabel(figure)} className="thinking-figure">
     {figure.side && <rect x={SIDE[figure.side][0]} y={SIDE[figure.side][1]} width={SIDE[figure.side][2]} height={SIDE[figure.side][3]} rx={3} className="thinking-figure-mark" />}
     {positions(figure.count).map(([x, y, r], index) => <Shape key={index} shape={figure.shape} x={x} y={y} r={r} fill={FILL[figure.fill]} />)}

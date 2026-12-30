@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import type { AlphabetItem, Workspace } from "@/lib/brain/model";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { thinkingToday } from "@/lib/brain/thinking";
+import { ALPHABET_LESSONS, letterAt } from "@/lib/brain/alphabet";
 import { ALPHABET, ANCHORS, FAST_SECONDS, SOLID, bridge, judge, letterStrength, alphabetToday, planTraining, type AlphabetMode, prompt, recordAlphabet, repeatMissed, solidLetters, solution, type AlphabetAnswer } from "@/lib/brain/alphabet";
 
 const clock = () => performance.now();
@@ -36,6 +37,41 @@ function Directions({ items, onStart }: ModesProps) {
   </div>;
 }
 
+function AlphabetPack({ workspace, save }: { workspace: Workspace; save: SaveWorkspace }) {
+  const [lesson, setLesson] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const progress = ALPHABET_LESSONS.map(({ positions }) => positions.filter(n => (letterStrength(workspace.alphabet, n) ?? 0) > 0).length);
+  const next = ALPHABET_LESSONS.findIndex(({ positions }, i) => progress[i] < positions.length);
+  const index = lesson ?? 0, selected = ALPHABET_LESSONS[index], last = index === ALPHABET_LESSONS.length - 1;
+  const close = () => { setLesson(null); setPlaying(false); };
+  return <Dialog open={lesson !== null} onOpenChange={open => { if (!open) close(); }}>
+    <Button className="alphabet-pack-start" onClick={() => setLesson(next < 0 ? ALPHABET_LESSONS.length - 1 : next)}>
+      Lernpaket · Alphabet A–Z <ArrowRight size={16} />
+    </Button>
+    <DialogContent className="lesson-window" showCloseButton={false}>
+      <DialogTitle className="sr-only">Lernpaket Alphabet</DialogTitle>
+      <DialogDescription className="sr-only">Buchstaben und ihre Stellen von 1 bis 26</DialogDescription>
+      <div className="thinking-view">
+        {playing ? <AlphabetRound workspace={workspace} save={save} mode={selected} onClose={() => setPlaying(false)} />
+          : <section className="alphabet-pack">
+            <header><span>Lernpaket · Alphabet</span><Button variant="ghost" onClick={close}>Schließen</Button></header>
+            <h2>Welcher Buchstabe hat welche Nummer?</h2>
+            <p>A ist 1, Z ist 26. Lerne zuerst die fünf Merkstellen. Danach übst du jeden Abschnitt in beide Richtungen.</p>
+            <div className="alphabet-lessons" role="group" aria-label="Abschnitt wählen">{ALPHABET_LESSONS.map(({ title, positions }, i) =>
+              <button type="button" key={title} aria-pressed={i === index} onClick={() => setLesson(i)}>
+                {title}<small>{progress[i]} von {positions.length} in beiden Richtungen</small>
+              </button>)}</div>
+            <h3>{selected.title}</h3>
+            {!last && <ol className="alphabet-strip">{selected.positions.map(n =>
+              <li key={n} className={ANCHORS.includes(n) ? "is-anchor" : undefined}><strong>{letterAt(n)}</strong>{n}</li>)}</ol>}
+            <p>{selected.tip}</p>
+            <Button className="sb-big" onClick={() => setPlaying(true)}>{last ? "Test starten" : "Jetzt üben"} · {selected.positions.length * 2} Fragen <ArrowRight size={16} /></Button>
+          </section>}
+      </div>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function AlphabetToday({ workspace, now, save, onPatterns }: { workspace: Workspace; now: number; save: SaveWorkspace; onPatterns: () => void }) {
   const [mode, setMode] = useState<AlphabetMode | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,6 +86,7 @@ export function AlphabetToday({ workspace, now, save, onPatterns }: { workspace:
   return <section className="alphabet-today" aria-label="Alphabet trainieren">
     <div><h2>Alphabet mit Stellen</h2>
       <p>{solidLetters(workspace.alphabet)} von 26 sitzen · Heute {done} von {total}</p>
+      <AlphabetPack workspace={workspace} save={save} />
       <label><Switch checked={!!workspace.alphabetDaily} disabled={busy} onCheckedChange={toggle} />Im Tagespaket · 3 je Richtung</label>
     </div>
     <div className="alphabet-launch">
@@ -68,10 +105,12 @@ export function AlphabetToday({ workspace, now, save, onPatterns }: { workspace:
   </section>;
 }
 
-export function AlphabetCard({ items, onStart }: ModesProps) {
+export function AlphabetCard({ workspace, save, onStart }: Pick<ModesProps, "onStart"> & { workspace: Workspace; save: SaveWorkspace }) {
+  const items = workspace.alphabet;
   return <section className="alphabet-card" aria-labelledby="alphabet-title">
     <header><div><h2 id="alphabet-title">Alphabet mit Stellen</h2><p>{solidLetters(items)} von 26 sitzen</p></div>
       <Button onClick={() => onStart("mix")}><Play size={16} />Üben · 1 Min.</Button></header>
+    <AlphabetPack workspace={workspace} save={save} />
     <Directions items={items} onStart={onStart} />
     <Letters items={items} />
   </section>;

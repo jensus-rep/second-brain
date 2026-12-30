@@ -67,7 +67,16 @@ export function planAlphabet(items: AlphabetItem[] = [], seed: string, now = new
   return WAYS.flatMap(way => planWay(items, way, rng, today));
 }
 
-export type AlphabetMode = "mix" | AlphabetWay | "weak" | "daily";
+export const ALPHABET_LESSONS = [
+  { title: "Merkstellen", positions: ANCHORS, tip: "Merke dir jeden fünften Buchstaben. Von diesen fünf Punkten aus erreichst du die Nachbarn in wenigen Schritten." },
+  { title: "A – E", positions: [1, 2, 3, 4, 5], tip: "A ist 1. Vom E an Stelle 5 gehst du für D einen Schritt zurück." },
+  { title: "F – J", positions: [6, 7, 8, 9, 10], tip: "F folgt auf E und ist 6. Vor dem J an Stelle 10 steht I an Stelle 9." },
+  { title: "K – O", positions: [11, 12, 13, 14, 15], tip: "M ist 13 und beendet die erste Hälfte. Von O an Stelle 15 sind es zwei Schritte zurück zu M." },
+  { title: "P – T", positions: [16, 17, 18, 19, 20], tip: "P folgt auf O und ist 16. Gehe von T an Stelle 20 zwei Schritte zurück zu R." },
+  { title: "U – Z", positions: [21, 22, 23, 24, 25, 26], tip: "U folgt auf T und ist 21. Am Ende stehen X, Y und Z an den Stellen 24, 25 und 26." },
+  { title: "Abschlusstest", positions: [...ALPHABET].map((_, i) => i + 1), tip: "Alle 26 Buchstaben in beiden Richtungen. Versuche, jede Antwort in drei Sekunden abzurufen. Du hast so viel Zeit, wie du brauchst." },
+];
+export type AlphabetMode = "mix" | AlphabetWay | "weak" | "daily" | { positions: number[] };
 const DAILY_PER_WAY = 3;
 
 /** Count distinct prompts, including practice outside the daily package. */
@@ -80,6 +89,12 @@ export function alphabetToday(items: AlphabetItem[] = [], now: number) {
 }
 
 export function planTraining(items: AlphabetItem[] = [], seed: string, mode: AlphabetMode, now = new Date()): AlphabetQuestion[] {
+  if (typeof mode === "object") {
+    const rng = createRng(seed);
+    const first = rng.shuffle(mode.positions), second = rng.shuffle(mode.positions);
+    if (second[0] === first.at(-1)) second.reverse();
+    return WAYS.flatMap((way, i) => (i ? second : first).map(n => ({ n, way })));
+  }
   if (mode === "mix" || mode === "zahl" || mode === "buchstabe") {
     return planAlphabet(items, seed, now).filter(q => mode === "mix" || mode === q.way);
   }

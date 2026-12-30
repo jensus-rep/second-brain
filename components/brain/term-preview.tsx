@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { buildGlossary, noteSection, noteTerms, noteVisuals, preferredVisual, sameTerm, splitNoteTitle } from "@/lib/brain/glossary";
 import { noteExcerpt } from "@/lib/brain/media";
+import { quickTerms, withQuickTerms } from "@/lib/brain/quick-glossary";
 import type { Note, Topic } from "@/lib/brain/model";
 import { getTopicPathLabel } from "@/lib/brain/topics";
 import { GlossaryContext, MentionQuote, type GlossaryApi, type Mention } from "./glossary-context";
@@ -20,8 +21,8 @@ const MAX_RELATED = 8;
 export function GlossaryProvider({ notes, topics, onOpenNote, children }: { notes: Note[]; topics: Topic[]; onOpenNote?: (id: string) => void; children: ReactNode }) {
   // Saving a card review replaces the notes array; links only depend on titles and terms.
   const sources = JSON.stringify(notes.filter(note => !note.archived).map(note => [note.id, note.title, note.terms ?? []]));
-  const glossary = useMemo(() => buildGlossary((JSON.parse(sources) as [string, string, string[]][])
-    .map(([id, title, terms]) => ({ id, title, terms, archived: false }))), [sources]);
+  const glossary = useMemo(() => withQuickTerms(buildGlossary((JSON.parse(sources) as [string, string, string[]][])
+    .map(([id, title, terms]) => ({ id, title, terms, archived: false })))), [sources]);
   const notesById = useMemo(() => new Map(notes.filter(note => !note.archived).map(note => [note.id, note])), [notes]);
   const [trail, setTrail] = useState<Visit[]>([]);
   // Without a dialog trigger, focus has to return to the term that opened the preview.
@@ -38,16 +39,30 @@ export function GlossaryProvider({ notes, topics, onOpenNote, children }: { note
   const preview = useMemo<GlossaryApi>(() => ({ glossary, open: follow }), [glossary, follow]);
   const visit = trail.at(-1);
   const note = visit ? notesById.get(visit.noteId) : undefined;
+  const quick = visit && !note ? quickTerms.get(visit.noteId) : undefined;
   const previous = trail.length > 1 ? trail[trail.length - 2] : undefined;
   return <GlossaryContext.Provider value={learning}>
     {children}
-    <Dialog open={!!note} onOpenChange={isOpen => { if (!isOpen) close(); }}>
-      {note && visit && <DialogContent className="term-preview" onEscapeKeyDown={event => { if (document.querySelector(".lightbox")) event.preventDefault(); }}
+    <Dialog open={!!note || !!quick} onOpenChange={isOpen => { if (!isOpen) close(); }}>
+      {(note || quick) && visit && <DialogContent className="term-preview" onEscapeKeyDown={event => { if (document.querySelector(".lightbox")) event.preventDefault(); }}
         onCloseAutoFocus={event => { event.preventDefault(); origin.current?.focus({ preventScroll: true }); origin.current = null; }}>
         <GlossaryContext.Provider value={preview}>
-          <TermPreview key={trail.length + ":" + note.id + ":" + visit.term} note={note} term={visit.term} topics={topics} notesById={notesById}
+          {quick && <div className="term-preview-body" key={visit.noteId}>
+            <header className="term-preview-header">
+              {previous && <Button variant="ghost" size="sm" className="term-preview-back" onClick={() => setTrail(current => current.slice(0, -1))}><ArrowLeft size={15} />Zurück zu {previous.term}</Button>}
+              <span className="eyebrow">Kurz erklärt</span>
+              <DialogTitle className="term-preview-title">{quick.name}</DialogTitle>
+            </header>
+            <DialogDescription asChild><div className="term-preview-summary">
+              <Markdown content={quick.meaning} linkTerms skipTermNoteId={visit.noteId} />
+            </div></DialogDescription>
+            <section className="quick-example"><h3>Beispiel</h3><Markdown content={quick.example} linkTerms skipTermNoteId={visit.noteId} /></section>
+            {visit.mention && <MentionQuote mention={visit.mention} />}
+            <a className="quick-source" href={quick.url} target="_blank" rel="noopener noreferrer">Quelle · {quick.source}</a>
+          </div>}
+          {note && <TermPreview key={trail.length + ":" + note.id + ":" + visit.term} note={note} term={visit.term} topics={topics} notesById={notesById}
             mention={visit.mention} previousTitle={previous?.term} onBack={() => setTrail(current => current.slice(0, -1))}
-            onFollow={follow} onOpenNote={onOpenNote ? id => { origin.current = null; close(() => onOpenNote(id)); } : undefined} />
+            onFollow={follow} onOpenNote={onOpenNote ? id => { origin.current = null; close(() => onOpenNote(id)); } : undefined} />}
         </GlossaryContext.Provider>
       </DialogContent>}
     </Dialog>

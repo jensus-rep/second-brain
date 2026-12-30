@@ -1,4 +1,6 @@
-import { PATTERNS, THINKING_FAMILIES, thinkingSchema, type Pattern, type Thinking, type ThinkingFamily, type ThinkingFocus, type Workspace } from "./model.ts";
+import { methodTask } from "./mental-methods.ts";
+import { PICTURE_RULES, picturePattern } from "./picture-patterns.ts";
+import { METHODS, type Drill, PATTERNS, THINKING_FAMILIES, thinkingSchema, type Pattern, type Thinking, type ThinkingFamily, type ThinkingFocus, type Workspace } from "./model.ts";
 import { checkAnswer, createRng, FAMILY_INFO, type ThinkingTask } from "./thinking-core.ts";
 import { conditionalTask, orderingTask, syllogismTask } from "./thinking-logic.ts";
 import { mentalTask, percentTask, tableTask } from "./thinking-math.ts";
@@ -75,8 +77,21 @@ export function roundPlan(roundId: string, focus: ThinkingFocus, total: number):
 export function currentTask(workspace: Workspace): ThinkingTask | null {
   const round = workspace.thinking?.round;
   if (!round || round.answered >= round.total) return null;
-  const family = round.focus === "muster" && round.pattern ? round.pattern : roundPlan(round.id, round.focus, round.total)[round.answered];
+  const family = round.focus === "mathe" && round.drill && round.drill !== "bilder" ? "kopfrechnen"
+    : round.focus === "muster" && round.drill === "bilder" ? "matrizen"
+    : round.focus === "muster" && round.pattern ? round.pattern : roundPlan(round.id, round.focus, round.total)[round.answered];
   const level = familyState(workspace.thinking, family).level, seed = `${round.id}:${round.answered}`;
+  if (family === "matrizen") {
+    const rng = createRng(seed + ":picture");
+    if (round.drill === "bilder") return picturePattern(seed, level, PICTURE_RULES[round.answered % PICTURE_RULES.length]);
+    if (round.pattern === "matrizen" ? round.answered % 2 === 1 : rng.chance(0.5)) {
+      return picturePattern(seed, level, rng.pick(PICTURE_RULES.slice(0, level < 3 ? 2 : level < 6 ? 4 : 6)));
+    }
+  }
+  if (family === "kopfrechnen" && round.focus === "mathe" && round.drill && round.drill !== "bilder") {
+    const method = round.drill === "schnellrechnen" ? createRng(round.id + ":methods").shuffle(METHODS)[round.answered % METHODS.length] : round.drill;
+    return methodTask(seed, level, method, round.answered, round.id);
+  }
   if (family === "buchstaben" && round.focus === "muster") {
     // Alternate transfer exercises and classic series. A focused round covers every format.
     const formats = ["number", "classic", "gap", "letter", "classic", "mirror"] as const;
@@ -88,13 +103,14 @@ export function currentTask(workspace: Workspace): ThinkingTask | null {
 }
 
 /** An open round of today goes on. Only `replace` puts a new one in its place; levels and results stay. */
-export function startThinkingRound(workspace: Workspace, id: string, focus: ThinkingFocus, timed: boolean, now = new Date(), replace = false, pattern?: Pattern): Workspace {
+export function startThinkingRound(workspace: Workspace, id: string, focus: ThinkingFocus, timed: boolean, now = new Date(), replace = false, pattern?: Pattern, drill?: Drill): Workspace {
   const thinking = workspace.thinking ?? emptyThinking();
   const today = tutorDate(now);
   if (!replace && thinking.round && thinking.round.date === today && thinking.round.answered < thinking.round.total) return workspace;
   const total = focus === "sozial" ? SOCIAL_ROUND_TASKS : ROUND_TASKS;
   const round = { id, date: today, focus, timed, total, answered: 0, correct: 0, startedAt: now.toISOString(),
-    ...(focus === "muster" && pattern && { pattern }) };
+    ...(focus === "muster" && pattern && drill !== "bilder" && { pattern }),
+    ...(drill && (drill === "bilder" ? focus === "muster" : focus === "mathe") && { drill }) };
   return { ...workspace, thinking: thinkingSchema.parse({ ...thinking, round }) };
 }
 
@@ -150,7 +166,7 @@ export function answerThinkingTask(workspace: Workspace, input: ThinkingAnswer, 
 
 /** A step of a round that is shown at once while it is still being saved. */
 export type PendingThinkingStep =
-  | { kind: "start"; id: string; focus: ThinkingFocus; timed: boolean; at: Date; replace?: boolean; pattern?: Pattern }
+  | { kind: "start"; id: string; focus: ThinkingFocus; timed: boolean; at: Date; replace?: boolean; pattern?: Pattern; drill?: Drill }
   | { kind: "answer"; input: ThinkingAnswer; at: Date };
 
 /**
@@ -161,7 +177,7 @@ export function withPendingThinking(workspace: Workspace, steps: PendingThinking
   let result = workspace;
   for (const step of steps) {
     if (step.kind === "start") {
-      if (result.thinking?.round?.id !== step.id) result = startThinkingRound(result, step.id, step.focus, step.timed, step.at, step.replace, step.pattern);
+      if (result.thinking?.round?.id !== step.id) result = startThinkingRound(result, step.id, step.focus, step.timed, step.at, step.replace, step.pattern, step.drill);
       continue;
     }
     if (result.thinking?.round?.id !== step.input.roundId || currentTask(result)?.id !== step.input.taskId) continue;

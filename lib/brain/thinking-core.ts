@@ -2,10 +2,12 @@ import type { ThinkingFamily } from "./model.ts";
 import type { ThinkingBranch } from "./thinking-tools.ts";
 
 export type Figure = { shape: "kreis" | "quadrat" | "dreieck"; count: 1 | 2 | 3; fill: "leer" | "grau" | "voll"; side: "oben" | "rechts" | "unten" | "links" | null };
-export type ChoiceOption = { id: string; text?: string; figure?: Figure };
+export type TileImage = { mask: number; style: "kreise" | "mosaik" | "rauten" };
+export type PuzzleImage = Figure | TileImage;
+export type ChoiceOption = { id: string; text?: string; figure?: PuzzleImage };
 export type TaskVisual =
   | { kind: "sequence"; items: string[] }
-  | { kind: "matrix"; cells: (Figure | null)[] }
+  | { kind: "matrix"; cells: (PuzzleImage | null)[] }
   | { kind: "table"; caption: string; head: string[]; rows: string[][] }
   | { kind: "statements"; items: string[]; conclusion?: string };
 export type TaskAnswer =
@@ -19,6 +21,7 @@ export type ThinkingTask = {
   seconds: number;
   // Stable content key for curated tasks, so they are not repeated too soon.
   item?: string;
+  composition?: { first: TileImage; second: TileImage; result: TileImage; operation: string };
 };
 
 export const FAMILY_INFO: Record<ThinkingFamily, { title: string; branch: ThinkingBranch }> = {

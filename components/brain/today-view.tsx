@@ -12,7 +12,7 @@ import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LanguageCourse } from "@/lib/brain/language-course";
 import { areaTopicId } from "@/lib/brain/languages";
 import type { RoundStepId } from "@/lib/brain/rounds";
-import type { Pattern, ThinkingFocus } from "@/lib/brain/model";
+import type { Drill, Pattern, ThinkingFocus } from "@/lib/brain/model";
 import { AreaCourseRows, type AreaCourseActions } from "./area-course";
 import { CardBar, EntryPicture, GuideResume } from "./entry-parts";
 import { AlphabetToday } from "./alphabet";
@@ -37,7 +37,7 @@ function cardState({ status: { cards, fresh, due }, focused }: TopicArea): strin
 
 /** The day at a glance: its round as a chain of stations, the series, then the ways to train something of one's own choice: thinking, the courses and every Gebiet. */
 export function TodayView({ daily: { workspace, status, round, chooseTopic, changeFocus, save }, courses, lessons, now, onStart, onStartLanguage, onStartThinking, onOpenLesson, onReviewStep, children }: {
-  daily: DailyRoundState; courses: LanguageCourse[]; lessons: AreaCourse[]; now: number; onStart: (options?: { step?: RoundStepId; short?: boolean }) => void; onStartLanguage: StartLanguage; onStartThinking: (focus: ThinkingFocus, pattern?: Pattern) => void; onOpenLesson: AreaCourseActions["open"];
+  daily: DailyRoundState; courses: LanguageCourse[]; lessons: AreaCourse[]; now: number; onStart: (options?: { step?: RoundStepId; short?: boolean }) => void; onStartLanguage: StartLanguage; onStartThinking: (focus: ThinkingFocus, pattern?: Pattern, drill?: Drill) => void; onOpenLesson: AreaCourseActions["open"];
   /** Looks at a station that is already done. */
   onReviewStep: (step: RoundStepId) => void; children?: ReactNode;
 }) {
@@ -70,8 +70,8 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
       </section>
       <SeriesCard workspace={workspace} now={now} />
     </div>
-    <KnowledgePause now={now} topicId={status.topicId} />
     <AlphabetToday workspace={workspace} save={save} now={now} onPatterns={() => onStartThinking("muster", "buchstaben")} />
+    <KnowledgePause now={now} topicId={status.topicId} />
     <EverydayPractice workspace={workspace} save={save} now={now} />
     {children}
     {courses.length + lessons.length > 0 && <section className="sb-today-side" aria-labelledby="sb-course-title"><h2 id="sb-course-title">Kurse</h2><CourseList courses={courses} onStart={onStartLanguage}><AreaCourseRows courses={lessons} onOpen={onOpenLesson} /></CourseList></section>}

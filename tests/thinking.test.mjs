@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { THINKING_FAMILIES, emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { answerText, checkAnswer, parseNumber } from "../lib/brain/thinking-core.ts";
 import { indexSeriesTask } from "../lib/brain/thinking-patterns.ts";
+import { picturePattern, PICTURE_RULES, combineImages } from "../lib/brain/picture-patterns.ts";
+import { methodTask } from "../lib/brain/mental-methods.ts";
+import { METHODS } from "../lib/brain/model.ts";
+import { ALPHABET_LESSONS, planTraining } from "../lib/brain/alphabet.ts";
+import { buildGlossary, findGlossaryTerms } from "../lib/brain/glossary.ts";
+import { withQuickTerms, quickTerms } from "../lib/brain/quick-glossary.ts";
 import { TEMPLATES, conditionalVerdict, syllogismVerdict } from "../lib/brain/thinking-logic.ts";
 import { SCENARIOS } from "../lib/brain/thinking-social.ts";
 import { THINKING_TOOLS, toolById } from "../lib/brain/thinking-tools.ts";
@@ -67,6 +73,75 @@ test("focused pattern rounds survive pending saves and reloads without granting 
     assert.equal(currentTask(data), null);
     assert.equal(data.alphabet, undefined);
   }
+});
+
+test("the alphabet course covers each position in both directions and separates the anchor lesson", () => {
+  const all = Array.from({ length: 26 }, (_, i) => i + 1);
+  assert.deepEqual(ALPHABET_LESSONS[0].positions, [5, 10, 15, 20, 25]);
+  assert.deepEqual(ALPHABET_LESSONS.slice(1, -1).flatMap(l => l.positions), all);
+  assert.deepEqual(ALPHABET_LESSONS.at(-1).positions, all);
+  for (const lesson of ALPHABET_LESSONS) {
+    const list = planTraining([], "letters", lesson);
+    for (const way of ["zahl", "buchstabe"]) assert.deepEqual(list.filter(q => q.way === way).map(q => q.n).sort((a,b) => a - b), lesson.positions);
+    assert.ok(list.every((q,i) => q.n !== list[i-1]?.n));
+  }
+});
+
+test("picture puzzles have a single rule, a single matching image and a faithful visual solution", () => {
+  assert.equal(combineImages(1, 0, "rotate"), 4);
+  assert.equal(combineImages(8, 0, "mirror"), 32);
+  for (const rule of PICTURE_RULES) for (let i = 0; i < 180; i++) {
+    const task = picturePattern("image" + i, 1 + i % 10, rule);
+    const cells = task.visual.cells.map(c => c?.mask);
+    const matches = [];
+    for (const vertical of [true, false]) for (const candidate of PICTURE_RULES) {
+      const read = (r,c) => cells[vertical ? c * 3 + r : r * 3 + c];
+      if ([0,1].every(r => combineImages(read(r,0), read(r,1), candidate) === read(r,2))) {
+        matches.push([candidate, combineImages(read(2,0), read(2,1), candidate)]);
+      }
+    }
+    const correct = task.answer.options.find(o => o.id === task.answer.correct).figure;
+    assert.deepEqual(matches, [[rule, correct.mask]]);
+    assert.deepEqual(correct, task.composition.result);
+    assert.equal(new Set(task.answer.options.map(o => o.figure.mask)).size, 6);
+    assert.ok(task.tools.every(t => toolById.has(t)));
+  }
+});
+
+test("all six mental strategies give the exact result for the displayed operands", () => {
+  for (const method of METHODS) for (let i = 0; i < 120; i++) {
+    const task = methodTask("m" + i, i % 10 + 1, method, i, "math");
+    const [a,b] = task.prompt.match(/\d+/g).map(Number);
+    const expected = method === "quadrat" ? a * a : method === "prozent" ? a * b / 100 : a * b;
+    assert.equal(parseNumber(answerText(task)), expected);
+    assert.equal(new Set(task.answer.options.map(o => o.text)).size, 4);
+    assert.ok(task.tools.every(t => toolById.has(t)));
+  }
+});
+
+test("new drills resume deterministically through queued and confirmed rounds", () => {
+  for (const drill of ["bilder", "schnellrechnen", ...METHODS]) {
+    const focus = drill === "bilder" ? "muster" : "mathe";
+    let data = withPendingThinking(emptyWorkspace, [{ kind:"start", id:"resume", at:now, timed:false, focus, drill }]);
+    const examples = new Set();
+    for (let i=0; i<6; i++) {
+      const task = currentTask(data);
+      assert.deepEqual(currentTask(workspaceSchema.parse(data)), task);
+      assert.equal(task.family, drill === "bilder" ? "matrizen" : "kopfrechnen");
+      examples.add(drill === "bilder" ? task.steps[1] : drill === "schnellrechnen" ? task.tools[0] : task.prompt);
+      data = answerThinkingTask(data, { roundId:"resume", taskId:task.id, response:correctResponse(task), hint:false, seconds:4 }, now).workspace;
+    }
+    assert.equal(examples.size, 6);
+    assert.equal(data.thinking.days[0].solved, 6);
+  }
+});
+
+test("short explanations keep the learner's own terms and longer phrases first", () => {
+  const glossary = withQuickTerms(buildGlossary([{ id:"own", title:"Korrelation", terms:["REST-API","Kritischer Rationalismus"], archived:false }]));
+  const matches = findGlossaryTerms("Korrelation, REST-API, der Kritische Rationalismus, Kausalität, Algorithmen und API", glossary);
+  assert.deepEqual(matches.slice(0,3).map(m => m.noteId), ["own","own","own"]);
+  assert.deepEqual(matches.slice(3).map(m => quickTerms.get(m.noteId).name), ["Kausalität","Algorithmus","API"]);
+  for (const term of quickTerms.values()) assert.equal(new URL(term.url).protocol, "https:");
 });
 
 test("number series continue their own rule", () => {
