@@ -3,7 +3,7 @@ import test from "node:test";
 import { noteHash, parseNoteHash, parseRoute, routeHash } from "../lib/brain/routes.ts";
 
 test("every view is reached again through its own address", () => {
-  const views = ["today", "round", "library", "flashcards", "quizzes", "thinking", "tutor", "scripts", "collections", "paths", "topics", "connections"];
+  const views = ["today", "round", "library", "flashcards", "quizzes", "thinking", "electronics", "tutor", "scripts", "collections", "paths", "topics", "connections"];
   const hashes = views.map(view => routeHash({ view }));
   assert.equal(new Set(hashes).size, views.length);
   for (const [index, view] of views.entries()) assert.equal(parseRoute(hashes[index]).view, view);
@@ -32,7 +32,7 @@ test("a lesson of a course has its own address", () => {
 });
 
 test("an open script, collection or path has its own address below its view", () => {
-  for (const route of [{ view: "scripts", scriptId: "skript 1" }, { view: "collections", collectionId: "sammlung/ä" }, { view: "paths", pathId: "pfad&2" }]) {
+  for (const route of [{ view: "scripts", scriptId: "skript 1" }, { view: "collections", collectionId: "sammlung/ä" }, { view: "paths", pathId: "pfad&2" }, { view: "electronics", itemId: "teil-led" }]) {
     assert.deepEqual(parseRoute(routeHash(route)), route);
     assert.notEqual(routeHash(route), routeHash({ view: route.view }));
   }

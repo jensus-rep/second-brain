@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Plus } from "lucide-react";
+import { Check, ChevronRight, Plus, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Workspace } from "@/lib/brain/model";
 import { formatNumber, plural } from "@/lib/brain/format";
@@ -99,6 +99,7 @@ export function KnowledgeLandscape({ workspace, today, now, onNewNote, onReady }
   return <section className="atlas-board landscape" aria-label="Wissenslandkarte">
     <PageHead title={plural(data.notes, "Eintrag", "Einträge") + (count > 0 ? `, ${NUMBERS[count] ?? count} ${count === 1 ? "Gebiet" : "Gebiete"}` : "")}>
       <div className="landscape-actions">
+        <Button asChild variant="outline" size="icon"><ViewLink to={{ view: "electronics" }} aria-label="Elektronik" title="Elektronik"><Zap aria-hidden="true" /></ViewLink></Button>
         <Button variant="outline" size="icon" aria-label="Neue Notiz" title="Neue Notiz" onClick={onNewNote}><Plus aria-hidden="true" /></Button>
         {today && <Button asChild className="landscape-today"><ViewLink to={{ view: "today" }}><span>{today.label}</span>{today.done ? <Check size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}</ViewLink></Button>}
       </div>

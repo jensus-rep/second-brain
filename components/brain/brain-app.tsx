@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { Archive, CalendarCheck, ChevronRight, FileText, Layers3, Plus, RotateCcw } from "lucide-react";
+import { Archive, CalendarCheck, ChevronRight, FileText, Layers3, Plus, RotateCcw, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyTitle } from "@/components/ui/empty";
@@ -46,7 +46,7 @@ import { useDailyRound, useLanguages, useLessons, useRoundSteps } from "./use-ro
 // background once the app is idle, so switching to them stays instant.
 const load = {
   today: () => import("./today-view"), round: () => import("./daily-round"), language: () => import("./language-round"), lesson: () => import("./course-lesson"), area: () => import("./area-view"), search: () => import("./search-dialog"),
-  reader: () => import("./note-reader"), cards: () => import("./flashcards"), quizzes: () => import("./quizzes"), thinking: () => import("./thinking"),
+  reader: () => import("./note-reader"), cards: () => import("./flashcards"), quizzes: () => import("./quizzes"), thinking: () => import("./thinking"), electronics: () => import("./electronics"),
   scripts: () => import("./scripts"), tutor: () => import("./learning-tutor"), collections: () => import("./learning-collections"),
   paths: () => import("./learning-paths"), connections: () => import("./knowledge-connections"), editors: () => import("./editors"),
   transfer: () => import("./transfer-dialog"), keys: () => import("./access-keys-dialog"),
@@ -64,6 +64,7 @@ const FlashcardEditor = dynamic(() => load.cards().then(m => m.FlashcardEditor))
 const Quizzes = dynamic(() => load.quizzes().then(m => m.Quizzes), { loading: ViewLoading });
 const LearningReminders = dynamic(() => load.quizzes().then(m => m.LearningReminders));
 const ThinkingTraining = dynamic(() => load.thinking().then(m => m.ThinkingTraining), { loading: ViewLoading });
+const ElectronicsLab = dynamic(() => load.electronics().then(m => m.ElectronicsLab), { loading: ViewLoading });
 const Scripts = dynamic(() => load.scripts().then(m => m.Scripts), { loading: ViewLoading });
 const LearningTutor = dynamic(() => load.tutor().then(m => m.LearningTutor), { loading: ViewLoading });
 const LearningCollectionsOverview = dynamic(() => load.collections().then(m => m.LearningCollectionsOverview), { loading: ViewLoading });
@@ -339,6 +340,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     return [
       { label: "Heute lernen", icon: CalendarCheck, run: () => go({ view: "today" }) },
       ...(due ? [{ label: "Fällige Karten wiederholen", icon: RotateCcw, run: () => studyCards(due.ids) }] : []),
+      { label: "Elektronik bauen", icon: Zap, run: () => go({ view: "electronics" }) },
       { label: "Neue Notiz", icon: Plus, run: () => newNote() },
       { label: "Karten verwalten", icon: Layers3, run: () => go({ view: "flashcards" }) },
       { label: "Import und Sicherung", icon: Archive, run: () => setShowTransfer(true) },
@@ -347,7 +349,8 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
 
   // Navigation intent already describes the learning scene on its first render.
   // Child effects report later updates, such as pausing a card round.
-  const focused = roundOpen || !!languageOpen || !!lessonOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
+  const building = view === "electronics" && !!route.itemId && !/^(labor|teil-)/.test(route.itemId);
+  const focused = building || roundOpen || !!languageOpen || !!lessonOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
     || view === "quizzes" && (studying || !!launch.quiz || !!launch.result || w.quizRuns.some(run => !run.finishedAt)) || view === "thinking" && (studying || !!launch.thinking);
   const createButton = (label: string, onClick: () => void) => <Button variant="outline" size="icon" aria-label={label} title={label} disabled={loading} onClick={onClick}><Plus aria-hidden="true" /></Button>;
 
@@ -380,6 +383,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
       case "tutor": return tutorLaunching ? <LearningTransition title="Deine kurze Lernrunde wird vorbereitet …" description="Dein Tutor stellt die passenden Karten und Fragen zusammen." />
         : <LearningTutor mode={tutorMode} onModeChange={setTutorMode} revision={brain.revision} onOpenCollections={() => go({ view: "collections" })} workspace={w} save={save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onOpenCollection={id => go({ view: "collections", collectionId: id })} onViewResult={openResult} />;
       case "thinking": return <ThinkingTraining workspace={w} save={save} saving={saving} now={clock} begin={launch.thinking} initialPattern={launch.pattern} initialDrill={launch.drill} onBegun={onThinkingBegun} onBack={() => leave({ view: "today" })} onStudyChange={setStudying} />;
+      case "electronics": return <ElectronicsLab workspace={w} save={save} saving={saving} itemId={route.itemId} onOpen={(itemId, replace) => go({ view: "electronics", itemId }, { replace })} onLeave={() => leave(route.itemId ? { view: "electronics" } : { view: "today" })} />;
       case "flashcards": return <Flashcards revision={brain.revision} workspace={w} save={save} saving={saving} onLearningAction={onAction} onBackToTutor={() => openTutor()} onExit={launch.returnTo && (() => leave(launch.returnTo!))}
         onEdit={card => setEditor({ kind: "card", card })} onStudyChange={onCardsStudied} onOpenNote={openNote} collectionId={collectionId} onCollectionChange={setCollectionId} startRequest={launch.cards?.request} startMode={launch.cards?.mode} startCardIds={launch.cards?.ids}
         resumeRequest={launch.resume} onResumeRequestConsumed={onCardsResumed} onBackToCollection={collectionId ? () => go({ view: "collections", collectionId }) : undefined} />;
@@ -412,7 +416,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     <AppHeader view={view} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : answersPending ? "Antworten offen" : "Gespeichert"} />
     {loading && !waiting && <LoadingLine className="sb-refresh" />}
     <main className={"brain-main" + (focused ? " is-studying" : "")}>
-      <div key={view} className={"workspace-content" + (roundOpen || languageOpen || lessonOpen ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
+      <div key={view} className={"workspace-content" + (roundOpen || languageOpen || lessonOpen || building ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
         {!focused && toolHead()}
         {brain.error && <div className="error-banner" role="alert"><p>{brain.error}</p><Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void brain.load()}>Aktuellen Stand laden</Button></div>}
         {waiting ? <StartLoading /> : content()}

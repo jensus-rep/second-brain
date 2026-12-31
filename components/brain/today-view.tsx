@@ -16,6 +16,7 @@ import type { Drill, Pattern, ThinkingFocus } from "@/lib/brain/model";
 import { AreaCourseRows, type AreaCourseActions } from "./area-course";
 import { CardBar, EntryPicture, GuideResume } from "./entry-parts";
 import { AlphabetToday } from "./alphabet";
+import { ElectronicsToday } from "./electronics-today";
 import { EverydayPractice } from "./everyday";
 import { GuideReviews } from "./guide-reviews";
 import { KnowledgePause } from "./knowledge-pause";
@@ -73,6 +74,7 @@ export function TodayView({ daily: { workspace, status, round, chooseTopic, chan
     <AlphabetToday workspace={workspace} save={save} now={now} onPatterns={() => onStartThinking("muster", "buchstaben")} />
     <KnowledgePause now={now} topicId={status.topicId} />
     <EverydayPractice workspace={workspace} save={save} now={now} />
+    <ElectronicsToday workspace={workspace} />
     {children}
     {courses.length + lessons.length > 0 && <section className="sb-today-side" aria-labelledby="sb-course-title"><h2 id="sb-course-title">Kurse</h2><CourseList courses={courses} onStart={onStartLanguage}><AreaCourseRows courses={lessons} onOpen={onOpenLesson} /></CourseList></section>}
     <ThinkingPaths workspace={workspace} now={now} onStart={onStartThinking} />

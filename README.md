@@ -42,6 +42,7 @@ Der Workflow `.github/workflows/availability.yml` prüft die Live-App stündlich
 - Animierte Ergebnisauswertung sowie passende Abbildungen, Diagramme und Vergleiche direkt bei der Antworterklärung.
 - Gespeicherte Lernerinnerungen unter „Heute“ mit Kalenderexport und Alarm.
 - Denktraining mit erzeugten, sich anpassenden Aufgaben zu Muster, Logik, Mathe und sozialen Situationen, Erklärung nach jeder Aufgabe und einer Bibliothek der Denkwerkzeuge.
+- Elektroniklabor: 28 Missionen vom ersten Stromkreis bis zum Netzteil, ein freies Labor zum Bauen, 20 Bauteile zum Ausprobieren und ein Rechentrainer. Die Schaltungen werden wirklich berechnet.
 - Fortschritt unter „Heute“: Serie mit Ruhetagen, Wochenleiste, Stufen pro Bereich und Meilensteine, alles aus dem gespeicherten Lernstand berechnet.
 - Vollständige ZIP-Sicherungen inklusive Bilder und Lernkarten; JSON bleibt zum Bearbeiten der Wissensdaten verfügbar.
 - Sechs editierbare Einstiegsnotizen und ein unbegonnener Beispiel-Lernpfad.
@@ -96,7 +97,7 @@ Eine App-Version von vor der Aufteilung kann eine umgestellte Sammlung nicht les
 
 ## Aufbau der Oberfläche
 
-Drei Bereiche führen durch die App: „Start“ (Wissenslandkarte), „Heute“ (Tagesrunde) und „Bibliothek“ (alle Einträge); dazu kommt die Suche. Alles zu einem Gebiet steht auf seiner Seite. Die Werkzeuge zum Pflegen der Sammlung liegen im Kontomenü: Tutor, Denktraining, „Karten verwalten“, „Tests und Verlauf“, „Skripte verwalten“, „Eigene Sammlungen“, Lernpfade, „Themen ordnen“, Verbindungen, „Import und Sicherung“ und Zugangsschlüssel.
+Drei Bereiche führen durch die App: „Start“ (Wissenslandkarte), „Heute“ (Tagesrunde) und „Bibliothek“ (alle Einträge); dazu kommt die Suche. Alles zu einem Gebiet steht auf seiner Seite. Die Werkzeuge zum Pflegen der Sammlung liegen im Kontomenü: Tutor, Denktraining, Elektronik, „Karten verwalten“, „Tests und Verlauf“, „Skripte verwalten“, „Eigene Sammlungen“, Lernpfade, „Themen ordnen“, Verbindungen, „Import und Sicherung“ und Zugangsschlüssel.
 
 Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#runde`, `#gebiet=<id>&ueben`, `#runde=<id>` (Runde einer Sprache), `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel steht der gewählte Eintrag neben Ordnern oder Kette. Die Seiten nutzen die ganze Breite, Werkzeuge und Formulare enden bei 1320 Pixel.
 
@@ -154,6 +155,7 @@ npm run test:comparisons
 npm run test:mobile
 npm run test:vocabulary
 npm run test:thinking
+npm run test:electronics
 npm run test:alphabet
 npm run test:daily-package
 npm run test:languages
@@ -339,6 +341,17 @@ Jede Disziplin hat eine Stufe von 1 bis 10. In den ersten fünf Aufgaben einer D
 Gespeichert wird nur `thinking` im Arbeitsraum: Stufen, Tageswerte, die letzten 300 Ergebnisse, entdeckte Werkzeuge und die offene Runde. Serie, Bereichsstufen und Meilensteine (`lib/brain/progress.ts`) werden daraus und aus Tagespaketen und Karten berechnet. Ein Lerntag ist ein abgeschlossenes Tagespaket, eine fertige Lektion, eine abgeschlossene Sprachrunde oder eine abgeschlossene Denkrunde; bis zu zwei einzelne Ruhetage pro Woche unterbrechen die Serie nicht, zwei Tage in Folge schon.
 
 „Alphabet mit Stellen“ im Denktraining übt, zu jedem Buchstaben sofort seine Stelle zu wissen und umgekehrt (`lib/brain/alphabet.ts`). Eine Runde hat zehn Fragen je Richtung und dauert etwa eine Minute. Zuerst kommen die festen Punkte E 5, J 10, O 15, T 20 und Y 25, dann ihre Nachbarn, dann der Rest. Es zählt nur die erste Antwort einer Runde und nur bis drei Sekunden als gewusst; „sitzt“ verlangt beide Richtungen und einen zweiten Tag. Gespeichert wird einmal am Ende oder beim Verlassen unter `alphabet` im Arbeitsraum. `npm run test:alphabet` spielt Runden per Touch und Tastatur.
+
+## Elektroniklabor
+
+Die Adresse `#elektronik` führt zur Übersicht, `#elektronik=<id>` zu einer Mission, `labor` zum freien Labor, `labor-<id>` zu einer gespeicherten Schaltung, `teil-<art>` zu einem Bauteil und `rechnen` zu fünf Aufgaben.
+
+- `circuit.ts` beschreibt Bauteile, Leitungen und Netze, `circuit-editing.ts` jede Änderung am Brett, `circuit-simulation.ts` rechnet Spannungen und Ströme (Knotenanalyse, Newton-Schritte für Dioden, LEDs und Transistoren, 4 ms je Zeitschritt für Kondensator und Spule). Was leuchtet, sich dreht oder durchbrennt, kommt aus dieser Rechnung. Wechselstrom läuft mit 0,5 Hz, damit man ihn sehen kann.
+- Eine Mission (`electronics-missions.ts`) hat Startschaltung, Musterlösung, Ziele, Hinweise und eine Frage. Ziele prüfen das Verhalten der Schaltung, nicht ihren Aufbau: Jeder richtige Weg zählt. Die erste Antwort einer Frage ist die richtige, gemischt wird beim Anzeigen. Kommt eine Mission dazu, muss der letzte Meilenstein „Schaltungen“ in `progress.ts` mitwachsen; ein Test achtet darauf.
+- In der Ansicht „Bauteile“ zeichnet `components/brain/circuit-solid` echte 3D-Modelle (three.js, wird erst im Labor geladen): `models.ts` formt jedes Bauteil in der Bildsprache des Zeichens (eine gleich starke schwarze Linie, die Kabel und Gehäuse verbindet, weißes Email darin, Orange nur dort, wo man anfasst oder Energie sitzt; Farbringe und LED-Farben bleiben echt), `studio.ts` hält Licht, Kamera und Materialien, `stage.ts` setzt eine Schaltung zusammen. Die Kamera ist leicht geneigt und das Bild um denselben Anteil gestreckt, deshalb liegt das Raster genau unter der SVG-Ebene, die Bedienung, Namen und Schaltplan trägt. Eine einzige Grafikfläche fotografiert alle Bilder. Ohne schnelle Grafik erscheinen die flachen Zeichnungen aus `circuit-part.tsx`.
+- Der Stand liegt unter `electronics` im Arbeitsraum: Sterne je Mission, bis zu 24 eigene Schaltungen, Stärke je Rechenart und die gewählte Darstellung.
+
+`tests/electronics.test.mjs` spielt alle Musterlösungen durch und prüft Rechengesetze, Bauteilschaltungen und Aufgaben. `npm run test:electronics` baut im Browser mit Maus, Finger und Tastatur.
 
 ## Lernen mit Karten
 

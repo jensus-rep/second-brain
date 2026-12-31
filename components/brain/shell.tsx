@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
-import { Archive, Brain, CalendarCheck, ChevronLeft, ClipboardCheck, FileText, FolderTree, GraduationCap, KeyRound, Layers3, Library, LogOut, Map as MapIcon, Network, Package, Route as RouteIcon, Search, UserRound, type LucideIcon } from "lucide-react";
+import { Archive, Brain, CalendarCheck, ChevronLeft, ClipboardCheck, FileText, FolderTree, GraduationCap, KeyRound, Layers3, Library, LogOut, Map as MapIcon, Network, Package, Route as RouteIcon, Search, UserRound, Zap, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { routeHash, type BrainView, type Route } from "@/lib/brain/routes";
@@ -65,6 +65,7 @@ function SectionLink({ section, current, mobile }: { section: typeof SECTIONS[nu
 const TOOLS: { view: BrainView; label: string; icon: LucideIcon }[] = [
   { view: "tutor", label: "Tutor", icon: GraduationCap },
   { view: "thinking", label: "Denktraining", icon: Brain },
+  { view: "electronics", label: "Elektronik", icon: Zap },
   { view: "flashcards", label: "Karten verwalten", icon: Layers3 },
   { view: "quizzes", label: "Tests und Verlauf", icon: ClipboardCheck },
   { view: "scripts", label: "Skripte verwalten", icon: FileText },

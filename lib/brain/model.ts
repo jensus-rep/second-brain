@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { answerComparisonSchema } from "./answer-comparison.ts";
+import { LED_COLORS, MAX_GRID, MAX_PARTS, MAX_WIRES, PART_KINDS } from "./circuit.ts";
 import { languageSchema, type Language } from "./vocabulary.ts";
 
 const id = z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/);
@@ -306,6 +307,31 @@ const everydayResultSchema = z.object({
   id: z.enum(EVERYDAY_SKILLS), date: calendarDate, level: z.number().int().min(0).max(3),
   rounds: z.number().int().positive(), correct: z.number().int().min(0).max(3),
 });
+// Elektronik: results of the missions, own circuits and how well the calculations sit.
+const grid = z.number().int().min(0).max(MAX_GRID);
+const gridPoint = z.tuple([grid, grid]);
+export const circuitSchema = z.object({
+  parts: z.array(z.object({
+    id, kind: z.enum(PART_KINDS), x: grid, y: grid, turn: z.number().int().min(0).max(7),
+    value: z.number().positive().finite().optional(), level: z.number().min(0).max(1).optional(), on: z.boolean().optional(), color: z.enum(LED_COLORS).optional(),
+  })).max(MAX_PARTS),
+  wires: z.array(z.object({ id, a: gridPoint, b: gridPoint, bend: z.enum(["h", "v"]) })).max(MAX_WIRES),
+}).superRefine((circuit, ctx) => {
+  for (const list of [circuit.parts, circuit.wires]) if (new Set(list.map(item => item.id)).size !== list.length) ctx.addIssue({ code: "custom", message: "Bauteile und Leitungen einer Schaltung brauchen eindeutige IDs." });
+});
+export const MAX_CIRCUITS = 24;
+export const CIRCUIT_DRILLS = ["strom", "widerstand", "reihe", "parallel", "farbcode", "vorwiderstand", "teiler", "leistung", "zeitkonstante", "knoten"] as const;
+export type CircuitDrill = (typeof CIRCUIT_DRILLS)[number];
+export const electronicsSchema = z.object({
+  missions: z.array(lessonResultSchema).max(100),
+  circuits: z.array(z.object({ id, title, updatedAt: z.string().datetime(), circuit: circuitSchema })).max(MAX_CIRCUITS),
+  drills: z.array(z.object({ id: z.enum(CIRCUIT_DRILLS), strength: z.number().int().min(0).max(3), at: z.string().datetime() })).max(CIRCUIT_DRILLS.length),
+  // Parts as symbols of a circuit diagram instead of their real look.
+  symbols: z.boolean().optional(),
+}).superRefine((value, ctx) => {
+  for (const list of [value.missions, value.circuits, value.drills]) if (new Set(list.map(item => item.id)).size !== list.length) ctx.addIssue({ code: "custom", message: "Einträge im Elektroniklabor müssen eindeutig sein." });
+});
+export type Electronics = z.infer<typeof electronicsSchema>;
 export const workspaceSchema = z.object({
   schemaVersion: z.literal(1), topics: z.array(topicSchema).max(100),
   notes: z.array(noteSchema).max(1000), paths: z.array(pathSchema).max(100),
@@ -340,6 +366,7 @@ export const workspaceSchema = z.object({
   lessonResults: z.array(lessonResultSchema).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length, "Jede Lektion hat nur ein Ergebnis.").optional(),
   alphabet: alphabetSchema.optional(),
   alphabetDaily: z.boolean().optional(),
+  electronics: electronicsSchema.optional(),
   everyday: z.array(everydayResultSchema).max(EVERYDAY_SKILLS.length).refine(rows => new Set(rows.map(row => row.id)).size === rows.length, "Pro Alltagstrick gibt es nur einen Lernstand.").optional(),
 }).superRefine((data, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
