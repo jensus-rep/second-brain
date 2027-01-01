@@ -71,7 +71,7 @@ await finish.getByRole("button", { name: "Weiter: Funktionen" }).click();
 await next(page); await answer(page, second.schritte[1]); await next(page);
 await button("Lektion verlassen").click();
 await openView(page, "Heute");
-await page.getByRole("button", { name: /Weiter/ }).filter({ hasText: "Min." }).first().click();
+await page.getByRole("region", { name: "Kurse", exact: true }).getByRole("button", { name: /Weiter/ }).click();
 await expect(lesson(page).getByRole("heading", { name: "Frage zwei" })).toBeVisible();
 for (const step of second.schritte.slice(2)) { await answer(page, step); await next(page); }
 await expect(page.getByRole("heading", { name: "Ohne Fehler" })).toBeVisible();

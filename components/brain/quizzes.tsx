@@ -25,7 +25,7 @@ import { ExamSimulationReport } from "./exam-simulation-report";
 import { QuizPreparation } from "./quiz-preparation";
 import { QuizLearningMaterial } from "./quiz-learning-material";
 import { LearningTransition } from "./learning-transition";
-import { settleRounds } from "@/lib/brain/language-course";
+import { settleAllRounds } from "@/lib/brain/settle";
 
 type Props = { workspace: Workspace; save: SaveWorkspace; saving: boolean; onOpenNote?: (id: string) => void; onLearningAction?: (action: LearningAction) => void };
 export type QuizLaunchRequest = { id: string; subject: string; concept?: string; mode: "preparation" | "checkpoint" | "practice" | "exam-simulation"; collectionId?: string; questionCount?: number; minutes?: number; questionIds?: string[]; cardCheckpoint?: QuizRun["cardCheckpoint"]; tutorWeekCheckpoint?: QuizRun["tutorWeekCheckpoint"]; tutorWeekStartedOn?: string; tutorSessionId?: string };
@@ -37,7 +37,7 @@ function withQuizFocus(workspace: Workspace, run: QuizRun, updatedAt = new Date(
 }
 
 function settleFinishedRun(workspace: Workspace, run: QuizRun, finishedAt: string): Workspace {
-  return run.dailyPackageId ? settleRounds(workspace, new Date(finishedAt)) : workspace;
+  return run.dailyPackageId ? settleAllRounds(workspace, new Date(finishedAt)) : workspace;
 }
 
 function matchingQuizCollection(workspace: Workspace, run: QuizRun, preferredCollectionId?: string) {

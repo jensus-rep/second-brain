@@ -1,0 +1,123 @@
+/* Start, the focus path and the order of Heute. */
+
+/* Start: the Gebiete lie on quiet grounds instead of rings; below them the two ways into learning. */
+.landscape-stage { position: relative; flex: 1 0 200px; min-height: 0; }
+.landscape-stage > .landscape-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.start-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.landscape-area { fill: #f7f6f5; stroke: transparent; }
+.landscape-link { stroke: color-mix(in srgb, var(--accent-line) 55%, white); }
+.landscape-info { min-height: 32px; margin-top: 6px; border: 0; font-size: .8125rem; }
+.start-ways { display: grid; flex: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; margin-top: 8px; padding-bottom: 4px; }
+.start-way { display: flex; align-items: center; gap: 18px; min-width: 0; min-height: 92px; padding: 16px 22px 16px 26px; border: 1.5px solid var(--foreground); border-radius: 26px; background: #fff; color: var(--foreground); transition: background-color .15s, translate .15s; }
+.start-way > span { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.start-way small { font-size: .875rem; color: var(--k-muted); }
+.start-way strong { overflow: hidden; font-size: 1.25rem; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.start-way > span > span:not(.sb-way-bar) { overflow: hidden; font-size: .9375rem; text-overflow: ellipsis; white-space: nowrap; }
+.start-way em { flex: none; font-size: .9375rem; font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.start-way svg { flex: none; width: 22px; height: 22px; }
+.start-way.is-main { border-color: transparent; background: var(--accent-line); }
+.start-way.is-main small { color: inherit; }
+.start-way .sb-way-bar { margin-top: 7px; }
+
+/* The path as a line of packages. */
+.focus-track > span { min-width: 0; }
+.focus-track .is-next { background: var(--accent-line); }
+
+/* Heute: two ways side by side, each with one button. */
+.sb-today.sb-today { display: block; }
+.sb-today > .sb-day.sb-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.sb-day :is(.sb-round-card, .focus-card) { display: flex; flex-direction: column; }
+.sb-day :is(.sb-round-card, .focus-card) > header, .focus-view .sb-head { gap: 12px; }
+.sb-day :is(.sb-round-card, .focus-card) > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.sb-day :is(.sb-round-card, .focus-card) h2 { flex: none; margin: 0; font-size: 1.5rem; letter-spacing: -.03em; }
+.sb-day header > :is(.sb-chip, .focus-select) { flex: 0 1 auto; min-width: 0; }
+.sb-day header > .sb-chip > span:not(.sr-only) { overflow: hidden; text-overflow: ellipsis; }
+.sb-day .sb-round-start { margin-top: auto; padding-top: 26px; }
+.sb-round-start a.sb-text-button { display: inline-flex; align-items: center; justify-content: center; }
+.sb-today .focus-card .sb-big.sb-big { background: var(--foreground); color: #fff; }
+.sb-day .sb-stations { display: block; margin-bottom: 6px; }
+.sb-day .sb-stations li + li::before { top: -50%; left: 19px; width: 0; height: 100%; border-top: 0; border-left: 2px solid var(--k-strong); transform: none; }
+.sb-day .sb-stations button { display: flex; align-items: center; gap: 18px; min-height: 64px; padding: 8px 0; }
+.sb-day .sb-stations b { flex: none; margin: 0; box-shadow: 0 0 0 2px var(--k-strong), 0 0 0 7px var(--k-soft); }
+.sb-day .sb-stations :is(.is-current, .is-done) b { box-shadow: 0 0 0 2px var(--station-color, var(--foreground)), 0 0 0 7px var(--k-soft); }
+.sb-day .sb-stations button > span { flex: 1; min-width: 0; }
+.sb-day .sb-stations em { flex: none; margin: 0; }
+.focus-select { max-width: 260px; }
+.focus-card { padding: 30px 34px 28px; border: 1.5px solid var(--foreground); border-radius: 28px; background: #fff; }
+.focus-state { display: grid; gap: 12px; }
+.focus-state p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; color: var(--k-muted); font-variant-numeric: tabular-nums; }
+.focus-state p strong { color: var(--foreground); font-size: 1.75rem; line-height: 1.1; letter-spacing: -.03em; }
+.focus-state p span { margin-left: auto; }
+.focus-next { display: grid; grid-template-columns: minmax(0, 1fr) clamp(120px, 38%, 300px); align-items: center; gap: 24px; margin-top: 24px; }
+.sb-day .focus-next { flex: 1; }
+p.focus-next { display: block; color: var(--k-muted); }
+.focus-next > div { display: grid; gap: 4px; }
+.focus-next strong { font-size: 1.375rem; line-height: 1.22; letter-spacing: -.025em; text-wrap: balance; overflow-wrap: anywhere; }
+.focus-next div > span { color: var(--k-muted); }
+.focus-next .sb-picture { border-radius: 16px; }
+.focus-switch { display: flex; align-items: center; gap: 14px; min-height: 56px; cursor: pointer; }
+.sb-round-card > .focus-switch { margin-top: 10px; padding: 10px 16px; border-radius: 18px; background: #fff; }
+.focus-switch > span { display: grid; min-width: 0; }
+.focus-switch strong { font-weight: 600; }
+.focus-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px 44px; }
+.focus-summary .sb-round-start { gap: 14px 28px; margin-top: 0; }
+.focus-view .sb-stages > section { display: flex; flex-direction: column; align-items: flex-start; }
+.focus-view .sb-stages > section > * { max-width: 100%; }
+.focus-view .sb-stages :is(h2, .sb-way) { align-self: stretch; }
+.focus-view .is-skipped h2 { color: var(--k-muted); }
+.focus-view .is-current i { border-color: var(--accent-line); }
+.focus-question .prose-brain { font-size: clamp(1.25rem, 2.6vw, 1.625rem); line-height: 1.32; letter-spacing: -.02em; }
+.sb-finish .focus-state { width: min(560px, 100%); margin: 14px 0 6px; text-align: left; }
+.focus-again { display: inline-flex; align-items: center; gap: 8px; }
+
+/* The series is one line, the small exercises stand together. */
+.sb-today > .sb-series { flex-direction: row; align-items: center; gap: clamp(20px, 4vw, 72px); width: 100%; margin-top: 20px; padding: 18px 26px; border-radius: 24px; }
+.sb-today > .sb-series > * { flex: 1; }
+.sb-today > .sb-series > .sb-series-days { flex: none; }
+.sb-today > :is(.guide-resume, .guide-reviews) { margin: 20px 0 0; }
+.sb-today > section > h2, .sb-today .sb-section-head h2 { margin-top: 44px; }
+.sb-between { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; margin-top: 8px; }
+.sb-between > div { display: grid; gap: 16px; }
+.sb-between :is(.alphabet-today, .everyday, .lab-today, .pause-start) { margin: 0; border-radius: 22px; }
+
+@media (width >= 1000px) { .sb-today > .sb-day.has-focus { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 1600px) { .sb-today .sb-courses { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (width < 1000px) {
+  .sb-between { grid-template-columns: minmax(0, 1fr); }
+  .focus-summary { grid-template-columns: minmax(0, 1fr); }
+}
+@media (width < 840px) {
+  .start-ways { grid-auto-flow: row; gap: 10px; margin-top: 0; }
+  .start-way { gap: 12px; min-height: 68px; padding: 10px 14px 10px 18px; border-radius: 20px; }
+  .start-way strong { font-size: 1.0625rem; }
+  .start-way small { font-size: .8125rem; }
+  .start-way.is-main > span > span { display: none; }
+  .start-way .sb-way-bar { margin-top: 5px; gap: 5px; }
+  .start-way .sb-way-bar i { height: 4px; }
+  .start-way .sb-way-bar > span { gap: 2px; }
+  .landscape .sb-head > .landscape-actions.landscape-actions { flex: none; order: 0; }
+  .landscape .landscape-actions [data-size="icon"][data-size="icon"] { width: 44px; height: 44px; }
+  .landscape .sb-head { flex-wrap: nowrap; }
+  .focus-card { padding: 22px 20px 20px; border-radius: 24px; }
+  .focus-next { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .focus-next .sb-picture { display: none; }
+  .focus-select { max-width: 190px; }
+  .focus-view .focus-select { max-width: 158px; }
+  .focus-view .sb-head h1 { white-space: nowrap; }
+  .sb-today > .sb-series { gap: 20px; padding: 14px 20px; }
+  .sb-today > .sb-series > .sb-goal { display: none; }
+  .sb-today > section > h2, .sb-today .sb-section-head h2 { margin-top: 34px; }
+}
+@media (width < 1000px) and (height <= 500px) {
+  .landscape-stage { flex-basis: 148px; }
+  .landscape-info { display: none; }
+  .start-ways { grid-auto-flow: column; }
+  .start-way { min-height: 56px; }
+}
+@media (hover: hover) {
+  .landscape-map a:hover > .landscape-area { stroke: var(--accent-line); }
+  .start-way:hover { background: var(--k-soft); }
+  .sb-today .focus-card .sb-big.sb-big:hover { background: color-mix(in srgb, var(--foreground) 84%, white); }
+  .start-way.is-main:hover { background: color-mix(in srgb, var(--accent-line) 82%, white); }
+}
+@media (prefers-reduced-motion: no-preference) { .start-way:active { translate: 0 1px; } }

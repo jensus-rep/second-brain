@@ -20,6 +20,8 @@ const content = `## Erster Abschnitt\n\n${body}\n\n## Zweiter Abschnitt\n\n${bod
 function note(id, topicId, extra = {}) {
   return { id, title: `Notiz ${id}`, summary: "", content, topicId, tags: [], relatedIds: [], favorite: false, archived: false, createdAt: past, updatedAt: past, ...extra };
 }
+/** Sections too long to be read together. */
+const long = { content: ["Erster", "Zweiter"].map(title => `## ${title} Abschnitt\n\n${Array(400).fill("wort").join(" ")}`).join("\n\n") };
 function card(id, noteId, reviews = 3, dueAt = past, intervalDays = 3) {
   return { id, noteId, question: `Frage ${id}`, answer: "Antwort", reviews, intervalDays, dueAt };
 }
@@ -92,7 +94,7 @@ test("a full package runs through cards, reading and questions and counts the da
   assert.equal(dailyPackageStatus(data, now + 2_000).stage, "read");
   assert.equal(dailyPackageStatus(data, now + 2_000).section.key, "Erster Abschnitt");
   data = markDailyReading(data, "pack-1", new Date(now + 60_000));
-  assert.equal(data.noteReads.length, 1);
+  assert.equal(data.noteReads.length, 2, "short sections are read together");
   const status = dailyPackageStatus(data, now + 61_000);
   assert.equal(status.stage, "quiz");
   data = finishQuiz(data);
@@ -104,7 +106,7 @@ test("a full package runs through cards, reading and questions and counts the da
 });
 
 test("further packages stay within the daily limit for new cards and move to the next section", () => {
-  let data = startDailyPackage(fixture(), "pack-1", false, now);
+  let data = startDailyPackage(fixture({ notes: [note("n1", "a1", long), note("n2", "b", long)] }), "pack-1", false, now);
   data = finishQuiz(markDailyReading(rateAll(data), "pack-1", new Date(now + 60_000)));
   const first = data.dailyPackage.reading;
   data = startDailyPackage(data, "pack-2", false, now + 120_000);
@@ -242,7 +244,7 @@ test("steps shown ahead of their save change nothing once the saved state holds 
 });
 
 test("a mixed day stays in one field and rotates the next day", () => {
-  let data = startDailyPackage(fixture(), "pack-1", false, now);
+  let data = startDailyPackage(fixture({ notes: [note("n1", "a1", long), note("n2", "b", long)] }), "pack-1", false, now);
   data = finishQuiz(markDailyReading(rateAll(data), "pack-1", new Date(now + 60_000)));
   assert.equal(data.dailyPackage.reading.noteId, "n1");
   assert.equal(dailyPackageStatus(data, now + 120_000).proposal.reading.noteId, "n1");

@@ -8,7 +8,7 @@ import { latestQuestionResults } from "./quiz-preparation.ts";
 // What the round of the day and the rounds of a language share: cards in a deck of their own,
 // a few questions saved as one test, and stations that follow one another.
 
-export type RoundStepId = "cards" | "read" | "quiz" | "thinking" | "task" | "alphabet";
+export type RoundStepId = "cards" | "read" | "quiz" | "thinking" | "task" | "alphabet" | "lesson" | "focus";
 /** One station: what it holds, how far it is and how long the rest takes. */
 export type RoundStep = { id: RoundStepId; title: string; detail: string; total: number; done: number; minutes: number; finished: boolean };
 export const roundStep = (id: RoundStepId, title: string, detail: string, total: number, done: number, minutes: number): RoundStep =>

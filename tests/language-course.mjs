@@ -96,10 +96,9 @@ try {
   await open("#heute");
 
   console.log("Checking the packages leave languages to their course");
-  const today = region("Runde für heute"), languages = region("Kurse"), areas = region("Gebiete");
+  const today = region("Runde für heute"), languages = region("Kurse");
   await expect(today.getByRole("listitem").filter({ hasText: "Karten" })).toContainText("2 fällig");
   await expect(languages.getByRole("listitem")).toHaveCount(2);
-  assert.deepEqual(await areas.getByRole("link").locator("strong").allTextContents(), ["Feld A", "Feld B"], "languages are no Gebiet of the packages");
 
   console.log("Checking the switches choose what the packages learn in");
   await button("Thema für heute: Gemischt").click();
@@ -114,7 +113,6 @@ try {
   await button("Schließen", sheet).click();
   await expect(button("Thema für heute: Feld B")).toBeVisible();
   await expect(today.getByRole("listitem").filter({ hasText: "Lesen" })).toContainText("Einstieg B");
-  assert.deepEqual(await areas.getByRole("link").allInnerTexts().then(list => list.map(item => item.replace(/\s+/g, " ").trim())), ["Feld B 1 fällig", "Feld A 1 Karte"], "only the focus reminds of due cards");
   await shot("focus");
 
   console.log("Checking a language is learned step by step");

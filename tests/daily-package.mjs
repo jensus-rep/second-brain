@@ -47,7 +47,7 @@ const shot = async name => { if (shots) { await page.waitForTimeout(900); await 
 const fits = async label => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${label} fits the width`);
 
 const stamp = new Date(Date.now() - 2 * 86_400_000).toISOString();
-const paragraph = Array.from({ length: 110 }, (_, index) => `Gedanke${index}`).join(" ");
+const paragraph = Array.from({ length: 320 }, (_, index) => `Gedanke${index}`).join(" ");
 const content = `## Warum das zählt\n\n${paragraph}\n\n## Wie es angewendet wird\n\n${paragraph}\n\n## Quellen\n\nEine Quelle.`;
 const note = (id, topicId) => ({ id, title: `Einstieg ${id}`, summary: "", content, topicId, tags: [], relatedIds: [], favorite: false, archived: false, createdAt: stamp, updatedAt: stamp });
 const card = (id, noteId) => ({ id, noteId, question: `Frage zu ${id}`, answer: `Antwort zu ${id}`, reviews: 2, intervalDays: 3, dueAt: stamp });

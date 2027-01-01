@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
+import { areaTopicId } from "@/lib/brain/languages";
 import { noteLessons } from "@/lib/brain/area-course";
 import type { CardStatus } from "@/lib/brain/card-status";
 import { formatNumber, plural } from "@/lib/brain/format";
@@ -25,11 +26,12 @@ import { SideSheet } from "./side-sheet";
 
 const levels = { started: "Begonnen", read: "Gelesen", practiced: "Geübt", confident: "Sicher verstanden" };
 
-export function GuideResume() {
+/** The guided reading that is still open, unless the focus path already leads through its Gebiet. */
+export function GuideResume({ besides }: { besides?: string } = {}) {
   const { workspace, guide, saving } = useKnowledge()!;
   const route = guidedRoute(workspace);
   const resume = workspace.notes.find(note => note.id === route?.ids[0]);
-  if (!resume || !route) return null;
+  if (!resume || !route || besides && areaTopicId(workspace, resume.topicId) === besides) return null;
   const { index, sections, progress } = guidePosition(workspace, resume);
   const label = progress.support ? "Noch einmal üben" : progress.phase === "apply" ? "Anwendung" : progress.phase === "check" ? "Verständnisfrage" : "Abschnitt";
   return <section className="guide-resume" aria-label="Geführtes Lernen">

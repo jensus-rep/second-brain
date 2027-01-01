@@ -3,6 +3,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, Check, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { withoutLessons } from "@/lib/brain/note-lessons";
 import type { NoteSection } from "@/lib/brain/note-sections";
 import type { RoundStep, RoundStepId } from "@/lib/brain/rounds";
 import { Markdown } from "./markdown";
@@ -29,7 +30,7 @@ export function RoundHead({ steps, current, done, position, total, tools, onStep
     <Button variant="ghost" size="icon" aria-label="Runde verlassen" title="Runde verlassen" onClick={onExit}><ArrowLeft aria-hidden="true" /></Button>
     <div className="sb-parts" role="group" aria-label="Stationen">{steps.map(step => {
       const here = step.id === current, share = here ? done / total : step.done / step.total;
-      return <button key={step.id} type="button" aria-current={here ? "step" : undefined} disabled={step.finished && !here} aria-label={`${step.title}, ${here ? done : step.done} von ${step.total}`} onClick={() => { if (!here) onStep(step.id); }}>
+      return <button key={step.id} type="button" aria-current={here ? "step" : undefined} disabled={step.finished && !here} aria-label={`${step.title}, ${here ? Math.floor(done) : step.done} von ${here ? total : step.total}`} onClick={() => { if (!here) onStep(step.id); }}>
         <i style={{ "--part": `${share * 100}%` } as CSSProperties} /><span>{step.title}</span>
       </button>;
     })}</div>
@@ -48,7 +49,7 @@ export function Reading({ noteId, title, origin, sections, head, onDone, onOpenN
     <article className="sb-step">
       <p className="sb-origin">{lead ? origin : title}</p>
       <h1 ref={heading} tabIndex={-1}>{lead ? title : first.title}</h1>
-      {sections.map((section, index) => <div key={section.key} className="sb-text"><Markdown content={index ? section.content : section.content.replace(/^##\s+.*\n?/, "")} linkTerms skipTermNoteId={noteId} /></div>)}
+      {sections.map((section, index) => <div key={section.key} className="sb-text"><Markdown content={withoutLessons(index ? section.content : section.content.replace(/^##\s+.*\n?/, ""))} linkTerms skipTermNoteId={noteId} /></div>)}
       <button type="button" className="sb-text-button" onClick={() => onOpenNote(noteId)}>Ganzer Eintrag</button>
     </article>
     <div className="sb-round-foot"><Button onClick={onDone}>Weiter</Button></div>

@@ -6,22 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { finishGuideReview, guideReviews, type GuideReview } from "@/lib/brain/guided-reading";
 import { tutorDate } from "@/lib/brain/learning-tutor";
-import { weekDate } from "@/lib/brain/tutor-week";
 import { useKnowledge } from "./knowledge-context";
 import { SecondTry } from "./guide-exercises";
 
-export function GuideReviews({ now, dueOnly = false }: { now: number; dueOnly?: boolean }) {
+/** What the guided reading asks for again, only on the day it is due. */
+export function GuideReviews({ now }: { now: number }) {
   const { workspace, save, saving } = useKnowledge()!;
   const [selected, setSelected] = useState<GuideReview>();
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const all = useMemo(() => guideReviews(workspace), [workspace]);
-  const today = tutorDate(now);
-  const due = all.filter(item => item.due <= today);
-  const items = dueOnly ? due : all;
+  const today = tutorDate(now), items = useMemo(() => guideReviews(workspace).filter(item => item.due <= today), [workspace, today]);
   if (!items.length && !selected) return null;
   const label = (item: GuideReview) => item.kind === "apply" ? "Anwendung" : item.section;
-  const when = (item: GuideReview) => item.due <= today ? "Heute fällig" : item.due === weekDate(today, 1) ? "Morgen" : item.due.split("-").reverse().join(".");
   async function finish(secure: boolean) {
     if (!selected) return;
     setFailed(false);
@@ -30,11 +26,11 @@ export function GuideReviews({ now, dueOnly = false }: { now: number; dueOnly?: 
   }
   return <section className="guide-reviews" aria-label="Wiederholungen">
     <button type="button" className="guide-review-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      <strong>Zum Wiederholen</strong><span>{due.length ? `${due.length} fällig` : `${all.length} vorgemerkt`} {expanded ? "−" : "+"}</span>
+      <strong>Zum Wiederholen</strong><span>{items.length} fällig {expanded ? "−" : "+"}</span>
     </button>
     {expanded && <div>{items.map(item => <button key={JSON.stringify([item.note.id, item.section, item.kind])} type="button"
       className="guide-review-item" onClick={() => { setFailed(false); setSelected(item); }}>
-      <span><strong>{item.note.title}</strong><small>{label(item)}</small></span><small>{when(item)}</small>
+      <span><strong>{item.note.title}</strong><small>{label(item)}</small></span><small>Heute fällig</small>
     </button>)}</div>}
     {selected && <Dialog open onOpenChange={open => { if (!open) setSelected(undefined); }}>
       <DialogContent className="guided-reader" showCloseButton={false}>

@@ -56,6 +56,8 @@ Der Workflow `.github/workflows/availability.yml` prüft die Live-App stündlich
 | Typen und Datenvalidierung | lib/brain/model.ts |
 | Suche über Gebiete, Einträge, Karten und Skripte | lib/brain/search-all.ts, components/brain/search-dialog.tsx |
 | Tagespaket, Fokus und Tagesrunde | lib/brain/daily-package.ts, daily-round.ts, components/brain/today-view.tsx, topic-choice.tsx, daily-round.tsx |
+| Fokuspfad | lib/brain/focus-path.ts, components/brain/focus.tsx, focus-round.tsx, focus-track.tsx |
+| Startszene der Landkarte | components/brain/start-scene.ts |
 | Sprachen und ihr Kurs | lib/brain/languages.ts, language-course.ts, components/brain/language-course.tsx, language-round.tsx |
 | Gemeinsames der Runden: Stationen, Karten, Fragen, Abschnitte | lib/brain/rounds.ts, note-sections.ts, components/brain/round-parts.tsx, round-questions.tsx, use-rounds.ts |
 | Skripte, Quellenstände, Leseposition und Lesefassung | lib/brain/scripts.ts, components/brain/scripts.tsx, app/scripts.css |
@@ -105,11 +107,17 @@ Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#runde`, 
 
 ## Tagesrunde
 
-Die Runde unter „Heute“ besteht aus einem Tagespaket (Karten, ein Abschnitt zum Lesen, Fragen) und einer Denkrunde. Ein Paket hat höchstens acht Karten: zuerst fällige des Gebiets, dann neue. Pro Tag kommen höchstens sechs neue dazu. Gelesen wird ein Abschnitt von etwa drei Minuten, ein begonnener Eintrag wird zuerst zu Ende gelesen. „Nur 3 Karten“ ist die kurze Fassung.
+Die Runde unter „Heute“ besteht aus einem Tagespaket (Karten, Lesen, Fragen oder eine Lektion) und einer Denkrunde. Ein Paket hat höchstens acht Karten: zuerst fällige des Gebiets, dann neue. Ein einzelner Eintrag stellt höchstens drei Wiederholungen und fünf Karten, solange andere Einträge noch welche haben. Pro Tag kommen höchstens sechs neue dazu. Kurze Abschnitte eines Eintrags werden bis etwa 600 Wörter zusammen gelesen, ein begonnener Eintrag zuerst zu Ende. Gibt es zum Gelesenen keine Fragen, steht an ihrer Stelle die nächste Lektion. „Nur 3 Karten“ ist die kurze Fassung.
 
 Ein Paket lernt in einem Gebiet. Welche Gebiete dran sind, bestimmt der Fokus (`dailyFocus`): Nach jedem abgeschlossenen Paket kommt das nächste an die Reihe. Oben rechts unter „Thema für heute“ nimmt ein Schalter ein Gebiet in den Fokus oder heraus; ein Tipp auf den Namen wählt es nur für diesen Tag, „Gemischt“ ebenso (`dailyTopic`). Solange kein Fokus gespeichert ist, gilt das Gebiet des Lernfokus. Reichen die Karten des Gebiets nicht, füllen fällige Karten aus den anderen Gebieten im Fokus auf. Was nicht im Fokus steht, bleibt draußen und lässt sich auf seiner Seite weiter üben. Sprachen gehören nie in ein Tagespaket.
 
 Fragen gehören immer zum Gelesenen: erst die mit dem Eintrag verknüpften, sonst die aus dem nächstgelegenen Ordner mit Fragen. Gibt es keine, entfällt die Station. Alle Schritte erscheinen sofort und werden in Reihenfolge im Hintergrund gespeichert; ein nicht gespeicherter Schritt verschwindet wieder.
+
+## Fokuspfad
+
+Der Fokuspfad führt ohne Tageslimit durch ein ganzes Gebiet (`lib/brain/focus-path.ts`, `#fokus`). Jeder Eintrag ist ein Paket aus Lesen, Lektionen, neuen Karten und Fragen, lange Einträge werden auf mehrere Pakete von etwa 18 Minuten verteilt. Die Stufen und ihre Reihenfolge kommen aus den Lernpfaden, was dort fehlt, folgt nach Ordnern. Am Ende eines Pakets führt ein Knopf direkt ins nächste (`#fokus=<Paket>`). Fertige Pakete lassen sich beliebig oft wiederholen, der Kartenplan bleibt dabei unverändert. Stufen lassen sich auslassen.
+
+Der Stand wird aus Gelesenem, Lektionen, Karten und Antworten berechnet; gespeichert sind unter `focusPath` nur das Gebiet, ausgelassene Stufen, das offene Paket und der Schalter „Fokuspaket mitnehmen“. Ist er an, gehört das nächste Fokuspaket als Station zur Tagesrunde. Solange der Pfad genutzt wird (Schalter an oder ein Paket in den letzten sieben Tagen), lernt das Tagespaket selbst in den anderen Gebieten des Fokus. Ein geschafftes Fokuspaket zählt als Lerntag.
 
 ## Sprachkurs
 
@@ -158,6 +166,7 @@ npm run test:thinking
 npm run test:electronics
 npm run test:alphabet
 npm run test:daily-package
+npm run test:focus
 npm run test:languages
 npm run test:zoom
 npm run test:figures

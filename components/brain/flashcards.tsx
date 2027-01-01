@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { isRoundDeck, newFlashcard, reviewCard, type Flashcard, type FlashcardSession, type Note, type Workspace } from "@/lib/brain/model";
 import { recordCardReview } from "@/lib/brain/learning-tutor";
-import { settleRounds } from "@/lib/brain/language-course";
+import { settleAllRounds } from "@/lib/brain/settle";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { addToLearningCollection, collectionItems, flashcardPriority, learningCollections, priorityDescriptions, priorityLabels, removeFlashcard } from "@/lib/brain/learning-collections";
 import { flattenTopics, getTopicDescendantIds, getTopicPathLabel } from "@/lib/brain/topics";
@@ -506,7 +506,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
     const ok = await save(w => {
       if (!sameSession(w.flashcardSession, session)) throw new Error("Die Lernrunde wurde inzwischen geändert. Bitte lade den aktuellen Lernstand neu.");
       const skipped = { ...w, flashcardSession: advanced };
-      return isRoundDeck(session.collectionId) ? settleRounds(skipped) : skipped;
+      return isRoundDeck(session.collectionId) ? settleAllRounds(skipped) : skipped;
     }, "");
     if (ok) { setCurrentSession(advanced); setIndex(nextIndex); setRevealed(false); setResponse(""); setChoiceSelection(null); }
     setPendingReviews(count => count - 1);
@@ -542,7 +542,7 @@ export function Flashcards({ workspace, revision = -1, save, saving, onEdit, onS
       const focusCollectionId = collections.some(item => item.collection.id === session.collectionId) ? session.collectionId : null;
       const recorded = recordCardReview(w, { collectionId: session.collectionId, known, cardId: card.id, sessionId: session.id, response: reviewResponse, ...(comparison ? { comparison } : {}) }, reviewTime);
       const reviewed = { ...recorded, cards: recorded.cards.map(c => c.id === card.id ? reviewCard(c, known, reviewTime) : c), flashcardSession: advanced };
-      if (isRoundDeck(session.collectionId)) return settleRounds(reviewed, reviewTime);
+      if (isRoundDeck(session.collectionId)) return settleAllRounds(reviewed, reviewTime);
       return { ...reviewed, learningFocus: { collectionId: focusCollectionId, subject: w.learningFocus?.collectionId === focusCollectionId ? w.learningFocus.subject : null, updatedAt } };
     }, "", { queue: true });
     if (!ok) {

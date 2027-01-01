@@ -47,7 +47,7 @@ const quizRun = (data, answered, finished) => ({ id: "run-1", subject: "Fach", m
 
 test("the proposal already shows every station with its contents and minutes", () => {
   const round = dailyRound(fixture(), now);
-  assert.deepEqual(lines(round), ["Karten: 5 fällig, 3 neu 0/8, 4 Min.", "Lesen: Gütekriterien 0/1, 3 Min.", "Fragen: 3 zum Gelesenen 0/3, 2 Min.", "Denken: 6 Aufgaben 0/6, 5 Min."]);
+  assert.deepEqual(lines(round), ["Karten: 6 fällig, 2 neu 0/8, 4 Min.", "Lesen: Gütekriterien 0/1, 3 Min.", "Fragen: 3 zum Gelesenen 0/3, 2 Min.", "Denken: 6 Aufgaben 0/6, 5 Min."]);
   assert.deepEqual([round.next, round.minutes, round.started, round.finished], ["cards", 14, false, false]);
 });
 
@@ -92,7 +92,7 @@ test("the round follows the saved package and thinking round station by station"
   let data = startDailyPackage(fixture(), "pack-1", false, now);
   data = rate(data, 3);
   let round = dailyRound(data, now + 2_000);
-  assert.deepEqual([round.steps[0].done, round.steps[0].minutes, round.steps[0].detail, round.started], [3, 3, "5 fällig, 3 neu", true]);
+  assert.deepEqual([round.steps[0].done, round.steps[0].minutes, round.steps[0].detail, round.started], [3, 3, "6 fällig, 2 neu", true]);
   // Reading first, although cards are still open.
   data = markDailyReading(data, "pack-1", new Date(now + 60_000));
   round = dailyRound(data, now + 61_000);

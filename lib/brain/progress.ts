@@ -16,7 +16,7 @@ export const SECURE_INTERVAL_DAYS = 7;
 /** A learning day includes completed optional practice, independently of the daily package. */
 export function activeDates(workspace: Workspace): Set<string> {
   return new Set([
-    ...(workspace.dailyPackageDays ?? []).filter(day => day.completed > 0 || !!day.languages || !!day.lessons || !!day.everyday).map(day => day.date),
+    ...(workspace.dailyPackageDays ?? []).filter(day => day.completed > 0 || !!day.languages || !!day.lessons || !!day.focus || !!day.everyday).map(day => day.date),
     ...(workspace.thinking?.days ?? []).filter(day => day.rounds > 0).map(day => day.date),
   ]);
 }

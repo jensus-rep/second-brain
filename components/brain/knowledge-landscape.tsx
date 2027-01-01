@@ -1,15 +1,17 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Plus, Zap } from "lucide-react";
+import { ChevronRight, Plus, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Workspace } from "@/lib/brain/model";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { knowledgeMap, layoutAreas, packCircles, shortTitle } from "@/lib/brain/knowledge-map";
 import { cn } from "@/lib/utils";
-import { GuideResume, isDarkShare, shareColor } from "./entry-parts";
-import { GuideReviews } from "./guide-reviews";
+import { isDarkShare, shareColor } from "./entry-parts";
+import { PathTrack } from "./focus-track";
 import { PageHead, ViewLink } from "./shell";
+import { playStartScene } from "./start-scene";
+import type { FocusPath } from "@/lib/brain/focus-path";
 
 const NUMBERS = ["kein", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
 
@@ -24,47 +26,21 @@ function nameLines(title: string, radius: number, fontSize: number): string[] {
   return (lines.length + 1) * fontSize * 1.25 <= radius * 1.3 ? lines : [];
 }
 
-/** Draw the rings in a short wave, then unpack each cluster from its own centre. */
-function revealMap(svg: SVGSVGElement) {
-  const groups = svg.querySelectorAll<SVGGElement>("g");
-  const step = Math.min(85, 260 / Math.max(1, groups.length - 1));
-  const easeOut = "cubic-bezier(.2,.8,.25,1)";
-  groups.forEach((group, index) => {
-    const delay = index * step;
-    const ring = group.querySelector<SVGCircleElement>(".landscape-area")!;
-    ring.animate([
-      { transform: "scale(.28)", strokeDasharray: "1 1", strokeDashoffset: 1, stroke: "var(--accent-line)", opacity: 0 },
-      { opacity: 1, offset: .12 },
-      { transform: "scale(1)", strokeDashoffset: 0, stroke: "var(--accent-line)", offset: .68 },
-      { strokeDasharray: "1 1", stroke: "var(--k-line)" },
-    ], { delay, duration: 720, fill: "backwards", easing: "ease-out" });
-    group.querySelector(".landscape-title")!.animate([
-      { opacity: 0, transform: "translateY(9px)" },
-      { opacity: 1, transform: "none" },
-    ], { delay: delay + 170, duration: 350, fill: "backwards", easing: easeOut });
-
-    const folders = group.querySelectorAll<SVGCircleElement>(".landscape-folder");
-    const stagger = Math.min(42, 140 / Math.max(1, folders.length - 1));
-    folders.forEach((folder, position) => {
-      const dx = ring.cx.baseVal.value - folder.cx.baseVal.value;
-      const dy = ring.cy.baseVal.value - folder.cy.baseVal.value;
-      folder.parentElement!.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(.08)`, opacity: 0, easing: easeOut },
-        { transform: "scale(1.035)", opacity: 1, offset: .73, easing: "ease-out" },
-        { transform: "none", opacity: 1 },
-      ], { delay: delay + 135 + position * stagger, duration: 540, fill: "backwards" });
-    });
-  });
-  for (const link of svg.querySelectorAll(".landscape-link")) {
-    link.animate([{ opacity: 0, transform: "scale(0)" }, { opacity: 1, transform: "none" }],
-      { delay: 340, duration: 470, fill: "backwards", easing: easeOut });
-  }
+/** The two ways into learning: the package of the day and the path through one whole Gebiet. */
+function StartWays({ today, path }: { today: { label: string; done: boolean; minutes: number; stations: string[] } | null; path: FocusPath | null }) {
+  const next = path?.next;
+  if (!today && !next) return null;
+  return <nav className="start-ways" aria-label="Lernen">
+    {today && <ViewLink to={{ view: "today" }} className="start-way is-main" aria-label={today.label}>
+      <span><small>Tagespaket</small><strong>{today.label.replace(/^Heute: /, "")}</strong><span>{today.done ? "Noch eine Runde ist möglich" : today.stations.join(" · ")}</span></span>{!today.done && <em>{today.minutes} Min.</em>}<ChevronRight aria-hidden="true" /></ViewLink>}
+    {path && next && <ViewLink to={{ view: "focus", packageId: next.id }} className="start-way" aria-label={`Fokus ${shortTitle(path.title)}: ${next.title}, Paket starten`}>
+      <span><small>Fokus · {shortTitle(path.title)}</small><strong>{next.title}</strong><PathTrack path={path} /></span><em>{next.minutes} Min.</em><ChevronRight aria-hidden="true" /></ViewLink>}
+  </nav>;
 }
 
-/** The start page: every Gebiet is a ring, every folder a circle in it, and each of them opens with one tap. */
-export function KnowledgeLandscape({ workspace, today, now, onNewNote, onReady }: {
-  now: number;
-  workspace: Workspace; today: { label: string; done: boolean } | null; onNewNote: () => void;
+/** The start page: every Gebiet is a ground, every folder a circle in it, and each of them opens with one tap. */
+export function KnowledgeLandscape({ workspace, today, path, onNewNote, onReady }: {
+  workspace: Workspace; today: { label: string; done: boolean; minutes: number; stations: string[] } | null; path: FocusPath | null; onNewNote: () => void;
   onReady: (svg: SVGSVGElement, data: ReturnType<typeof knowledgeMap>) => boolean;
 }) {
   const data = useMemo(() => knowledgeMap(workspace), [workspace]);
@@ -88,7 +64,7 @@ export function KnowledgeLandscape({ workspace, today, now, onNewNote, onReady }
   const count = data.areas.length;
   useLayoutEffect(() => {
     const svg = svgRef.current;
-    if (svg && size.width && size.height && onReady(svg, data)) revealMap(svg);
+    if (svg && size.width && size.height && onReady(svg, data)) playStartScene(svg, data);
   }, [onReady, size, data]);
   const hover = (target: { title: string; notes: number }) => ({ onPointerEnter: () => setHovered(target), onPointerLeave: () => setHovered(null), onFocus: () => setHovered(target), onBlur: () => setHovered(null) });
   // A dotted way runs from edge to edge, never through a ring.
@@ -101,13 +77,10 @@ export function KnowledgeLandscape({ workspace, today, now, onNewNote, onReady }
       <div className="landscape-actions">
         <Button asChild variant="outline" size="icon"><ViewLink to={{ view: "electronics" }} aria-label="Elektronik" title="Elektronik"><Zap aria-hidden="true" /></ViewLink></Button>
         <Button variant="outline" size="icon" aria-label="Neue Notiz" title="Neue Notiz" onClick={onNewNote}><Plus aria-hidden="true" /></Button>
-        {today && <Button asChild className="landscape-today"><ViewLink to={{ view: "today" }}><span>{today.label}</span>{today.done ? <Check size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}</ViewLink></Button>}
       </div>
     </PageHead>
-    <GuideResume />
-    <GuideReviews now={now} dueOnly />
     {count > 0 && <>
-      <svg ref={svgRef} className="landscape-map" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Alle Gebiete"
+      <div className="landscape-stage"><svg ref={svgRef} className="landscape-map" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Alle Gebiete"
         onFocusCapture={event => {
           if (event.target.matches(":focus-visible")) {
             for (const animation of event.currentTarget.getAnimations({ subtree: true })) animation.finish();
@@ -134,11 +107,12 @@ export function KnowledgeLandscape({ workspace, today, now, onNewNote, onReady }
             })}
           </g>;
         })}
-      </svg>
+      </svg></div>
       <div className="landscape-info">
         <p aria-live="polite">{hovered ? <><strong>{hovered.title}</strong> {plural(hovered.notes, "Eintrag", "Einträge")}</> : data.cards > 0 && `${formatNumber(data.reviewed)} von ${formatNumber(data.cards)} Karten wiederholt`}</p>
         {data.cards > 0 && <div className="landscape-key" aria-hidden="true">neu<i />wiederholt</div>}
       </div>
     </>}
+    <StartWays today={today} path={path} />
   </section>;
 }

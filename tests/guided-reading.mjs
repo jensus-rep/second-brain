@@ -23,6 +23,8 @@ try {
   initial = before.workspace;
   const now = new Date().toISOString();
   const topic = { id: crypto.randomUUID(), title: "QA Lernen", description: "", color: "blue" };
+  // „Heute“ offers the open reading only when the focus path does not lead through its Gebiet anyway.
+  const other = { ...topic, id: crypto.randomUUID(), title: "QA Fokus" };
   const first = { id: crypto.randomUUID(), title: "Projektziele", summary: "Ziele geben dem Team Orientierung.", topicId: topic.id,
     archived: false, favorite: false, tags: [], relatedIds: [], createdAt: now, updatedAt: now,
     content: "## Ziele\n\n" + "Ein Projekt braucht ein messbares Ziel. ".repeat(12) + "\n\n## Planung\n\n" + "Für die Planung braucht das Team ein Budget. ".repeat(10) + "\n\n> **Deine Aufgabe:** Plane ein eigenes Projekt." };
@@ -31,7 +33,7 @@ try {
   const quiz = { id: crypto.randomUUID(), subject: "Planung", concept: "Geld", difficulty: 1, prompt: "Wozu dient das Budget?",
     options: [{ id: "a", text: "Kosten begrenzen", feedback: "" }, { id: "b", text: "Dauer messen", feedback: "Die Dauer gehört zum Zeitplan." }],
     correctOptionIds: ["a"], explanation: "Das Budget begrenzt Ausgaben.", source: "", noteIds: [second.id] };
-  await write(before.revision, { ...initial, topics: [...initial.topics, topic], notes: [...initial.notes, first, second], quizQuestions: [...initial.quizQuestions, quiz] });
+  await write(before.revision, { ...initial, focusPath: { topicId: other.id, daily: false, skipped: [], current: null }, topics: [...initial.topics, topic, other], notes: [...initial.notes, first, second], quizQuestions: [...initial.quizQuestions, quiz] });
   await page.goto("about:blank");
   await page.goto(origin + "/#note=" + first.id, { waitUntil: "networkidle" });
   const button = name => page.getByRole("button", { name, exact: true });
@@ -58,7 +60,7 @@ try {
   assert.ok(await guide.locator("article").evaluate(el => el.scrollWidth <= el.clientWidth));
   await click("Lernmodus schließen");
   await page.goto("about:blank");
-  await page.goto(origin, { waitUntil: "networkidle" });
+  await page.goto(origin + "/#heute", { waitUntil: "networkidle" });
   await expect(page.locator(".guide-resume")).toContainText(first.title);
   await page.screenshot({ path: ".sites-runtime/qa/guide-home.png" });
   await page.locator(".guide-resume button").click({ timeout: 8000 });
@@ -104,7 +106,14 @@ try {
   await expect(guide).toContainText("Ende deiner Auswahl");
   assert.equal((await snapshot()).workspace.guidedReading, undefined);
   await click("Lernmodus beenden");
+  // What is marked for tomorrow stays quiet today and shows once its day has come.
   await openView(page, "Heute");
+  await expect(page.getByRole("heading", { name: "Heute", level: 1 })).toBeVisible();
+  await expect(page.locator(".guide-review-toggle")).toHaveCount(0);
+  const marked = await snapshot();
+  await write(marked.revision, { ...marked.workspace, entryProgress: marked.workspace.entryProgress.map(row => row.reviews ? { ...row, reviews: row.reviews.map(item => ({ ...item, due: "2020-01-01" })) } : row) });
+  await page.goto("about:blank");
+  await page.goto(origin + "/#heute", { waitUntil: "networkidle" });
   await page.locator(".guide-review-toggle").click();
   await expect(page.locator(".guide-review-item")).toHaveCount(2);
   await page.locator(".guide-review-item").first().click();
@@ -127,7 +136,7 @@ try {
   await write(paused.revision, { ...paused.workspace, notes: [...paused.workspace.notes, pairNote], cards: [...paused.workspace.cards, ...cards],
     entryProgress: paused.workspace.entryProgress.map(row => row.id !== second.id ? row : { ...row, reviews: row.reviews.map(item => ({ ...item, due: "2020-01-01" })) }) });
   await page.goto("about:blank");
-  await page.goto(origin, { waitUntil: "networkidle" });
+  await page.goto(origin + "/#heute", { waitUntil: "networkidle" });
   await expect(page.locator(".guide-review-toggle")).toContainText("1 fällig");
   await page.locator(".guide-review-toggle").click();
   await page.locator(".guide-review-item").first().click();

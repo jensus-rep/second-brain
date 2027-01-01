@@ -4,10 +4,12 @@ import { useCallback, useMemo, useState } from "react";
 import { rootTopicId } from "@/lib/brain/areas";
 import { answerDailyQuestion, dailyPackageStatus, markDailyReading, setDailyFocus, setDailyTopic, startDailyPackage, type DailyStatus } from "@/lib/brain/daily-package";
 import { dailyRound, type DailyRound } from "@/lib/brain/daily-round";
+import { answerFocusQuestion, chooseFocusTopic, focusPath, markFocusReading, openFocusPackage, setFocusDaily, skipFocusStage, startFocusCards, type FocusPackage, type FocusPath } from "@/lib/brain/focus-path";
 import { areaCourses, finishLesson, type AreaCourse } from "@/lib/brain/area-course";
 import { answerLanguageQuestion, finishLanguageTask, languageCourse, markLanguageReading, startLanguageRound, tickStep, type LanguageCourse } from "@/lib/brain/language-course";
-import { languageAreas } from "@/lib/brain/languages";
-import type { PracticeAttempt, PracticeTarget, Workspace } from "@/lib/brain/model";
+import { languageAreas, subjectTopics } from "@/lib/brain/languages";
+import { settleAllRounds } from "@/lib/brain/settle";
+import type { PracticeAttempt, PracticeTarget, Topic, Workspace } from "@/lib/brain/model";
 import { recordPractice } from "@/lib/brain/language-practice";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import type { Language } from "@/lib/brain/vocabulary";
@@ -51,17 +53,43 @@ export type DailyRoundState = {
   finishReading: () => void; answer: (questionId: string, optionIds: string[]) => void;
 };
 
+export type FocusState = {
+  path: FocusPath; topics: Topic[];
+  /** Opens a package as a view of its own; `begin` only makes it the one to go on with. */
+  open: (id: string) => void; begin: (id: string) => void; startCards: (id: string) => void;
+  choose: (topicId: string) => void; skip: (stageId: string, skipped: boolean) => void; setDaily: (daily: boolean) => void;
+  finishReading: (item: FocusPackage) => void; finishLesson: (id: string, missed: number, exercises: number) => void; answer: (id: string, questionId: string, optionIds: string[]) => void;
+};
+
+const finishedLesson = (state: Workspace, id: string, missed: number, exercises: number, at: Date) => settleAllRounds(finishLesson(state, id, missed, exercises, at), at);
+
+/** The way through one whole Gebiet. Without a place that shows it there is none. */
+export function useFocus({ workspace, store }: RoundSteps, active: boolean, open: (id: string) => void): FocusState | null {
+  const path = useMemo(() => active ? focusPath(workspace) : null, [active, workspace]), topics = useMemo(() => active ? subjectTopics(workspace) : [], [active, workspace]);
+  const begin = useCallback((id: string) => { const at = clock(); void store(state => openFocusPackage(state, id, at)); }, [store]);
+  const startCards = useCallback((id: string) => { const at = clock(); void store(state => startFocusCards(state, id, at)); }, [store]);
+  return path && {
+    path, topics, open, begin, startCards,
+    choose(topicId) { void store(state => chooseFocusTopic(state, topicId)); },
+    skip(stageId, skipped) { void store(state => skipFocusStage(state, stageId, skipped)); },
+    setDaily(daily) { void store(state => setFocusDaily(state, daily)); },
+    finishReading(item) { const at = clock(); void store(state => markFocusReading(state, item.note.id, item.sections.map(section => section.key), at)); },
+    finishLesson(id, missed, exercises) { const at = clock(); void store(state => finishedLesson(state, id, missed, exercises, at)); },
+    answer(id, questionId, optionIds) { const runId = crypto.randomUUID(), answer = answerOf(questionId, optionIds); void store(state => answerFocusQuestion(state, id, runId, answer)); },
+  };
+}
+
 /** The round of the day. */
-export function useDailyRound({ workspace, store, save }: RoundSteps, now: number, active: boolean): DailyRoundState | null {
+export function useDailyRound({ workspace, store, save }: RoundSteps, now: number, active: boolean, path: FocusPath | null): DailyRoundState | null {
   const status = useMemo(() => active ? dailyPackageStatus(workspace, now) : null, [active, workspace, now]);
-  const round = useMemo(() => status && dailyRound(workspace, now, status), [workspace, now, status]);
+  const round = useMemo(() => status && dailyRound(workspace, now, status, path), [workspace, now, status, path]);
   if (!status || !round) return null;
   const packageId = status.package?.id ?? "";
   return {
     workspace, status, round, save,
     chooseTopic(topicId) { const at = clock(); void store(state => setDailyTopic(state, topicId, at)); },
     changeFocus(topicId, focused) { void store(state => setDailyFocus(state, topicId, focused)); },
-    start(short = false) { const id = crypto.randomUUID(), at = clock().getTime(); return store(state => startDailyPackage(state, id, short, at)); },
+    start(short = false) { const id = crypto.randomUUID(), at = clock().getTime(); return store(state => { const way = focusPath(state); return startDailyPackage(state, id, short, at, way?.daily ? way.next?.id : null); }); },
     finishReading() { const at = clock(); void store(state => markDailyReading(state, packageId, at)); },
     answer(questionId, optionIds) { const runId = crypto.randomUUID(), answer = answerOf(questionId, optionIds); void store(state => answerDailyQuestion(state, packageId, runId, answer)); },
   };
@@ -82,7 +110,7 @@ export function useLessons({ workspace, store }: RoundSteps, shown: boolean): Le
   const courses = useMemo(() => shown ? areaCourses(workspace) : [], [shown, workspace]);
   return {
     courses,
-    finish(id, missed, exercises) { const at = clock(); void store(state => finishLesson(state, id, missed, exercises, at)); },
+    finish(id, missed, exercises) { const at = clock(); void store(state => finishedLesson(state, id, missed, exercises, at)); },
     tick(stepId, done) { const at = clock(); void store(state => tickStep(state, stepId, done, at)); },
   };
 }

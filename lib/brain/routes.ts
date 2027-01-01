@@ -1,19 +1,19 @@
 /** The parts of a Gebiet; a language starts with its course. */
 export type AreaTab = "course" | "entries" | "list" | "practice" | "script";
-export type BrainView = "home" | "today" | "round" | "area" | "library" | "flashcards" | "quizzes" | "thinking" | "electronics" | "lesson" | "tutor" | "scripts" | "collections" | "paths" | "topics" | "connections";
+export type BrainView = "home" | "today" | "round" | "area" | "library" | "flashcards" | "quizzes" | "thinking" | "electronics" | "lesson" | "focus" | "tutor" | "scripts" | "collections" | "paths" | "topics" | "connections";
 /**
  * Where the learner is. A Gebiet may be opened on one of its folders and on one of its tabs, without
  * one it shows the first; the round of a language names its folder. Scripts, collections and learning
- * paths open on one of theirs, a lesson is always a certain one. The chapter only says where a script starts, it has no address.
+ * paths open on one of theirs, a lesson is always a certain one, the focus path opens as a whole or on a package. The chapter only says where a script starts, it has no address.
  */
-export type Route = { view: BrainView; topicId?: string; tab?: Exclude<AreaTab, "course">; scriptId?: string; chapterId?: string; collectionId?: string; pathId?: string; lessonId?: string; /** A mission, a part or a table of the electronics lab. */ itemId?: string };
+export type Route = { view: BrainView; topicId?: string; tab?: Exclude<AreaTab, "course">; scriptId?: string; chapterId?: string; collectionId?: string; pathId?: string; lessonId?: string; packageId?: string; /** A mission, a part or a table of the electronics lab. */ itemId?: string };
 
 const NAMES: Partial<Record<BrainView, string>> = {
-  today: "heute", round: "runde", library: "bibliothek", flashcards: "karten", quizzes: "tests", thinking: "denktraining", electronics: "elektronik", tutor: "tutor",
+  today: "heute", round: "runde", focus: "fokus", library: "bibliothek", flashcards: "karten", quizzes: "tests", thinking: "denktraining", electronics: "elektronik", tutor: "tutor",
   scripts: "skripte", collections: "sammlungen", paths: "lernpfade", topics: "themen", connections: "verbindungen",
 };
 const TABS = { entries: "eintraege", list: "liste", practice: "ueben", script: "skript" } satisfies Record<NonNullable<Route["tab"]>, string>;
-const ITEMS = [["scripts", "scriptId", "#script="], ["collections", "collectionId", "#sammlung="], ["paths", "pathId", "#lernpfad="], ["lesson", "lessonId", "#lektion="], ["electronics", "itemId", "#elektronik="]] as const;
+const ITEMS = [["scripts", "scriptId", "#script="], ["collections", "collectionId", "#sammlung="], ["paths", "pathId", "#lernpfad="], ["lesson", "lessonId", "#lektion="], ["focus", "packageId", "#fokus="], ["electronics", "itemId", "#elektronik="]] as const;
 
 /** Every view has an address, so back, reload and a saved link lead to the same place. The start page has none. */
 export function routeHash(route: Route): string {

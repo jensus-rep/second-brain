@@ -1,8 +1,8 @@
 import type { LearningPath, LessonResult, Note, Topic, Workspace } from "./model.ts";
-import { fencedBlocks, parseBlock } from "./content-blocks.ts";
 import { isExercise, starsFor, stepMinutes, type CourseLesson, type CourseStep, type Exercise } from "./course-lesson.ts";
 import { splitNoteTitle } from "./glossary.ts";
 import { withTick } from "./language-course.ts";
+import { noteLessons } from "./note-lessons.ts";
 import { areaTopicId, languageAreas } from "./languages.ts";
 import { tutorDate } from "./learning-tutor.ts";
 import { readingMinutes } from "./reading-time.ts";
@@ -28,17 +28,11 @@ export type AreaCourse = {
   review: CourseStop | null;
 };
 
-const cache = new WeakMap<object, CourseLesson[]>();
-/** The lessons of an entry in reading order. Broken blocks are left out; the entry itself shows what is wrong. */
-export function noteLessons(note: Pick<Note, "content">): CourseLesson[] {
-  let lessons = cache.get(note);
-  if (!lessons) cache.set(note, lessons = note.content.includes("lektion") ? fencedBlocks(note.content, "lektion").flatMap(source => { const parsed = parseBlock("lektion", source); return parsed.ok ? [parsed.data] : []; }) : []);
-  return lessons;
-}
+export { noteLessons };
 
 const resultsOf = (workspace: Workspace) => new Map((workspace.lessonResults ?? []).map(result => [result.id, result]));
 /** „Softwareentwicklung 2 · Funktionen“ → „2 · Funktionen“: inside the course the Gebiet goes without saying. */
-const withoutArea = (title: string, area: string) => title.startsWith(area) && /^[\s:·–-]/.test(title.slice(area.length)) ? title.slice(area.length).replace(/^[\s:·–-]+/, "") : title;
+export const withoutArea = (title: string, area: string) => title.startsWith(area) && /^[\s:·–-]/.test(title.slice(area.length)) ? title.slice(area.length).replace(/^[\s:·–-]+/, "") : title;
 
 /** Takes exercises in turn from every lesson, so each of them has its share. */
 function pickExercises(lessons: CourseLesson[], count: number, seed: string): Exercise[] {

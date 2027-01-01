@@ -17,10 +17,12 @@ type Outcome = { right: boolean; solved: boolean };
 type LessonProps = {
   course: AreaCourse; stage: AreaStage | null; stop: CourseStop; onFinish: (missed: number, exercises: number) => void;
   onOpen: (stop: CourseStop) => void; onOpenNote: (id: string) => void; onExit: () => void;
+  /** As part of a round the lesson stands under its head, and its end leads on without a page of its own. */
+  station?: { head: (done: number, total: number) => ReactNode };
 };
 
 /** One lesson of a course from its first screen to its stars. */
-export function CourseLessonView({ course, stage, stop, onFinish, onOpen, onOpenNote, onExit }: LessonProps) {
+export function CourseLessonView({ course, stage, stop, onFinish, onOpen, onOpenNote, onExit, station }: LessonProps) {
   // The exercises of a mixed round change once it is finished, so the round keeps those it started with.
   const [play, setPlay] = useState<Play>(() => places.get(stop.id) ?? startPlay(stop.steps));
   const [outcome, setOutcome] = useState<Outcome | null>(null), [over, setOver] = useState(false);
@@ -39,7 +41,7 @@ export function CourseLessonView({ course, stage, stop, onFinish, onOpen, onOpen
     setOutcome(null);
     if (playing(following)) { setPlay(following); places.set(stop.id, following); return; }
     places.delete(stop.id);
-    setPlay(following); setOver(true);
+    if (!station) { setPlay(following); setOver(true); }
     onFinish(play.missed.length, exercises);
   }
   const again = () => { places.delete(stop.id); setPlay(startPlay(play.steps)); setOutcome(null); setOver(false); };
@@ -53,11 +55,11 @@ export function CourseLessonView({ course, stage, stop, onFinish, onOpen, onOpen
     </div>; };
   const shared = { seed: `${stop.id}:${play.at}`, done: !!outcome, onResult: result, foot };
   return <section ref={view} tabIndex={-1} className="sb-station-view sb-lesson" aria-label={`Lektion ${stop.title}`}>
-    <div className="sb-round-head">
+    {station ? station.head(progressOf(play), play.steps.length) : <div className="sb-round-head">
       <Button variant="ghost" size="icon" aria-label="Lektion verlassen" title="Lektion verlassen" onClick={onExit}><X aria-hidden="true" /></Button>
       <div className="lesson-bar" role="progressbar" aria-label="Fortschritt" aria-valuemin={0} aria-valuemax={play.steps.length} aria-valuenow={progressOf(play)}><i style={{ width: `${progressOf(play) / play.steps.length * 100}%` }} /></div>
       <span className="sb-round-count">{play.row > 1 ? <b className="lesson-row">{play.row} in Folge</b> : `${progressOf(play)}/${play.steps.length}`}</span>
-    </div>
+    </div>}
     {repeated && <p className="lesson-repeat">Noch einmal</p>}
     <div key={play.at} className="lesson-step">
       <Screen step={step} {...shared} after={outcome && isExercise(step) ? <div ref={verdict} className="sb-explain lesson-verdict" role="status">
@@ -85,7 +87,7 @@ function Screen({ step, after, foot: plain, ...shared }: Shared & { step: Course
   }
 }
 
-function Finish({ course, stage, stop, missed, exercises, onAgain, onOpen, onOpenNote, onExit }: Omit<LessonProps, "onFinish"> & { missed: number; exercises: number; onAgain: () => void }) {
+function Finish({ course, stage, stop, missed, exercises, onAgain, onOpen, onOpenNote, onExit }: Omit<LessonProps, "onFinish" | "station"> & { missed: number; exercises: number; onAgain: () => void }) {
   const stars = starsFor(missed, exercises), closed = !!stage && stage.units.every(unit => unit.done || unit.id === stop.id), next = course.next?.id === stop.id ? null : course.next;
   return <section className="sb-station-view" aria-label="Lektion geschafft">
     <div className="sb-finish">

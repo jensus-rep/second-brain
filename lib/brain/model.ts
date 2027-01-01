@@ -118,15 +118,20 @@ export const tutorSessionSchema = z.object({
 // Cards of a daily package or a language round form their own round beside the saved
 // decks, so they never replace a paused round and never change the learning focus.
 export const DAILY_PACKAGE_DECK = "daily-package";
+/** The new cards of a package on the focus path. */
+export const FOCUS_DECK = "focus-path";
 const LANGUAGE_DECK = "language-round-";
 export const languageDeck = (language: Language) => LANGUAGE_DECK + language;
-export const isRoundDeck = (deck: string | null | undefined) => deck === DAILY_PACKAGE_DECK || !!deck?.startsWith(LANGUAGE_DECK);
+export const isRoundDeck = (deck: string | null | undefined) => deck === DAILY_PACKAGE_DECK || deck === FOCUS_DECK || !!deck?.startsWith(LANGUAGE_DECK);
 export const dailyPackageSchema = z.object({
   id, date: calendarDate, number: z.number().int().min(1).max(100), short: z.boolean(),
   // The Gebiet it learns in; null mixes several. Packages of earlier versions name none.
   topicId: id.nullable().optional(),
   cardIds: z.array(id).max(10), newCards: z.number().int().min(0).max(10),
-  reading: z.object({ noteId: id, section: z.string().max(200) }).nullable(),
+  // Short sections are read together; `section` is the first of them.
+  reading: z.object({ noteId: id, section: z.string().max(200), sections: z.array(z.string().max(200)).max(8).optional() }).nullable(),
+  // Where an entry has no questions, a lesson takes their place. The package of the focus path is an extra station.
+  lessonId: id.nullable().optional(), focusId: id.nullable().optional(),
   subject: title.nullable(), questionIds: z.array(id).max(3),
   startedAt: z.string().datetime(), readAt: z.string().datetime().nullable(), completedAt: z.string().datetime().nullable(),
 }).superRefine((item, ctx) => {
@@ -139,7 +144,7 @@ export const dailyPackageSchema = z.object({
 });
 // The Gebiet chosen for one day; null mixes them. Without a choice the packages take turns in the Gebiete of the focus.
 export const dailyTopicSchema = z.object({ topicId: id.nullable(), updatedAt: z.string().datetime() });
-export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional(), everyday: z.number().int().nonnegative().optional() });
+export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional(), everyday: z.number().int().nonnegative().optional(), focus: z.number().int().nonnegative().optional() });
 /** A finished lesson of a course: its best stars and when it was last played. The lesson itself is a block in a note. */
 export const lessonResultSchema = z.object({ id, stars: z.number().int().min(1).max(3), count: z.number().int().min(1), at: z.string().datetime() });
 const practiceMode = z.enum(["listen", "respond", "build", "recall"]);
@@ -353,6 +358,11 @@ export const workspaceSchema = z.object({
   // The Gebiete the packages learn in, one after the other.
   dailyFocus: z.array(id).max(100).optional(),
   dailyPackageDays: z.array(dailyPackageDaySchema).max(800).optional(),
+  // The way through one whole Gebiet; null takes the first of the focus.
+  focusPath: z.object({
+    topicId: id.nullable(), daily: z.boolean(), skipped: z.array(id).max(100),
+    current: z.object({ id, startedAt: z.string().datetime(), finishedAt: z.string().datetime().nullable() }).nullable(),
+  }).optional(),
   // The latest round of every language.
   languageRounds: z.array(languageRoundSchema).max(20).optional(),
   languagePractice: z.array(practiceAttempt).max(300).optional(),

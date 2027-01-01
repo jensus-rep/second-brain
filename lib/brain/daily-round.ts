@@ -1,10 +1,11 @@
 import type { Workspace } from "./model.ts";
 import { alphabetToday } from "./alphabet.ts";
 import { rootTopicId } from "./areas.ts";
-import { dailyPackageStatus, type DailyStatus } from "./daily-package.ts";
+import { dailyLesson, dailyLessonDone, dailyPackageStatus, readingWords, type DailyStatus } from "./daily-package.ts";
+import { stepMinutes } from "./course-lesson.ts";
+import { findPackage, type FocusPath } from "./focus-path.ts";
 import { splitNoteTitle } from "./glossary.ts";
 import { shortTitle } from "./knowledge-map.ts";
-import { noteSections } from "./note-sections.ts";
 import { questionNoteIds } from "./quiz-content.ts";
 import { minutesFor } from "./reading-time.ts";
 import { cardStation, nextStation, questionStation, roundMinutes, roundResult, roundStep, type RoundResult, type RoundStep, type RoundStepId } from "./rounds.ts";
@@ -12,6 +13,9 @@ import { ROUND_TASKS, thinkingToday } from "./thinking.ts";
 import { getTopicAncestors, getTopicDescendantIds } from "./topics.ts";
 
 export type DailyRound = { steps: RoundStep[]; next: RoundStepId | null; minutes: number; started: boolean; finished: boolean };
+
+/** The package of the focus path that belongs to the round: the one it began with, before the start the next one. */
+export const roundFocus = (status: DailyStatus, path: FocusPath | null | undefined) => status.package ? findPackage(path ?? null, status.package.focusId) : path?.daily ? path.next : null;
 
 /** The topic of the day when it is left open. */
 export const MIXED = "Gemischt";
@@ -40,7 +44,7 @@ function questionDetail(workspace: Workspace, noteId: string | undefined, questi
  * The day as one thread: cards, reading, questions and thinking. Everything is derived from the
  * saved package and the saved thinking round, so a reload or another device continues in place.
  */
-export function dailyRound(workspace: Workspace, now = Date.now(), status: DailyStatus = dailyPackageStatus(workspace, now)): DailyRound {
+export function dailyRound(workspace: Workspace, now = Date.now(), status: DailyStatus = dailyPackageStatus(workspace, now), path?: FocusPath | null): DailyRound {
   const item = status.package, plan = item ?? status.proposal;
   const steps: RoundStep[] = [];
   if (plan?.cardIds.length) {
@@ -48,11 +52,14 @@ export function dailyRound(workspace: Workspace, now = Date.now(), status: Daily
     const foreign = !!status.topicId && !workspace.cards.some(card => chosen.has(card.id) && !!card.noteId && rootTopicId(workspace.topics, notes.get(card.noteId)) === status.topicId);
     steps.push(...cardStation(workspace, plan, "Karten", foreign ? `${plan.cardIds.length} fällig aus anderen Gebieten` : undefined));
   }
+  const focus = roundFocus(status, path);
+  if (focus) steps.push(roundStep("focus", "Fokus", focus.title + (focus.parts > 1 ? ` (${focus.part}/${focus.parts})` : ""), focus.steps.length, focus.steps.filter(step => step.finished).length, focus.minutes));
   const reading = plan?.reading && workspace.notes.find(note => note.id === plan.reading!.noteId && !note.archived);
   if (reading) {
-    const words = noteSections(reading).find(section => section.key === plan!.reading!.section)?.words ?? 0;
-    steps.push(roundStep("read", "Lesen", splitNoteTitle(reading.title).head, 1, item?.readAt ? 1 : 0, minutesFor(words)));
+    steps.push(roundStep("read", "Lesen", splitNoteTitle(reading.title).head, 1, item?.readAt ? 1 : 0, minutesFor(readingWords(reading, plan!.reading!))));
   }
+  const lesson = dailyLesson(workspace, plan?.lessonId);
+  if (lesson) steps.push(roundStep("lesson", "Lektion", lesson.titel, 1, dailyLessonDone(workspace, item) ? 1 : 0, stepMinutes(lesson.schritte)));
   if (plan) steps.push(...questionStation(workspace, plan, questionDetail(workspace, plan.reading?.noteId, plan.questionIds)));
   // The short version is for days without time: three cards and nothing else.
   if (!item?.short) {

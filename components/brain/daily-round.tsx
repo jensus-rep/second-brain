@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { rootTopicId } from "@/lib/brain/areas";
-import { dailyRound, dailyRoundResult } from "@/lib/brain/daily-round";
+import { dailyRound, dailyRoundResult, roundFocus } from "@/lib/brain/daily-round";
 import { plural } from "@/lib/brain/format";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import { shortTitle } from "@/lib/brain/knowledge-map";
@@ -15,12 +15,13 @@ import { roundQuestions, type RoundStepId } from "@/lib/brain/rounds";
 import type { SaveWorkspace } from "@/lib/brain/use-brain";
 import { AlphabetRound } from "./alphabet";
 import { Flashcards } from "./flashcards";
+import { FocusStations, PathLesson } from "./focus-round";
 import { EverydayPractice } from "./everyday";
 import { Notice, Reading, Results, RoundHead } from "./round-parts";
 import { RoundQuestions } from "./round-questions";
 import { Week } from "./series";
 import { TaskView, useThinkingPlay } from "./thinking";
-import type { DailyRoundState } from "./use-rounds";
+import type { DailyRoundState, FocusState, LessonState } from "./use-rounds";
 
 function Finished({ workspace, now, save, onExit }: { workspace: Workspace; now: number; save: SaveWorkspace; onExit: () => void }) {
   const streak = learningStreak(workspace, now), { cards, questions, thinking } = dailyRoundResult(workspace, now);
@@ -37,18 +38,18 @@ function Finished({ workspace, now, save, onExit }: { workspace: Workspace; now:
   </section>;
 }
 
-/** Cards, reading, questions and thinking as one thread. Each station can be chosen, the open ones follow by themselves. */
-export function DailyRound({ daily, firstStep, revision, save, saving, now, onAction, onOpenNote, onExit }: {
-  daily: DailyRoundState; firstStep: RoundStepId | null; revision: number; save: SaveWorkspace; saving: boolean; now: number;
+/** Cards, the package of the focus path, reading, a lesson or questions and thinking as one thread. Each station can be chosen, the open ones follow by themselves. */
+export function DailyRound({ daily, focus, lessons, firstStep, revision, save, saving, now, onAction, onOpenNote, onExit }: {
+  daily: DailyRoundState; focus: FocusState | null; lessons: LessonState; firstStep: RoundStepId | null; revision: number; save: SaveWorkspace; saving: boolean; now: number;
   onAction: (action: LearningAction) => void; onOpenNote: (id: string) => void; onExit: () => void;
 }) {
   const { status } = daily;
   const thinking = useThinkingPlay(daily.workspace, save);
-  const workspace = thinking.workspace, round = dailyRound(workspace, now, status);
+  const workspace = thinking.workspace, round = dailyRound(workspace, now, status, focus?.path), pack = roundFocus(status, focus?.path);
   const [station, setStation] = useState(firstStep);
   const step = round.steps.find(item => item.id === station);
   // Questions and tasks stay until their last feedback was read, everything else hands over at once.
-  const over = !step || step.finished && (station === "cards" || station === "read");
+  const over = !step || step.finished && (station === "cards" || station === "read" || station === "lesson");
   const shown = over ? round.next : station;
   if (shown !== station) setStation(shown);
 
@@ -62,15 +63,23 @@ export function DailyRound({ daily, firstStep, revision, save, saving, now, onAc
   }, [shown, playing, begun, play]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [shown]);
 
+  const leaveStation = useCallback(() => setStation(null), [setStation]);
+
   if (!shown) return <Finished workspace={workspace} now={now} save={save} onExit={onExit} />;
   const head = (done: number, position: number | undefined, total: number, tools?: ReactNode) =>
     <RoundHead steps={round.steps} current={shown} done={done} position={position} total={total} tools={tools} onStep={setStation} onExit={onExit} />;
   const resting = head(step?.done ?? 0, undefined, step?.total ?? 1);
   if (shown === "cards") return <Flashcards key={status.package?.id} workspace={workspace} revision={revision} save={save} saving={saving} collectionId={DAILY_PACKAGE_DECK} resumeRequest={1}
     station={{ head }} onOpenNote={onOpenNote} onExit={onExit} />;
+  if (shown === "focus" && focus && pack) {
+    const behind = pack.steps.filter(item => item.finished).length, share = (done: number, total: number) => total * (behind + done / total) / pack.steps.length;
+    return <FocusStations key={pack.id} focus={focus} item={pack} workspace={workspace} revision={revision} save={save} saving={saving} chosen={null} onAction={onAction} onOpenNote={onOpenNote} onExit={onExit} onDone={leaveStation}
+      head={() => (done, position, total, tools) => head(done < total ? share(done, total) : total * behind / pack.steps.length, position, total, tools)} />;
+  }
+  if (shown === "lesson" && status.package?.lessonId) return <PathLesson key={status.package.lessonId} workspace={workspace} id={status.package.lessonId} head={(done, total) => head(done, undefined, total)} onFinish={lessons.finish} onOpenNote={onOpenNote} />;
   if (shown === "read" && status.note && status.section) {
     const root = workspace.topics.find(topic => topic.id === rootTopicId(workspace.topics, status.note!.topicId));
-    return <Reading key={status.note.id + status.section.key} noteId={status.note.id} title={splitNoteTitle(status.note.title).head} sections={[status.section]} origin={root ? shortTitle(root.title) : ""} head={resting} onDone={daily.finishReading} onOpenNote={onOpenNote} />;
+    return <Reading key={status.note.id + status.section.key} noteId={status.note.id} title={splitNoteTitle(status.note.title).head} sections={status.sections} origin={root ? shortTitle(root.title) : ""} head={resting} onDone={daily.finishReading} onOpenNote={onOpenNote} />;
   }
   if (shown === "quiz") {
     const quiz = status.package && roundQuestions(workspace, status.package);
