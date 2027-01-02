@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { pictureRound, pictureSeries } from "../lib/brain/picture-round.ts";
+import { todayTab, turnTo } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw Error("Local tests only");
@@ -46,6 +47,7 @@ try {
     await page.goto(origin + "/#note=alex", { waitUntil: "domcontentloaded", timeout: 90000 });
     const term = reader.locator(".glossary-term");
     await expect(term).toHaveCount(1, {timeout:30000});
+    await turnTo(page, term);
     await term.tap();
     const card = page.locator(".term-preview");
     await expect(card.locator(".mention-quote")).toContainText("Drei Jahre lang ist Aristoteles sein Lehrer.");
@@ -58,6 +60,8 @@ try {
     await expect(reader.locator(".entry-title")).toHaveText("Aristoteles");
     await page.goBack();
     await expect(reader.locator(".entry-title")).toHaveText("Alexander der Große");
+    // The entry opens where it was left; the picture round is on its first page.
+    for (const back = page.getByRole("button", { name: "Seite zurück", exact: true }); !await reader.locator(".picture-start").isVisible();) await back.tap();
     await reader.locator(".picture-start").tap();
     await dialog.locator(".picture-question").evaluate(el => el.decode());
     await check("picture");
@@ -84,6 +88,7 @@ try {
     await expect(dialog).toHaveCount(0);
     await expect(reader).toBeVisible();
     await page.goto(origin + "/#heute");
+    await todayTab(page, "Training");
     await page.locator(".pause-start").tap();
     await check("pause");
     await expect(dialog).toContainText("1 von 3");

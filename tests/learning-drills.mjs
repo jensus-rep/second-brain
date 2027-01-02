@@ -3,6 +3,7 @@ import { chromium, expect } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { ALPHABET } from "../lib/brain/alphabet.ts";
 import { currentTask } from "../lib/brain/thinking.ts";
+import { todayTab } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL, file = process.env.BRAIN_TEST_SQLITE_PATH;
 if (!file || !["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Use isolated local SQLite.");
@@ -35,6 +36,7 @@ try {
   sample.content = "## Zusammenhänge\n\nKausalität und Korrelation unterscheiden sich.";
   await write(workspace);
   await page.goto(origin + "/?kurse#heute");
+  await todayTab(page, "Training");
   await button("Lernpaket · Alphabet A–Z").tap();
   const pack = page.getByRole("dialog", { name: "Lernpaket Alphabet" });
   await expect(pack.locator(".alphabet-strip li")).toHaveCount(5);

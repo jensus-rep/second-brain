@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { rootTopicId } from "@/lib/brain/areas";
+import { openExercises } from "@/lib/brain/daily-package";
 import { dailyRound, dailyRoundResult, roundFocus } from "@/lib/brain/daily-round";
 import { plural } from "@/lib/brain/format";
 import { splitNoteTitle } from "@/lib/brain/glossary";
@@ -17,6 +18,7 @@ import { AlphabetRound } from "./alphabet";
 import { Flashcards } from "./flashcards";
 import { FocusStations, PathLesson } from "./focus-round";
 import { EverydayPractice } from "./everyday";
+import { PracticeStation } from "./practice";
 import { Notice, Reading, Results, RoundHead } from "./round-parts";
 import { RoundQuestions } from "./round-questions";
 import { Week } from "./series";
@@ -24,21 +26,21 @@ import { TaskView, useThinkingPlay } from "./thinking";
 import type { DailyRoundState, FocusState, LessonState } from "./use-rounds";
 
 function Finished({ workspace, now, save, onExit }: { workspace: Workspace; now: number; save: SaveWorkspace; onExit: () => void }) {
-  const streak = learningStreak(workspace, now), { cards, questions, thinking } = dailyRoundResult(workspace, now);
+  const streak = learningStreak(workspace, now), { cards, questions, exercises, thinking } = dailyRoundResult(workspace, now);
   return <section className="sb-station-view" aria-label="Runde geschafft">
     <div className="sb-finish">
       <span className="sb-finish-mark"><Flame aria-hidden="true" /></span>
       <h1>Für heute geschafft</h1>
       <p>{plural(streak.current, "Tag", "Tage")} in Serie</p>
       <Week days={streak.week} />
-      <Results results={[["Karten gewusst", cards], ["Fragen richtig", questions], ["Denkaufgaben gelöst", thinking]]} />
+      <Results results={[["Karten gewusst", cards], ["Fragen richtig", questions], ["Übungen auf Anhieb", exercises], ["Denkaufgaben gelöst", thinking]]} />
       {!workspace.dailyPackage?.short && <EverydayPractice compact workspace={workspace} save={save} now={now} />}
     </div>
     <div className="sb-round-foot"><Button autoFocus onClick={onExit}>Fertig</Button></div>
   </section>;
 }
 
-/** Cards, the package of the focus path, reading, a lesson or questions and thinking as one thread. Each station can be chosen, the open ones follow by themselves. */
+/** The package of the focus path, reading, a lesson or questions, exercises and thinking as one thread. Each station can be chosen, the open ones follow by themselves. */
 export function DailyRound({ daily, focus, lessons, firstStep, revision, save, saving, now, onAction, onOpenNote, onExit }: {
   daily: DailyRoundState; focus: FocusState | null; lessons: LessonState; firstStep: RoundStepId | null; revision: number; save: SaveWorkspace; saving: boolean; now: number;
   onAction: (action: LearningAction) => void; onOpenNote: (id: string) => void; onExit: () => void;
@@ -77,6 +79,7 @@ export function DailyRound({ daily, focus, lessons, firstStep, revision, save, s
       head={() => (done, position, total, tools) => head(done < total ? share(done, total) : total * behind / pack.steps.length, position, total, tools)} />;
   }
   if (shown === "lesson" && status.package?.lessonId) return <PathLesson key={status.package.lessonId} workspace={workspace} id={status.package.lessonId} head={(done, total) => head(done, undefined, total)} onFinish={lessons.finish} onOpenNote={onOpenNote} />;
+  if (shown === "practice" && status.package) return <PracticeStation key={status.package.id} id={`${status.package.id}-practice`} items={openExercises(workspace, status.package)} head={(done, total) => head(done, undefined, total)} onAnswer={daily.practise} onOpenNote={onOpenNote} onDone={leaveStation} />;
   if (shown === "read" && status.note && status.section) {
     const root = workspace.topics.find(topic => topic.id === rootTopicId(workspace.topics, status.note!.topicId));
     return <Reading key={status.note.id + status.section.key} noteId={status.note.id} title={splitNoteTitle(status.note.title).head} sections={status.sections} origin={root ? shortTitle(root.title) : ""} head={resting} onDone={daily.finishReading} onOpenNote={onOpenNote} />;

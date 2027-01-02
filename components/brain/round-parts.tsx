@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Check, Play } from "lucide-react";
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, Check, ChevronLeft, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { withoutLessons } from "@/lib/brain/note-lessons";
 import type { NoteSection } from "@/lib/brain/note-sections";
 import type { RoundStep, RoundStepId } from "@/lib/brain/rounds";
+import { useMedia } from "@/hooks/use-media";
 import { Markdown } from "./markdown";
+import { PageLine } from "./page-line";
+import { PHONE, usePages, useSwipe } from "./use-pages";
 
 // What the round of the day and the rounds of a language look like: a chain of stations to start
 // from, one line of parts above every station, and the way out.
@@ -44,15 +47,24 @@ export function Reading({ noteId, title, origin, sections, head, onDone, onOpenN
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const [first] = sections, lead = first.title === "Einführung";
-  return <section className="sb-station-view" aria-label="Lesen">
+  // On a phone the sections are turned page by page; „Weiter“ leaves the station only on the last one.
+  const paged = useMedia(PHONE), text = useRef<HTMLElement>(null), foot = useRef<HTMLDivElement>(null);
+  const pages = usePages({ on: paged, root: text, content: sections.map(section => section.key).join(), onTurn: () => window.scrollTo({ top: 0, behavior: "instant" }),
+    room: () => { const top = (text.current?.getBoundingClientRect().top ?? 60) + window.scrollY, own = text.current ? getComputedStyle(text.current) : null; return window.innerHeight - top - (foot.current?.offsetHeight ?? 90) - parseFloat(own?.paddingTop ?? "0") - parseFloat(own?.paddingBottom ?? "0"); } });
+  const keys = JSON.stringify(sections.map(section => withoutLessons(section.content)));
+  const texts = useMemo(() => (JSON.parse(keys) as string[]).map((content, index) => <div key={index} className="sb-text"><Markdown content={index ? content : content.replace(/^##\s+.*\n?/, "")} linkTerms skipTermNoteId={noteId} /></div>), [keys, noteId]);
+  const swipe = useSwipe(by => { if (paged) pages.turn(by); });
+  return <section className="sb-station-view" aria-label="Lesen" {...swipe}>
     {head}
-    <article className="sb-step">
+    <article ref={text} className="sb-step" data-paged={paged || undefined}>
       <p className="sb-origin">{lead ? origin : title}</p>
       <h1 ref={heading} tabIndex={-1}>{lead ? title : first.title}</h1>
-      {sections.map((section, index) => <div key={section.key} className="sb-text"><Markdown content={withoutLessons(index ? section.content : section.content.replace(/^##\s+.*\n?/, ""))} linkTerms skipTermNoteId={noteId} /></div>)}
+      {texts}
       <button type="button" className="sb-text-button" onClick={() => onOpenNote(noteId)}>Ganzer Eintrag</button>
     </article>
-    <div className="sb-round-foot"><Button onClick={onDone}>Weiter</Button></div>
+    <div ref={foot} className="sb-round-foot">{paged && <PageLine pages={pages} />}
+      {pages.index > 0 && <Button variant="outline" className="sb-foot-back" aria-label="Seite zurück" onClick={() => pages.turn(-1)}><ChevronLeft aria-hidden="true" /></Button>}
+      <Button onClick={() => { if (!pages.turn(1)) onDone(); }}>Weiter</Button></div>
   </section>;
 }
 

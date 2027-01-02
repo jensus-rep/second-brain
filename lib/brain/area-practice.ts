@@ -3,11 +3,13 @@ import type { Flashcard, Workspace } from "./model.ts";
 import { isRoundDeck } from "./model.ts";
 import { cardStatus, studyRound, type CardStatus, type CardStatusIndex, type StudyRound } from "./card-status.ts";
 import { EXAM_MAX_QUESTIONS, EXAM_TIME_LIMITS, examSimulationInsights } from "./exam-simulation.ts";
+import { exerciseRecords, practiceItems, practiceStatus, type PracticeItem } from "./exercises.ts";
 import { resumableDeckSession } from "./flashcard-decks.ts";
 import { areaTopicId, languageAreas } from "./languages.ts";
 import { learningCollections } from "./learning-collections.ts";
 import { questionNoteIds } from "./quiz-content.ts";
 import { preparationAreas } from "./quiz-preparation.ts";
+import { tutorDate } from "./learning-tutor.ts";
 import { getTopicDescendantIds } from "./topics.ts";
 
 const TEST_QUESTIONS = 10, MAX_RUNS = 200;
@@ -21,6 +23,8 @@ export type SubjectPractice = {
 };
 export type AreaPractice = {
   status: CardStatus;
+  /** How far the exercises to tap are; they come before the cards. */
+  exercises: CardStatus;
   /** A card round of this Gebiet that was interrupted. */
   paused: { action: LearningAction; remaining: number } | null;
   due: StudyRound | null; fresh: StudyRound | null; ahead: StudyRound | null;
@@ -35,6 +39,13 @@ export function areaScope(workspace: Pick<Workspace, "notes" | "topics" | "cards
   const scope = getTopicDescendantIds(workspace.topics, areaId);
   for (const { topicIds } of languageAreas(workspace)) if (!topicIds.has(areaId)) for (const id of topicIds) scope.delete(id);
   return scope;
+}
+
+/** The exercises of that page. Languages practise in their own rounds. */
+export function areaExercises(workspace: Workspace, areaId: string): PracticeItem[] {
+  if (languageAreas(workspace).some(area => area.topicIds.has(areaId))) return [];
+  const scope = areaScope(workspace, areaId), notes = new Set(workspace.notes.filter(note => scope.has(note.topicId ?? "")).map(note => note.id));
+  return practiceItems(workspace).filter(item => !!item.noteId && notes.has(item.noteId));
 }
 
 /** The cards of that page, taken from the numbers of its folders. */
@@ -94,7 +105,7 @@ export function areaPractice(workspace: Workspace, areaId: string, now: number):
   const collections = subjects.length ? learningCollections(workspace) : [];
   const openRun = workspace.quizRuns.find(run => !run.finishedAt);
   return {
-    status: cardStatus(cards, now), due, fresh, ahead: due || fresh ? null : studyRound(cards, now, "ahead"),
+    status: cardStatus(cards, now), exercises: practiceStatus(areaExercises(workspace, areaId), exerciseRecords(workspace), tutorDate(now)), due, fresh, ahead: due || fresh ? null : studyRound(cards, now, "ahead"),
     paused: pausedRound(workspace, new Map(cards.map(card => [card.id, card])), now),
     subjects: subjects.map(subject => {
       const ids = workspace.quizQuestions.filter(question => question.subject === subject).map(question => question.id);

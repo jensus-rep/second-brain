@@ -86,6 +86,22 @@ async function mobileLayout(width, height) {
   await page.screenshot({ path: `.sites-runtime/qa/mobile-navigation-${engine.name()}-${width}x${height}.png`, animations: "disabled" });
 }
 
+/** Page by page: the bar is complete and within reach, and the last page ends with the end of the text. */
+async function pagedLayout(note, width, height) {
+  console.log(`Checking pages ${width} × ${height}`);
+  await page.setViewportSize({ width, height });
+  await page.goto(origin + "/#bibliothek", { waitUntil: "networkidle" });
+  await page.goto(origin + "/#note=" + note.id, { waitUntil: "networkidle" });
+  const reader = page.getByRole("dialog", { name: note.title, exact: true }), dock = reader.getByRole("navigation", { name: "Eintragsaktionen", exact: true }), line = dock.locator(".page-line"), forward = dock.getByRole("button", { name: "Weiter", exact: true });
+  await expect(line).toBeVisible();
+  for (const name of ["Schließen", "Inhaltsübersicht öffnen", "Weitere Notizaktionen", "Weiter"]) await touchTarget(dock.getByRole("button", { name, exact: true }), name);
+  await expect.poll(async () => { const box = await dock.boundingBox(); return Math.abs(box.y + box.height - height); }).toBeLessThan(1);
+  assert.equal(await dock.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, "The bar fits the width");
+  for (let turns = 0; turns < 40 && await forward.count(); turns++) { await noOverflow("Page"); await forward.click(); }
+  await expect(reader.locator(".entry-context")).toBeInViewport();
+  await touchTarget(dock.getByRole("button", { name: "Seite zurück", exact: true }), "Back one page");
+}
+
 async function readerLayout(note, width, height) {
   console.log(`Checking reader navigation ${width} × ${height}`);
   await page.setViewportSize({ width, height });
@@ -351,6 +367,10 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await expectCurrentView("Bibliothek");
 
+  for (const [width, height] of [[320, 700], [390, 844], [767, 844], [390, 320], [767, 390]]) await pagedLayout(readerNote, width, height);
+  await page.evaluate(() => localStorage.setItem("sb-lesen", "scroll"));
+  await page.goto(origin + "/#bibliothek");
+  await page.reload({ waitUntil: "networkidle" });
   for (const [width, height] of [[320, 700], [390, 844], [767, 844], [390, 320], [767, 390]]) await readerLayout(readerNote, width, height);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + "/#note=" + readerNote.id, { waitUntil: "networkidle" });

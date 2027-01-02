@@ -16,6 +16,7 @@ export async function answer(page, step, { wrong = false } = {}) {
     case "eingabe": await root.getByLabel("Deine Antwort").fill(wrong ? "ganz falsch" : step.richtig[0]); return void await button(root, "Prüfen").click();
     case "ordnen": {
       const parts = root.getByRole("group", { name: "Teile" }), lines = wrong ? [step.zeilen.at(-1), ...step.zeilen.slice(0, -1)] : step.zeilen;
+      if (step.text) { for (const line of lines) await root.locator(".lesson-sequence button").filter({ has: page.locator("> span", { hasText: exactly(line) }) }).click(); return void await button(root, "Prüfen").click(); }
       for (const line of lines) await parts.locator("button:enabled").filter({ has: page.locator(`code:text-is(${css(line.trim())})`) }).first().click();
       return void await button(root, "Prüfen").click();
     }
@@ -28,6 +29,19 @@ export async function answer(page, step, { wrong = false } = {}) {
       const line = wrong ? step.zeile === 1 ? 2 : 1 : step.zeile;
       await root.locator(".lesson-code li").nth(line - 1).getByRole("button").click();
       if (!wrong) await root.locator(".sb-option").filter({ has: page.locator(`code:text-is(${css(step.richtig)})`) }).click();
+      return;
+    }
+    case "mehrfach": {
+      for (const text of wrong ? [step.falsch[0].text] : step.richtig) await root.locator(".sb-option").filter({ has: page.locator("> span", { hasText: exactly(text) }) }).click();
+      return void await button(root, "Prüfen").click();
+    }
+    case "sortieren": {
+      const name = group => button(root, step.gruppen[group].replaceAll("`", "")), thing = root.locator(".lesson-thing p");
+      for (let at = 0; at < step.dinge.length; at++) {
+        const text = await thing.innerText(), [, group] = step.dinge.find(([words]) => plain(words) === text.trim());
+        await name(wrong && at === 0 ? (group + 1) % step.gruppen.length : group).click();
+        if (at < step.dinge.length - 1) await root.locator(".lesson-thing small", { hasText: `${at + 2} von` }).waitFor();
+      }
       return;
     }
     case "paare": {

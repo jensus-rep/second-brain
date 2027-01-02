@@ -8,13 +8,15 @@ import { plural } from "@/lib/brain/format";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import { EntryPicture } from "./entry-parts";
 import { PathState } from "./focus-track";
+import { Stage } from "./stage";
 import { PageHead, useShell, ViewLink } from "./shell";
 import type { FocusState } from "./use-rounds";
 
 export const partOf = ({ part, parts }: FocusPackage) => parts > 1 ? `Teil ${part} von ${parts}` : "";
 /** What a package still holds, in the words of its stations. */
-const contents = ({ steps, lessons, sections, cardIds, newCards, questionIds, finished }: FocusPackage) => steps.filter(step => finished || !step.finished).map(step =>
+const contents = ({ steps, lessons, sections, sets, exercises, cardIds, newCards, questionIds, finished }: FocusPackage) => steps.filter(step => finished || !step.finished).map(step =>
   step.id === "read" ? sections.length === 1 ? "Lesen" : plural(sections.length, "Abschnitt", "Abschnitte") : step.id === "lesson" ? plural(lessons.length, "Lektion", "Lektionen")
+    : step.id === "practice" ? plural(sets.length ? sets.reduce((sum, set) => sum + set.exercises, 0) : exercises.length, "Übung", "Übungen")
     : step.id === "cards" ? plural(finished ? cardIds.length : newCards, "Karte", "Karten") : plural(questionIds.length, "Frage", "Fragen")).join(" · ");
 
 function TopicSelect({ focus }: { focus: FocusState }) {
@@ -57,13 +59,12 @@ export function FocusView({ focus }: { focus: FocusState }) {
       <div className="sb-round-start">{next && <Button className="sb-big" onClick={() => focus.open(next.id)}><Play aria-hidden="true" />{next.begun ? "Weiter" : "Paket starten"} <em>{next.minutes} Min.</em></Button>}
         <FocusSwitch focus={focus} /></div>
     </section>
-    <div className="sb-stages">{path.stages.map(stage => <section key={stage.id} aria-label={stage.title} className={stage.skipped ? "is-skipped" : undefined}>
-      <h2><span>{stage.title}</span><small>{stage.skipped ? "ausgelassen" : `${stage.done} von ${stage.packages.length}`}</small></h2>
+    <div className="sb-stages">{path.stages.map(stage => <Stage key={stage.id} title={stage.title} state={stage.skipped ? "ausgelassen" : `${stage.done} von ${stage.packages.length}`} current={path.stages.length === 1 || !!next && stage.packages.includes(next)} className={stage.skipped ? "is-skipped" : undefined}>
       {!stage.skipped && <ol className="sb-way">{stage.packages.map(item => <li key={item.id} className={item.finished ? "is-done" : item === next ? "is-current" : undefined} aria-current={item === next ? "step" : undefined}>
         <span><i>{item.finished && <Check aria-hidden="true" />}</i></span>
         <button type="button" onClick={() => focus.open(item.id)}><span><strong>{item.title}</strong><small>{[partOf(item), contents(item)].filter(Boolean).join(" · ")}</small></span><small>{item.finished ? "geschafft" : `${item.minutes} Min.`}</small></button>
       </li>)}</ol>}
       <button type="button" className="sb-text-button" aria-label={`${stage.title} ${stage.skipped ? "wieder mitnehmen" : "auslassen"}`} onClick={() => focus.skip(stage.id, !stage.skipped)}>{stage.skipped ? "Wieder mitnehmen" : "Stufe auslassen"}</button>
-    </section>)}</div>
+    </Stage>)}</div>
   </div>;
 }

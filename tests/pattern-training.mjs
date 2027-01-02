@@ -3,7 +3,7 @@ import { chromium, expect } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { ALPHABET } from "../lib/brain/alphabet.ts";
 import { currentTask } from "../lib/brain/thinking.ts";
-import { openView } from "./navigation.mjs";
+import { openView, todayTab } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL, file = process.env.BRAIN_TEST_SQLITE_PATH;
 if (!file || !["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Use isolated local SQLite.");
@@ -37,6 +37,7 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("region", { name: "Wissenslandkarte" }).waitFor();
   await openView(page, "Heute");
+  await todayTab(page, "Training");
   await expect(home).toBeVisible(wait);
   await home.getByRole("switch").tap();
   await expect.poll(async () => (await read()).workspace.alphabetDaily, wait).toBe(true);
@@ -51,6 +52,7 @@ try {
   await home.scrollIntoViewIfNeeded();
   await fits();
   await shot("index-today");
+  await todayTab(page, "Heute");
   await page.locator(".sb-stations button").filter({ hasText: "Alphabet" }).tap();
   await expect(progress).toHaveText("1 / 5", wait);
   await fits();
@@ -59,6 +61,7 @@ try {
   await expect.poll(async () => (await read()).workspace.alphabet.length, wait).toBe(6);
   await expect(progress).toBeHidden();
   await button("Runde verlassen").tap();
+  await todayTab(page, "Training");
   await expect(home).toContainText("Heute 6 von 6", wait);
   await button("Buchstabenmuster üben").tap();
   await expect.poll(async () => (await read()).workspace.thinking?.round?.pattern, wait).toBe("buchstaben");

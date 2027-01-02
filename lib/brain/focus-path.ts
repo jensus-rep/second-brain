@@ -2,6 +2,7 @@ import type { Note, Workspace } from "./model.ts";
 import { FOCUS_DECK } from "./model.ts";
 import { areaCourses, withoutArea, type CourseStop } from "./area-course.ts";
 import { curriculumRank, dailyFocus, readable } from "./daily-package.ts";
+import { exerciseRecords, findPractice, practiceMinutes, questionKey, recordExercises, type PracticeItem } from "./exercises.ts";
 import { splitNoteTitle } from "./glossary.ts";
 import { areaTopicId, subjectTopics } from "./languages.ts";
 import { tutorDate } from "./learning-tutor.ts";
@@ -12,14 +13,19 @@ import { minutesFor } from "./reading-time.ts";
 import { answerRoundQuestion, cardMinutes, learningDay, nextStation, openRoundCards, questionMinutes, questionStation, roundMinutes, roundStep, ROUND_QUESTIONS, startRoundCards, withLearningDay, withNoteReads, type RoundStep, type RoundStepId } from "./rounds.ts";
 
 // The focus path leads through a whole Gebiet, entry by entry and without a daily limit: reading, the
-// lessons, the new cards and the questions of an entry form one package, long entries form several.
+// lessons, the exercises and the questions of an entry form one package, long entries form several.
 // How far it is follows from what was read, played, rated and answered, wherever that happened.
 
 const PACKAGE_MINUTES = 18;
+/** Questions of an entry beyond those of its test serve as exercises, up to this many. */
+const PACKAGE_EXERCISES = 8;
 
 export type FocusPackage = {
   id: string; title: string; part: number; parts: number; stageId: string; note: Note;
-  sections: NoteSection[]; lessons: CourseStop[]; cardIds: string[]; newCards: number; subject: string | null; questionIds: string[];
+  sections: NoteSection[]; lessons: CourseStop[];
+  /** Exercise sets of the entry, or single exercises made from its test questions. Only without both the cards take their place. */
+  sets: CourseStop[]; exercises: PracticeItem[];
+  cardIds: string[]; newCards: number; subject: string | null; questionIds: string[];
   steps: RoundStep[]; next: RoundStepId | null; begun: boolean; finished: boolean;
   /** What is left and what the package takes as a whole. */
   minutes: number; total: number;
@@ -38,7 +44,7 @@ export function focusTopicId(workspace: Workspace): string | null {
   const chosen = workspace.focusPath?.topicId, subjects = subjectTopics(workspace);
   if (chosen && subjects.some(topic => topic.id === chosen)) return chosen;
   const focus = dailyFocus(workspace), candidates = focus.length ? focus : subjects.map(topic => topic.id);
-  return candidates.find(id => workspace.notes.some(note => !note.archived && noteLessons(note).length > 0 && areaTopicId(workspace, note.topicId) === id)) ?? candidates[0] ?? null;
+  return candidates.find(id => workspace.notes.some(note => !note.archived && noteLessons(note).some(lesson => !lesson.uebung) && areaTopicId(workspace, note.topicId) === id)) ?? candidates[0] ?? null;
 }
 
 const share = <T,>(items: T[], part: number, parts: number) => items.slice(Math.floor(part * items.length / parts), Math.floor((part + 1) * items.length / parts));
@@ -52,10 +58,10 @@ export function focusPath(workspace: Workspace): FocusPath | null {
   const byId = new Map(notes.map(note => [note.id, note])), cards = new Map<string, Workspace["cards"]>(), used = new Set<string>();
   for (const card of workspace.cards) if (card.noteId && byId.has(card.noteId)) cards.set(card.noteId, [...cards.get(card.noteId) ?? [], card]);
   const course = areaCourses(workspace).find(item => item.topicId === topic.id), units = course?.stages.flatMap(stage => stage.units) ?? [];
-  const skipped = new Set(workspace.focusPath?.skipped);
+  const skipped = new Set(workspace.focusPath?.skipped), records = exerciseRecords(workspace);
 
-  function pack(source: Pick<FocusPackage, "id" | "title" | "part" | "parts" | "stageId" | "note" | "sections" | "lessons" | "subject" | "questionIds"> & { cards: Workspace["cards"] }): FocusPackage {
-    const { cards: own, ...rest } = source, { note, sections, lessons, questionIds, subject } = source;
+  function pack(source: Pick<FocusPackage, "id" | "title" | "part" | "parts" | "stageId" | "note" | "sections" | "lessons" | "sets" | "exercises" | "subject" | "questionIds"> & { cards: Workspace["cards"] }): FocusPackage {
+    const { cards: own, ...rest } = source, { note, sections, lessons, sets, exercises, questionIds, subject } = source;
     const cardIds = own.map(card => card.id), fresh = own.filter(card => !card.reviews).length, steps: RoundStep[] = [];
     const words = (list: NoteSection[]) => list.reduce((sum, section) => sum + section.words, 0);
     if (sections.length) { const open = sections.filter(section => !isRead(note.id, section.key));
@@ -64,20 +70,24 @@ export function focusPath(workspace: Workspace): FocusPath | null {
       steps.push(roundStep("lesson", lessons.length === 1 ? "Lektion" : "Lektionen", lessons.length === 1 ? lessons[0].title : `${lessons.length} zum Mitmachen`, lessons.length, lessons.length - open.length, open.reduce((sum, lesson) => sum + lesson.minutes, 0))); }
     if (own.length) steps.push(roundStep("cards", "Karten", fresh ? `${fresh} neu` : `${own.length} gelernt`, own.length, own.length - fresh, cardMinutes({ cardIds: cardIds.slice(0, fresh) })));
     steps.push(...questionStation(workspace, { id: source.id, cardIds, newCards: fresh, subject, questionIds }, `${questionIds.length} zum Gelesenen`));
+    if (sets.length) { const open = sets.filter(set => !set.done), count = sets.reduce((sum, set) => sum + set.exercises, 0);
+      steps.push(roundStep("practice", "Üben", `${count} Aufgaben`, sets.length, sets.length - open.length, open.reduce((sum, set) => sum + set.minutes, 0))); }
+    else if (exercises.length) { const open = exercises.filter(item => !records.has(item.key)); steps.push(roundStep("practice", "Üben", `${exercises.length} Aufgaben`, exercises.length, exercises.length - open.length, practiceMinutes(open))); }
     const next = nextStation(steps);
     return { ...rest, cardIds, newCards: fresh, steps, next, finished: !next, begun: steps.some(step => step.done > 0), minutes: roundMinutes(steps),
-      total: Math.max(1, Math.round((sections.length ? minutesFor(words(sections)) : 0) + lessons.reduce((sum, lesson) => sum + lesson.minutes, 0) + cardMinutes({ cardIds }) + questionMinutes({ questionIds }))) };
+      total: Math.max(1, Math.round((sections.length ? minutesFor(words(sections)) : 0) + [...lessons, ...sets].reduce((sum, stop) => sum + stop.minutes, 0) + practiceMinutes(exercises) + cardMinutes({ cardIds }) + questionMinutes({ questionIds }))) };
   }
   function packagesOf(note: Note, stageId: string): FocusPackage[] {
     used.add(note.id);
-    const sections = noteSections(note), lessons = units.filter(unit => unit.kind === "lesson" && unit.noteId === note.id), own = cards.get(note.id) ?? [];
+    const sections = noteSections(note), stops = units.filter(unit => unit.kind === "lesson" && unit.noteId === note.id), lessons = stops.filter(stop => !stop.practice), sets = stops.filter(stop => stop.practice), own = cards.get(note.id) ?? [];
     const questions = workspace.quizQuestions.filter(question => questionNoteIds(question).includes(note.id)).sort((a, b) => a.difficulty - b.difficulty || a.id.localeCompare(b.id));
     const minutes = minutesFor(sections.reduce((sum, section) => sum + section.words, 0)) + lessons.reduce((sum, lesson) => sum + lesson.minutes, 0) + cardMinutes({ cardIds: own.map(card => card.id) });
     const parts = Math.max(1, Math.min(Math.round(minutes / PACKAGE_MINUTES), Math.max(lessons.length, sections.length)));
     return Array.from({ length: parts }, (_, part) => {
-      const mine = share(questions, part, parts), subject = mine[0]?.subject ?? null;
-      return pack({ id: packageId(note.id, part), title: splitNoteTitle(note.title).head, part: part + 1, parts, stageId, note, sections: share(sections, part, parts), lessons: share(lessons, part, parts), cards: share(own, part, parts),
-        subject, questionIds: mine.filter(question => question.subject === subject).slice(0, ROUND_QUESTIONS).map(question => question.id) });
+      const mine = share(questions, part, parts), subject = mine[0]?.subject ?? null, tested = mine.filter(question => question.subject === subject).slice(0, ROUND_QUESTIONS);
+      const exercises = sets.length ? [] : findPractice(workspace, mine.filter(question => !tested.includes(question)).slice(0, PACKAGE_EXERCISES).map(question => questionKey(question.id)));
+      return pack({ id: packageId(note.id, part), title: splitNoteTitle(note.title).head, part: part + 1, parts, stageId, note, sections: share(sections, part, parts), lessons: share(lessons, part, parts), sets: share(sets, part, parts), exercises, cards: sets.length || tested.length >= ROUND_QUESTIONS ? [] : share(own, part, parts),
+        subject, questionIds: tested.map(question => question.id) });
     });
   }
   const stage = (id: string, title: string, list: Note[]): FocusStage[] => {
@@ -85,7 +95,7 @@ export function focusPath(workspace: Workspace): FocusPath | null {
     if (!packages.length) return [];
     // The mixed test of a stage closes it here as well.
     const final = units.find(unit => unit.kind === "final" && unit.id === "abschluss-" + id);
-    if (final) packages.push(pack({ id: packageId(final.id), title: "Abschluss: alles gemischt", part: 1, parts: 1, stageId: id, note: byId.get(final.noteId) ?? packages[0].note, sections: [], lessons: [final], cards: [], subject: null, questionIds: [] }));
+    if (final) packages.push(pack({ id: packageId(final.id), title: "Abschluss: alles gemischt", part: 1, parts: 1, stageId: id, note: byId.get(final.noteId) ?? packages[0].note, sections: [], lessons: [final], sets: [], exercises: [], cards: [], subject: null, questionIds: [] }));
     return [{ id, title, skipped: skipped.has(id), packages, done: packages.filter(item => item.finished).length }];
   };
 
@@ -148,6 +158,9 @@ export function markFocusReading(workspace: Workspace, noteId: string, sections:
 export function answerFocusQuestion(workspace: Workspace, id: string, runId: string, answer: Parameters<typeof answerRoundQuestion>[3]): Workspace {
   return settleFocus(answerRoundQuestion(workspace, findPackage(focusPath(workspace), id), runId, answer), new Date(answer.answeredAt));
 }
+
+/** One exercise made from a question of the package. */
+export const answerFocusExercise = (workspace: Workspace, key: string, right: boolean, now = new Date()): Workspace => settleFocus(recordExercises(workspace, [{ key, right }], now), now);
 
 /** Notes the end of the package that is open and counts the day. Called in the same save as the step that may finish it. */
 export function settleFocus(workspace: Workspace, now = new Date()): Workspace {

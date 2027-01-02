@@ -209,7 +209,7 @@ try {
   await page.getByLabel("Prioritätsstufe", { exact: true }).selectOption("1");
   await page.getByLabel("Lernkarten durchsuchen", { exact: true }).fill("Zielprüfung");
   await expect(page.locator(".flashcard-list > article")).toHaveCount(3);
-  await expect(page.locator(".flashcard-visible-count")).toHaveText("3 sichtbar · 2 fällig oder neu");
+  await expect(page.locator(".flashcard-stock h2 small")).toHaveText("3 Karten");
   await expect(page.locator(".flashcard-priority-overview")).toContainText("alle 5 Karten");
   await mobileFits("cards", ".flashcards-home, .flashcard-filter-panel, .flashcard-list > article");
   const beforeRound = (await snapshot()).workspace.cards;
@@ -230,7 +230,7 @@ try {
   await expect(page.getByRole("heading", { name: "Ein Stück Wissen bleibt.", exact: true })).toBeVisible();
   await unchangedCards(beforeRound, cards.slice(0, 2).map(item => item.id));
   await click("Zur Kartenübersicht");
-  await expect(page.locator(".flashcard-visible-count")).toHaveText("3 sichtbar · 0 fällig oder neu");
+  await expect(page.locator(".flashcard-stock h2 small")).toHaveText("3 Karten");
   await expect(button("Lernrunde starten")).toBeDisabled();
 
   console.log("Checking priority edits without rescheduling and durable reload");

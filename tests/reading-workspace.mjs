@@ -116,6 +116,9 @@ try {
   await page.goto("about:blank");
   await page.goto(origin + "/#note=" + note.id, { waitUntil: "networkidle" });
   await page.screenshot({ path: ".sites-runtime/qa/redesign-reader-desktop.png", animations: "disabled" });
+  // Reading in one piece; turning pages has its own test (phone.mjs).
+  await page.evaluate(() => localStorage.setItem("sb-lesen", "scroll"));
+  await page.reload({ waitUntil: "networkidle" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(reader.locator(".mobile-outline")).toBeVisible();
   await expect.poll(() => reader.evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);

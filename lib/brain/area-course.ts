@@ -1,5 +1,6 @@
 import type { LearningPath, LessonResult, Note, Topic, Workspace } from "./model.ts";
-import { isExercise, starsFor, stepMinutes, type CourseLesson, type CourseStep, type Exercise } from "./course-lesson.ts";
+import { isExercise, starsFor, stepMinutes, type CourseLesson, type CourseStep, type Exercise, type ExerciseResult } from "./course-lesson.ts";
+import { recordExercises } from "./exercises.ts";
 import { splitNoteTitle } from "./glossary.ts";
 import { withTick } from "./language-course.ts";
 import { noteLessons } from "./note-lessons.ts";
@@ -19,10 +20,15 @@ const FINAL_EXERCISES = 8, REVIEW_EXERCISES = 8, REVIEW_FROM = 2, MAX_RESULTS = 
 export type CourseStop = {
   id: string; kind: "lesson" | "final" | "read"; title: string; goal: string; minutes: number;
   noteId: string; stepId: string | null; steps: CourseStep[]; exercises: number; stars: number; done: boolean;
+  /** A set of exercises without anything new to learn. */
+  practice?: boolean;
 };
 export type AreaStage = { id: string; title: string; units: CourseStop[]; done: number };
 export type AreaCourse = {
-  topicId: string; title: string; stages: AreaStage[]; next: CourseStop | null; stage: AreaStage | null;
+  topicId: string; title: string;
+  /** Without lessons it is only a way through exercises: the focus path uses it, but it is not shown as a course. */
+  teaches: boolean;
+  stages: AreaStage[]; next: CourseStop | null; stage: AreaStage | null;
   lessons: number; done: number; stars: number; begun: boolean;
   /** Exercises of finished lessons, the ones longest ago first. Null as long as there is too little. */
   review: CourseStop | null;
@@ -43,7 +49,7 @@ function pickExercises(lessons: CourseLesson[], count: number, seed: string): Ex
 
 function courseOf(workspace: Workspace, topic: Topic, notes: Note[]): AreaCourse {
   const results = resultsOf(workspace), ticked = new Set(workspace.completedStepIds), byId = new Map(notes.map(note => [note.id, note])), used = new Set<string>();
-  const played = (id: string, lesson: Pick<CourseStop, "title" | "goal" | "noteId" | "stepId" | "steps">, kind: CourseStop["kind"]): CourseStop => {
+  const played = (id: string, lesson: Pick<CourseStop, "title" | "goal" | "noteId" | "stepId" | "steps" | "practice">, kind: CourseStop["kind"]): CourseStop => {
     const result = results.get(id);
     return { ...lesson, id, kind, minutes: stepMinutes(lesson.steps), exercises: lesson.steps.filter(isExercise).length, stars: result?.stars ?? 0, done: !!result };
   };
@@ -51,7 +57,7 @@ function courseOf(workspace: Workspace, topic: Topic, notes: Note[]): AreaCourse
     if (used.has(note.id)) return [];
     used.add(note.id);
     const lessons = noteLessons(note), stepId = step?.id ?? null;
-    if (lessons.length) return lessons.map(lesson => played(lesson.id, { title: lesson.titel, goal: lesson.ziel, noteId: note.id, stepId, steps: lesson.schritte }, "lesson"));
+    if (lessons.length) return lessons.map(lesson => played(lesson.id, { title: lesson.titel, goal: lesson.ziel, noteId: note.id, stepId, steps: lesson.schritte, practice: lesson.uebung }, "lesson"));
     return step ? [{ id: step.id, kind: "read", title: splitNoteTitle(note.title).head, goal: step.objective.trim() || note.summary, minutes: readingMinutes(note.content), noteId: note.id, stepId, steps: [], exercises: 0, stars: 0, done: ticked.has(step.id) }] : [];
   };
   const stage = (id: string, title: string, units: CourseStop[]): AreaStage[] => {
@@ -71,7 +77,7 @@ function courseOf(workspace: Workspace, topic: Topic, notes: Note[]): AreaCourse
   const all = notes.flatMap(noteLessons), days = (workspace.dailyPackageDays ?? []).reduce((sum, day) => sum + (day.lessons ?? 0), 0);
   const again = finished.length >= REVIEW_FROM ? pickExercises(finished.slice(0, REVIEW_EXERCISES).flatMap(unit => all.find(lesson => lesson.id === unit.id) ?? []), REVIEW_EXERCISES, `${REVIEW}${topic.id}:${days}`) : [];
   return {
-    topicId: topic.id, title: topic.title, stages, next, stage: next && stages.find(item => item.units.includes(next)) || null,
+    topicId: topic.id, title: topic.title, teaches: all.some(lesson => !lesson.uebung), stages, next, stage: next && stages.find(item => item.units.includes(next)) || null,
     lessons: playable.length, done: playable.filter(unit => unit.done).length, stars: playable.reduce((sum, unit) => sum + unit.stars, 0), begun: units.some(unit => unit.done),
     review: again.length ? { id: REVIEW + topic.id, kind: "final", title: "Gemischt wiederholen", goal: "Aus deinen fertigen Lektionen", minutes: stepMinutes(again), noteId: finished[0].noteId, stepId: null, steps: again, exercises: again.length, stars: 0, done: false } : null,
   };
@@ -101,11 +107,11 @@ export function findStop(courses: AreaCourse[], id: string | undefined): { cours
 }
 
 /** Stores a finished lesson: its best stars, the day, and the tick of its learning path once the entry is through. */
-export function finishLesson(workspace: Workspace, id: string, missed: number, exercises: number, now = new Date()): Workspace {
+export function finishLesson(workspace: Workspace, id: string, missed: number, exercises: number, now = new Date(), results: ExerciseResult[] = []): Workspace {
   const at = now.toISOString(), day = learningDay(workspace, tutorDate(now)), before = workspace.lessonResults?.find(result => result.id === id);
   // The same step may be laid over a state that already holds it.
   if (before?.at === at) return workspace;
-  const counted: Workspace = { ...workspace, dailyPackageDays: withLearningDay(workspace, { ...day, lessons: (day.lessons ?? 0) + 1 }) };
+  const counted: Workspace = { ...recordExercises(workspace, results, now, false), dailyPackageDays: withLearningDay(workspace, { ...day, lessons: (day.lessons ?? 0) + 1 }) };
   if (id.startsWith(REVIEW)) return counted;
   const result: LessonResult = { id, stars: Math.max(before?.stars ?? 0, starsFor(missed, exercises)), count: (before?.count ?? 0) + 1, at };
   let next: Workspace = { ...counted, lessonResults: [...(workspace.lessonResults ?? []).filter(item => item.id !== id), result].slice(-MAX_RESULTS) };

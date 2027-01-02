@@ -62,3 +62,12 @@ export async function cardMenu(page) {
   await menu.waitFor();
   return menu;
 }
+
+/** „Heute“ on a phone shows one part at a time: Heute, Kurse or Training. */
+export const todayTab = async (page, name) => { if (page.viewportSize().width < 840) await page.getByRole("group", { name: "Ansicht", exact: true }).getByRole("button", { name, exact: true }).click(); };
+
+/** Turns the pages of an entry on a phone until `target` is on the one that is shown. */
+export async function turnTo(page, target) {
+  const forward = page.locator(".reader-forward").filter({ hasText: /^Weiter$/ });
+  for (let turns = 0; turns < 60 && !await target.isVisible(); turns++) { await forward.click(); await page.waitForTimeout(60); }
+}

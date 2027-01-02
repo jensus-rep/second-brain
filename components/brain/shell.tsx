@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { routeHash, type BrainView, type Route } from "@/lib/brain/routes";
 import { cn } from "@/lib/utils";
 import type { LibraryFilter } from "./library-view";
+import { showTodayTab } from "./today-place";
 
 /** What every view may do with the frame around it. */
 export type ShellApi = {
@@ -55,7 +56,7 @@ export function useSlidingMarker(current: string) {
 function SectionLink({ section, current, mobile }: { section: typeof SECTIONS[number]; current: BrainView; mobile?: boolean }) {
   const { view, label, icon: Icon } = section;
   const selected = current === view;
-  return <ViewLink data-tab={view} to={{ view }} aria-current={selected ? "page" : undefined}>
+  return <ViewLink data-tab={view} to={{ view }} onClick={view === "today" ? () => showTodayTab("day") : undefined} aria-current={selected ? "page" : undefined}>
     {selected && <span className="sb-tab-marker" aria-hidden="true" />}
     {mobile && <Icon aria-hidden="true" />}{label}
   </ViewLink>;

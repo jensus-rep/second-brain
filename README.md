@@ -10,7 +10,7 @@ Der Workflow `.github/workflows/availability.yml` prüft die Live-App stündlich
 
 - Wissenslandkarte als Startseite: Gebiete und Ordner als Kreise, Helligkeit nach wiederholten Karten.
 - Eine Seite je Gebiet mit „Einträge“, „Üben“ und „Skript“. Die Einträge erscheinen bei fester Reihenfolge als Prozesskette, mit Zeitangaben als Zeitstrahl, sonst als Ordner. Ab 1240 Pixel Breite steht der gewählte Eintrag vollständig daneben, darunter öffnet er sich als Vorschau.
-- „Heute“: Karten, Lesen, Fragen und Denken als eine Runde mit einem Startknopf. Die Gebiete im Fokus wechseln sich ab; für einen Tag lässt sich ein anderes oder „Gemischt“ wählen. Eine unterbrochene Runde geht an derselben Stelle weiter, auch auf einem anderen Gerät.
+- „Heute“: Lesen, Lektion oder Fragen, Üben zum Antippen und Denken als eine Runde mit einem Startknopf. Die Gebiete im Fokus wechseln sich ab; für einen Tag lässt sich ein anderes oder „Gemischt“ wählen. Eine unterbrochene Runde geht an derselben Stelle weiter, auch auf einem anderen Gerät.
 - Sprachkurse: Jede Sprache hat ihren eigenen Lernweg in Stufen, mit kurzen Runden aus Lesen, Sätzen, Fragen und Aufgabe und einem Fortschritt, der sich aufbaut.
 - Lektionen mit Übungen: kurze Bildschirme mit Schaubildern, Code Zeile für Zeile und Aufgaben, zu einem Kurs mit Stufen und Sternen verbunden.
 - Interaktive Lernformen in Einträgen: Prozesskette, Entscheidungshilfe, Zuordnen, Satzbau, Simulation und Zeitstrahl.
@@ -57,6 +57,7 @@ Der Workflow `.github/workflows/availability.yml` prüft die Live-App stündlich
 | Suche über Gebiete, Einträge, Karten und Skripte | lib/brain/search-all.ts, components/brain/search-dialog.tsx |
 | Tagespaket, Fokus und Tagesrunde | lib/brain/daily-package.ts, daily-round.ts, components/brain/today-view.tsx, topic-choice.tsx, daily-round.tsx |
 | Fokuspfad | lib/brain/focus-path.ts, components/brain/focus.tsx, focus-round.tsx, focus-track.tsx |
+| Übungen zum Antippen und ihre Wiederholung | lib/brain/exercises.ts, components/brain/practice.tsx |
 | Startszene der Landkarte | components/brain/start-scene.ts |
 | Sprachen und ihr Kurs | lib/brain/languages.ts, language-course.ts, components/brain/language-course.tsx, language-round.tsx |
 | Gemeinsames der Runden: Stationen, Karten, Fragen, Abschnitte | lib/brain/rounds.ts, note-sections.ts, components/brain/round-parts.tsx, round-questions.tsx, use-rounds.ts |
@@ -103,19 +104,29 @@ Drei Bereiche führen durch die App: „Start“ (Wissenslandkarte), „Heute“
 
 Jede Ansicht hat eine Adresse (`lib/brain/routes.ts`), etwa `#heute`, `#runde`, `#gebiet=<id>&ueben`, `#runde=<id>` (Runde einer Sprache), `#script=<id>` oder `#note=<id>`. Zurück-Taste, Neuladen und gespeicherte Links führen deshalb an dieselbe Stelle. Ab 840 Pixel Breite steht die Navigation oben, darunter als Leiste am unteren Rand; ab 1240 Pixel steht der gewählte Eintrag neben Ordnern oder Kette. Die Seiten nutzen die ganze Breite, Werkzeuge und Formulare enden bei 1320 Pixel.
 
-„Üben“ zeigt den Kartenstand des Gebiets und startet Wiederholungen, neue Karten, Tests und Prüfungssimulationen der zugehörigen Fachthemen. „Sicher“ ist eine Karte ab sieben Tagen Abstand, „fällig“ nur eine bereits wiederholte.
+„Üben“ beginnt mit „Gemischte Übungen“: zehn Aufgaben zum Antippen (`#lektion=ueben-<Gebiet>`), der Balken zeigt ihren Stand. Gibt es keine Aufgaben, zeigt er den Kartenstand. Darunter starten Wiederholungen, neue Karten, Tests und Prüfungssimulationen der zugehörigen Fachthemen. „Sicher“ ist eine Karte ab sieben Tagen Abstand, „fällig“ nur eine bereits wiederholte.
+
+## Auf dem Handy
+
+Ein Text wird geblättert, nicht gescrollt (`components/brain/use-pages.ts`, unter 768 Pixel Breite): Die Blöcke eines Eintrags verteilen sich auf Seiten in Bildschirmhöhe, eine Überschrift bleibt bei ihrem Text, lange Listen und Tabellen dürfen geteilt werden. „Weiter“, „Zurück“ und Wischen blättern, „Inhalt“ springt, und „Mehr“ → „Am Stück lesen“ stellt das Scrollen wieder her (je Gerät gemerkt). Wer einen Eintrag mittendrin verlässt, liest eine halbe Stunde lang dort weiter. Nur was für sich höher ist als der Bildschirm, scrollt noch.
+
+Unter 840 Pixel zeigt „Heute“ einen Teil auf einmal (Heute, Kurse, Training), und Wege mit Stufen klappen alles außer der aktuellen ein (`components/brain/stage.tsx`). Die Regeln stehen in `app/handy.css`. `npm run test:phone` prüft Blättern, Reiter und Stufen.
 
 ## Tagesrunde
 
-Die Runde unter „Heute“ besteht aus einem Tagespaket (Karten, Lesen, Fragen oder eine Lektion) und einer Denkrunde. Ein Paket hat höchstens acht Karten: zuerst fällige des Gebiets, dann neue. Ein einzelner Eintrag stellt höchstens drei Wiederholungen und fünf Karten, solange andere Einträge noch welche haben. Pro Tag kommen höchstens sechs neue dazu. Kurze Abschnitte eines Eintrags werden bis etwa 600 Wörter zusammen gelesen, ein begonnener Eintrag zuerst zu Ende. Gibt es zum Gelesenen keine Fragen, steht an ihrer Stelle die nächste Lektion. „Nur 3 Karten“ ist die kurze Fassung.
+Die Runde unter „Heute“ besteht aus einem Tagespaket (Lesen, Fragen oder eine Lektion, Üben) und einer Denkrunde. Geübt werden acht Aufgaben aus dem Gebiet: zuerst fällige, dann solche zum Gelesenen. Karten kommen nur noch, wenn es weniger als drei passende Aufgaben gibt. Ein Kartenpaket hat höchstens acht Karten: zuerst fällige des Gebiets, dann neue. Ein einzelner Eintrag stellt höchstens drei Wiederholungen und fünf Karten, solange andere Einträge noch welche haben. Pro Tag kommen höchstens sechs neue dazu. Kurze Abschnitte eines Eintrags werden bis etwa 600 Wörter zusammen gelesen, ein begonnener Eintrag zuerst zu Ende. Gibt es zum Gelesenen keine Fragen, steht an ihrer Stelle die nächste Lektion. Die kurze Fassung ist „Nur 4 Übungen“, ohne Aufgaben „Nur 3 Karten“.
 
 Ein Paket lernt in einem Gebiet. Welche Gebiete dran sind, bestimmt der Fokus (`dailyFocus`): Nach jedem abgeschlossenen Paket kommt das nächste an die Reihe. Oben rechts unter „Thema für heute“ nimmt ein Schalter ein Gebiet in den Fokus oder heraus; ein Tipp auf den Namen wählt es nur für diesen Tag, „Gemischt“ ebenso (`dailyTopic`). Solange kein Fokus gespeichert ist, gilt das Gebiet des Lernfokus. Reichen die Karten des Gebiets nicht, füllen fällige Karten aus den anderen Gebieten im Fokus auf. Was nicht im Fokus steht, bleibt draußen und lässt sich auf seiner Seite weiter üben. Sprachen gehören nie in ein Tagespaket.
 
 Fragen gehören immer zum Gelesenen: erst die mit dem Eintrag verknüpften, sonst die aus dem nächstgelegenen Ordner mit Fragen. Gibt es keine, entfällt die Station. Alle Schritte erscheinen sofort und werden in Reihenfolge im Hintergrund gespeichert; ein nicht gespeicherter Schritt verschwindet wieder.
 
+## Übungen
+
+Eine Übung ist eine Aufgabe zum Anklicken oder Zuordnen, nie eine Karte zum Aufdecken (`lib/brain/exercises.ts`). Sie stammt aus den Lektionen, den Übungssätzen und den Testfragen der Einträge. Ein Übungssatz ist ein `lektion`-Block mit `"uebung": true`, der nur aus Aufgaben besteht. Ohne echte Lektion entsteht daraus kein „Kurs“, aber der Fokuspfad und „Üben“ nutzen sie. Was falsch war, kommt am nächsten Tag wieder; was richtig war, nach 3, 7, 16, 35 und schließlich 80 Tagen. Gespeichert wird je Aufgabe ein kurzer Stand unter `exercises`; der Schlüssel hängt am Inhalt, eine geänderte Aufgabe gilt deshalb als neu. Sprachen üben weiter mit ihren Satzkarten.
+
 ## Fokuspfad
 
-Der Fokuspfad führt ohne Tageslimit durch ein ganzes Gebiet (`lib/brain/focus-path.ts`, `#fokus`). Jeder Eintrag ist ein Paket aus Lesen, Lektionen, neuen Karten und Fragen, lange Einträge werden auf mehrere Pakete von etwa 18 Minuten verteilt. Die Stufen und ihre Reihenfolge kommen aus den Lernpfaden, was dort fehlt, folgt nach Ordnern. Am Ende eines Pakets führt ein Knopf direkt ins nächste (`#fokus=<Paket>`). Fertige Pakete lassen sich beliebig oft wiederholen, der Kartenplan bleibt dabei unverändert. Stufen lassen sich auslassen.
+Der Fokuspfad führt ohne Tageslimit durch ein ganzes Gebiet (`lib/brain/focus-path.ts`, `#fokus`). Jeder Eintrag ist ein Paket aus Lesen, Lektionen, Fragen und Üben (neue Karten nur, wenn ein Eintrag keine Aufgaben hat), lange Einträge werden auf mehrere Pakete von etwa 18 Minuten verteilt. Die Stufen und ihre Reihenfolge kommen aus den Lernpfaden, was dort fehlt, folgt nach Ordnern. Am Ende eines Pakets führt ein Knopf direkt ins nächste (`#fokus=<Paket>`). Fertige Pakete lassen sich beliebig oft wiederholen, der Kartenplan bleibt dabei unverändert. Stufen lassen sich auslassen.
 
 Der Stand wird aus Gelesenem, Lektionen, Karten und Antworten berechnet; gespeichert sind unter `focusPath` nur das Gebiet, ausgelassene Stufen, das offene Paket und der Schalter „Fokuspaket mitnehmen“. Ist er an, gehört das nächste Fokuspaket als Station zur Tagesrunde. Solange der Pfad genutzt wird (Schalter an oder ein Paket in den letzten sieben Tagen), lernt das Tagespaket selbst in den anderen Gebieten des Fokus. Ein geschafftes Fokuspaket zählt als Lerntag.
 
@@ -131,7 +142,7 @@ Je Sprache ist höchstens eine Runde offen. Nach zwölf Stunden wird der Rest ne
 
 Ein Gebiet, dessen Einträge `lektion`-Blöcke enthalten, bekommt ebenfalls einen „Kurs“ (`lib/brain/area-course.ts`): Seine Lernpfade sind die Stufen, die Lektionen ihrer Einträge der Weg. Ein Eintrag ohne Lektion bleibt als Lesestation stehen. „Hier anfangen“ zeigt den Einstieg, danach führt „Weiter“ zur nächsten offenen Lektion; gesperrt ist nichts. Eine Stufe mit mindestens zwei Lektionen endet mit einem Abschluss aus acht gemischten Aufgaben, ab zwei fertigen Lektionen gibt es „Gemischt wiederholen“. Aufgaben müssen deshalb für sich allein verständlich sein.
 
-Eine Lektion (`lib/brain/course-lesson.ts`) zeigt je Bildschirm eines: `wissen` erklärt, `ablauf` führt Code Zeile für Zeile aus, geübt wird mit `frage`, `eingabe`, `ordnen`, `luecke`, `fehler` und `paare`. Was falsch war, kommt am Ende noch einmal. Drei Sterne gibt es ohne Fehler, zwei bei wenigen, einen fürs Durchkommen; gespeichert wird unter `lessonResults` der beste Stand. Sind alle Lektionen eines Eintrags fertig, ist auch der Schritt seines Lernpfads abgehakt. Codezeilen bis 40 Zeichen passen auf ein Handy. `npm run test:course` spielt jede Art von Bildschirm durch, dazu Fehler, Abschluss, Kursseite und den Einstieg ins Denktraining.
+Eine Lektion (`lib/brain/course-lesson.ts`) zeigt je Bildschirm eines: `wissen` erklärt, `ablauf` führt Code Zeile für Zeile aus, geübt wird mit `frage`, `eingabe`, `ordnen`, `luecke`, `fehler`, `paare`, `mehrfach` (alles Richtige antippen) und `sortieren` (Dinge in Gruppen legen). `ordnen` mit `"text": true` ordnet Schritte in Worten statt Codezeilen: eine Liste, deren Zeilen beim Antippen ihre Nummer bekommen. Was falsch war, kommt am Ende noch einmal. Drei Sterne gibt es ohne Fehler, zwei bei wenigen, einen fürs Durchkommen; gespeichert wird unter `lessonResults` der beste Stand. Sind alle Lektionen eines Eintrags fertig, ist auch der Schritt seines Lernpfads abgehakt. Codezeilen bis 40 Zeichen passen auf ein Handy. `npm run test:course` spielt jede Art von Bildschirm durch, dazu Fehler, Abschluss, Kursseite und den Einstieg ins Denktraining.
 
 ## Lokal entwickeln
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -170,17 +170,18 @@ export function useEntryLinks(note: Note) {
   const { begin, close } = usePreviewBack(trail.close);
   const glossary = useMemo(() => history && general ? withEntryTerms(history.glossary, general.glossary)
     : history?.glossary ?? general?.glossary, [history, general]);
-  const links: GlossaryApi | null = glossary ? {
-    glossary, everySection: true,
-    open(link, term, origin) {
-      const mention = origin && mentionAt(origin, splitNoteTitle(note.title).head);
-      const id = history?.eventFor(link);
-      if (id === undefined) { general?.open(link, term, origin, mention); return; }
-      begin();
-      setContext({ id, mention });
-      trail.open({ type: "event", id });
-    },
-  } : null;
+  // The text is drawn with this object; it only changes with its words.
+  const open: GlossaryApi["open"] = (link, term, origin) => {
+    const mention = origin && mentionAt(origin, splitNoteTitle(note.title).head);
+    const id = history?.eventFor(link);
+    if (id === undefined) { general?.open(link, term, origin, mention); return; }
+    begin();
+    setContext({ id, mention });
+    trail.open({ type: "event", id });
+  };
+  const latest = useRef(open);
+  useEffect(() => { latest.current = open; });
+  const links = useMemo<GlossaryApi | null>(() => glossary ? { glossary, everySection: true, open: (...args) => latest.current(...args) } : null, [glossary]);
   const mention = trail.trail.length === 1 && trail.current?.type === "event" && trail.current.id === context?.id ? context.mention : undefined;
   return { glossary: links, sheet: history && <MomentSheet history={history} trail={{ ...trail, close: () => close() }}
     lanes={history.timeline.lanes} noteId={note.id} mention={mention} leaveForEntry={close} /> };

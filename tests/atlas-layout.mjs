@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, expect, webkit } from "@playwright/test";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
-import { openView } from "./navigation.mjs";
+import { openView, turnTo } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw new Error("Atlas checks only use localhost.");
@@ -175,6 +175,7 @@ try {
   await panel.getByRole("button", { name: "Zur Region" }).click();
   const reader = page.locator(".entry-scroll");
   const inNote = reader.locator(".chronicle");
+  await turnTo(page, inNote);
   await expect(inNote).toBeVisible();
   await expect(inNote.locator(".ch-stop")).toHaveCount(0);
   await inNote.locator(".ch-head button").click();

@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { areaPractice, type AreaPractice as Practice } from "@/lib/brain/area-practice";
 import type { StudyRound } from "@/lib/brain/card-status";
+import { practiceRoute } from "@/lib/brain/routes";
 import { formatNumber, plural } from "@/lib/brain/format";
 import { shortTitle } from "@/lib/brain/knowledge-map";
 import type { LearningAction } from "@/lib/brain/learning-resume";
@@ -32,19 +33,23 @@ function rowsOf({ paused, due, fresh, ahead, subjects, openTest, full }: Practic
 
 /** Practising one Gebiet: how far its cards are, the rounds to start and the learning areas of its tests. */
 export function AreaPractice({ area, now, saving, onAction }: { area: Topic; now: number; saving: boolean; onAction: (action: LearningAction) => void }) {
-  const { workspace, studyCards } = useKnowledge()!;
+  const { workspace, studyCards, openLesson } = useKnowledge()!;
   const practice = useMemo(() => areaPractice(workspace, area.id, now), [workspace, area.id, now]);
-  const { status: { cards, fresh, secure }, subjects } = practice;
+  const { exercises, subjects } = practice, tap = exercises.cards > 0, status = tap ? exercises : practice.status, { cards, fresh, secure } = status;
   const rows = rowsOf(practice, studyCards, onAction), blocked = saving || !!practice.openTest || practice.full;
   return <div className="sb-practice">
     <section aria-label="Üben">
       {cards > 0 ? <>
-        <CardBar status={practice.status} className="is-thick" />
+        <CardBar status={status} className="is-thick" />
         <div className="sb-legend"><span><i /><b>{formatNumber(secure)}</b> sicher</span><span className="is-learning"><i /><b>{formatNumber(cards - fresh - secure)}</b> in Arbeit</span><span className="is-new"><i /><b>{formatNumber(fresh)}</b> neu</span></div>
-      </> : <p className="sb-quiet">Noch keine Karten in {shortTitle(area.title)}</p>}
+      </> : <p className="sb-quiet">Noch nichts zum Üben in {shortTitle(area.title)}</p>}
+      {tap && <div className="sb-actions"><div className="sb-action">
+        <div><strong>Gemischte Übungen</strong><span>{exercises.due ? `${formatNumber(exercises.due)} zum Wiederholen` : `${plural(exercises.cards, "Aufgabe", "Aufgaben")} zum Antippen`}</span></div>
+        <Button aria-label="Gemischte Übungen starten" onClick={() => openLesson(practiceRoute(area.id))}>Üben</Button>
+      </div></div>}
       <div className="sb-actions">{rows.map((row, index) => <div key={row.title} className="sb-action">
         <div><strong>{row.title}</strong><span>{row.detail}</span></div>
-        <Button variant={index ? "outline" : "default"} disabled={saving || row.disabled} aria-label={`${row.title}: ${row.label}`} onClick={row.run}>{row.label}{row.minutes !== undefined && <em>{row.minutes} Min.</em>}</Button>
+        <Button variant={index || tap ? "outline" : "default"} disabled={saving || row.disabled} aria-label={`${row.title}: ${row.label}`} onClick={row.run}>{row.label}{row.minutes !== undefined && <em>{row.minutes} Min.</em>}</Button>
       </div>)}</div>
     </section>
     {subjects.length > 0 && <div>{subjects.map(({ subject, areas }) => <section key={subject} aria-label={`Lernbereiche ${subject}`}>

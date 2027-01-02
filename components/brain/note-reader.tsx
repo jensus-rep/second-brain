@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
-import { Archive, ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers3, List, MoreHorizontal, Pencil, Star, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers3, List, MoreHorizontal, Pencil, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,7 +18,10 @@ import { SpokenArea } from "./spoken";
 import { splitNoteTitle } from "@/lib/brain/glossary";
 import { readingMinutes } from "@/lib/brain/reading-time";
 import { EntryHeading, entryParts, EntrySources, RelatedEntries, relatedNotes } from "./entry-article";
+import { PageLine } from "./page-line";
 import { useOutline } from "./use-outline";
+import { PHONE, usePages, useReadingMode } from "./use-pages";
+import { useMedia } from "@/hooks/use-media";
 import { GlossaryContext } from "./glossary-context";
 import { useEntryLinks } from "./moment";
 
@@ -82,6 +85,14 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
   const separator = subtitle ? note.title.slice(head.length, note.title.length - subtitle.length) : "";
   const minutes = readingMinutes(note.content);
   const links = useEntryLinks(note);
+  // On a phone the entry is turned page by page; who prefers to scroll can do so.
+  const phone = useMedia(PHONE), [mode, setMode] = useReadingMode(), [mounted, setMounted] = useState(false), paged = phone && mode === "pages";
+  const pages = usePages({ on: paged && mounted, root: articleRef, content: note.id + note.content, place: note.id, onTurn: () => scrollRef.current?.scrollTo({ top: 0, behavior: "instant" }),
+    room: () => { const scroll = scrollRef.current, layout = scroll?.querySelector<HTMLElement>(".entry-layout"); if (!scroll || !layout) return innerHeight; const own = getComputedStyle(layout); return scroll.clientHeight - parseFloat(getComputedStyle(scroll).paddingTop) - parseFloat(own.paddingTop) - parseFloat(own.paddingBottom) - (scroll.querySelector<HTMLElement>(".entry-pager-mobile")?.offsetHeight ?? 0); } });
+  // Turning a page must not build the text anew.
+  const text = useMemo(() => <Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="entry-section" linkTerms skipTermNoteId={note.id} />, [body, prompt, note.id]);
+  const last = pages.index === pages.count - 1;
+  const forward = () => { if (!pages.turn(1)) { if (nextNote) onTurn(nextNote.id); else requestClose(); } };
 
   useEffect(() => {
     mountedReaders++;
@@ -123,6 +134,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
   const trackReading = useCallback((scroll: HTMLDivElement | null) => {
     scrollRef.current = scroll;
     if (!scroll) return;
+    setMounted(true);
     const update = () => {
       const range = scroll.scrollHeight - scroll.clientHeight;
       const ratio = range > 0 ? Math.max(0, Math.min(1, scroll.scrollTop / range)) : 0;
@@ -150,7 +162,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
   function startSwipe(event: TouchEvent<HTMLDivElement>) {
     resetSwipe();
     const target = event.target as Element;
-    if (!position || event.touches.length !== 1 || !event.currentTarget.contains(target) ||
+    if (!position && !paged || event.touches.length !== 1 || !event.currentTarget.contains(target) ||
       target.closest('a,button,input,textarea,select,[contenteditable],video,audio,svg,canvas,.timeline,[role="slider"],.markdown-table-scroll')) return;
     const { clientX: x, clientY: y } = event.touches[0];
     if (x < 28 || x > innerWidth - 28 || (window.visualViewport?.scale ?? 1) > 1) return;
@@ -172,7 +184,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
     const dx = event.touches[0].clientX - start.x, dy = event.touches[0].clientY - start.y;
     if (Math.abs(dy) > Math.max(10, Math.abs(dx) / 2)) return resetSwipe();
     if (!start.animate || (Math.abs(dx) < 6 && !event.currentTarget.style.translate)) return;
-    const neighbour = dx < 0 ? nextNote : previousNote;
+    const neighbour = paged && (dx < 0 ? !last : pages.index > 0) || (dx < 0 ? nextNote : previousNote);
     const offset = (neighbour ? 78 : 15) * Math.tanh(dx / 90);
     event.currentTarget.style.translate = `${offset}px`;
     const hint = swipeHint.current;
@@ -190,12 +202,15 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
       Math.abs(event.currentTarget.scrollTop - start.top) > 8 || window.getSelection()?.isCollapsed === false) return;
     const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
     if (Math.abs(dx) < Math.max(SWIPE_THRESHOLD, Math.abs(dy) * 2)) return;
+    if (paged && pages.turn(dx < 0 ? 1 : -1)) return;
     const neighbour = dx < 0 ? nextNote : previousNote;
     if (neighbour) onTurn(neighbour.id);
   }
 
   function jump(id: string) {
     outlineJumpRef.current = mobileOutlineOpen;
+    const heading = paged && articleRef.current?.querySelector(`[id="${CSS.escape(id)}"]`);
+    if (heading) pages.show(heading);
     jumpTo(id);
     setOutlineOpen(false);
     setMobileOutlineOpen(false);
@@ -210,6 +225,8 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
   </nav>;
   const backTo = from && <button type="button" className="entry-back" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" /><span>Zurück zu {short(from.title)}</span></button>;
   const noteActions = <>
+    {phone && <DropdownMenuItem onSelect={() => setMode(paged ? "scroll" : "pages")}><BookOpen size={16} />{paged ? "Am Stück lesen" : "Seitenweise lesen"}</DropdownMenuItem>}
+    {paged && <DropdownMenuItem onSelect={onEdit}><Pencil size={16} />Bearbeiten</DropdownMenuItem>}
     <DropdownMenuItem disabled={saving} onSelect={onFavorite}><Star size={16} />{note.favorite ? "Favorit entfernen" : "Als Favorit merken"}</DropdownMenuItem>
     <DropdownMenuItem onSelect={onFlashcard}><Layers3 size={16} />Lernkarte erstellen</DropdownMenuItem>
     <DropdownMenuItem disabled={saving} onSelect={onArchive}><Archive size={16} />{note.archived ? "Wiederherstellen" : "Archivieren"}</DropdownMenuItem>
@@ -229,11 +246,11 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
         </div>
       </header>
       <div ref={progress} className="entry-read-progress" aria-hidden="true" />
-      {position && <div ref={swipeHint} className="entry-swipe-hint" aria-hidden="true"><ChevronRight size={20} /></div>}
+      {(position || paged) && <div ref={swipeHint} className="entry-swipe-hint" aria-hidden="true"><ChevronRight size={20} /></div>}
       <div className="entry-scroll" ref={trackReading} data-direction={direction}
         onTouchStart={startSwipe} onTouchMove={moveSwipe} onTouchCancel={resetSwipe} onTouchEnd={endSwipe}>
-        {(pager || backTo) && <div className="entry-pager-mobile">{backTo}{pager}</div>}
-        <div className={"entry-layout " + (headings.length > 2 ? "with-outline" : "")}>
+        {(pager && !paged || backTo) && <div className="entry-pager-mobile">{backTo}{!paged && pager}</div>}
+        <div className={"entry-layout " + (headings.length > 2 ? "with-outline" : "")} data-paged={paged || undefined}>
           <article className="entry-article" ref={articleRef} tabIndex={-1}>
             <EntryHeading cover={cover} title={note.title}>
               {ancestors.length > 0 && <nav className="entry-topic-path" aria-label="Themenpfad des Eintrags">{ancestors.map((ancestor, index) => <span key={ancestor.id}>{index > 0 && <ChevronRight size={13} />}<button onClick={() => onTopic(ancestor.id)}>{ancestor.title}</button></span>)}<ChevronRight size={13} /><span aria-current="page">{topic?.title}</span></nav>}
@@ -243,7 +260,7 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
               <div className="reader-practice"><GuideButton note={note} /><PracticeButton note={note} /><PicturePractice note={note} /></div>
             </EntryHeading>
             {headings.length > 2 && <Collapsible className="mobile-outline" open={outlineOpen} onOpenChange={setOutlineOpen}><CollapsibleTrigger asChild><button className="details-trigger"><List size={16} />In diesem Eintrag<ChevronDown size={16} /></button></CollapsibleTrigger><CollapsibleContent>{outline}</CollapsibleContent></Collapsible>}
-            <GlossaryContext.Provider value={links.glossary}><SpokenArea topicId={note.topicId}><Markdown content={body || (prompt ? "" : "Diese Notiz wartet noch auf deinen ersten Gedanken.")} headingPrefix="entry-section" linkTerms skipTermNoteId={note.id} /></SpokenArea></GlossaryContext.Provider>
+            <GlossaryContext.Provider value={links.glossary}><SpokenArea topicId={note.topicId}>{text}</SpokenArea></GlossaryContext.Provider>
             <EntrySources content={sources} />
             <EntryPractice note={note} prompt={prompt} solution={solution} objective={objective} />
             <footer className="entry-context">
@@ -261,7 +278,8 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
           {headings.length > 2 && <aside className="entry-outline"><span className="outline-label">IN DIESEM EINTRAG</span>{outline}</aside>}
         </div>
       </div>
-      <nav className={"reader-mobile-actions" + (headings.length ? " has-outline" : "")} aria-label="Eintragsaktionen">
+      <nav className={"reader-mobile-actions" + (paged ? " is-paged" : headings.length ? " has-outline" : "")} aria-label="Eintragsaktionen">
+        {paged && <PageLine pages={pages} />}
         <DialogClose asChild><Button variant="ghost"><X size={20} /><span>Schließen</span></Button></DialogClose>
         {headings.length > 0 && <Popover open={mobileOutlineOpen} onOpenChange={setMobileOutlineOpen}>
           <PopoverTrigger asChild><Button variant="ghost" aria-label="Inhaltsübersicht öffnen"><List size={20} /><span>Inhalt</span></Button></PopoverTrigger>
@@ -273,8 +291,10 @@ export function NoteReader({ note, objective, nextNote, previousNote, position, 
             {outline}
           </PopoverContent>
         </Popover>}
-        <Button variant="ghost" onClick={onEdit}><Pencil size={20} /><span>Bearbeiten</span></Button>
+        {!paged && <Button variant="ghost" onClick={onEdit}><Pencil size={20} /><span>Bearbeiten</span></Button>}
         <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" aria-label="Weitere Notizaktionen"><MoreHorizontal size={20} /><span>Mehr</span></Button></DropdownMenuTrigger><DropdownMenuContent className="reader-mobile-menu" side="top" sideOffset={12} align="end" collisionPadding={12}>{noteActions}</DropdownMenuContent></DropdownMenu>
+        {paged && <><Button variant="ghost" disabled={!pages.index && !previousNote} aria-label={pages.index || !previousNote ? "Seite zurück" : `Vorheriger Eintrag: ${previousNote.title}`} onClick={() => { if (!pages.turn(-1) && previousNote) onTurn(previousNote.id); }}><ChevronLeft size={20} /><span>Zurück</span></Button>
+          <Button className="reader-forward" onClick={forward}>{!last ? "Weiter" : nextNote ? "Nächster Eintrag" : "Fertig"}</Button></>}
       </nav>
       {links.sheet}
     </DialogContent>

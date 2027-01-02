@@ -230,7 +230,8 @@ try {
   await tree.locator(".topic-tree-open").filter({ has: page.getByText("Supervised Learning", { exact: true }) }).click();
   await page.locator(".sb-entry").filter({ hasText: notes[1].title }).click();
   await page.getByRole("dialog", { name: notes[1].title, exact: true }).getByRole("button", { name: /^Lesen/ }).click();
-  await page.getByRole("dialog", { name: notes[1].title, exact: true }).getByRole("button", { name: "Bearbeiten", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("dialog", { name: notes[1].title, exact: true }).getByRole("button", { name: "Weitere Notizaktionen", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("menuitem", { name: "Bearbeiten", exact: true }).click();
   const noteEditor = page.getByRole("dialog", { name: "Notiz bearbeiten", exact: true });
   await noteEditor.getByLabel("Thema der Notiz", { exact: true }).click();
   await page.getByRole("option").filter({ hasText: "Reinforcement Learning" }).click();

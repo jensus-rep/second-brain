@@ -9,6 +9,7 @@ import { noteLessons } from "./note-lessons.ts";
 import { noteSections, readSectionLookup, type NoteSection } from "./note-sections.ts";
 import { questionNoteIds } from "./quiz-content.ts";
 import { stepMinutes } from "./course-lesson.ts";
+import { choosePractice, exerciseRecords, findPractice, practiceItems, practiceMinutes, questionKey, recordExercises, type PracticeItem } from "./exercises.ts";
 import { minutesFor } from "./reading-time.ts";
 import { answerRoundQuestion, cardMinutes, closedRuns, learningDay, openRoundCards, openTestBeside, pickQuestions, questionMinutes, questionsOpen, startRoundCards, withLearningDay, withNoteReads, withoutDeck } from "./rounds.ts";
 import { getTopicAncestors, getTopicDescendantIds } from "./topics.ts";
@@ -17,6 +18,10 @@ export const DAILY_REVIEW_CARDS = 5;
 export const DAILY_PACKAGE_CARDS = 8;
 export const DAILY_NEW_CARDS = 3;
 export const DAILY_SHORT_CARDS = 3;
+export const DAILY_EXERCISES = 8;
+export const DAILY_SHORT_EXERCISES = 4;
+/** With fewer exercises than this a package repeats with cards. */
+const ENOUGH_EXERCISES = 3;
 // One entry fills at most this much of a package, as long as others have something to offer.
 const ENTRY_REVIEWS = 3, ENTRY_CARDS = 5;
 /** About three minutes: short sections of an entry are read together. */
@@ -26,9 +31,9 @@ export const NEW_CARDS_PER_DAY = 6;
 
 export type DailyProposal = {
   short: boolean; cardIds: string[]; newCards: number; reading: { noteId: string; section: string; sections: string[] } | null; lessonId: string | null;
-  subject: string | null; questionIds: string[]; minutes: number;
+  subject: string | null; questionIds: string[]; exercises: string[]; minutes: number;
 };
-export type DailyStage = "ready" | "cards" | "read" | "lesson" | "quiz" | "done";
+export type DailyStage = "ready" | "cards" | "read" | "lesson" | "quiz" | "practice" | "done";
 export type DailyStatus = {
   today: string; stage: DailyStage; package: DailyPackage | null; proposal: DailyProposal | null;
   completedToday: number; remainingCards: number; section: NoteSection | null; sections: NoteSection[]; note: Note | null;
@@ -260,7 +265,7 @@ function questionPool(workspace: Workspace, plan: ReadingPlan, noteId: string | 
 /** A lesson to practise with: one of the entry being read, otherwise the next one of its Gebiet. */
 function chooseLesson(workspace: Workspace, plan: ReadingPlan, reading: Reading | null): string | null {
   if (!reading) return null;
-  const done = new Set((workspace.lessonResults ?? []).map(result => result.id)), open = (note: Note) => noteLessons(note).find(lesson => !done.has(lesson.id))?.id;
+  const done = new Set((workspace.lessonResults ?? []).map(result => result.id)), open = (note: Note) => noteLessons(note).find(lesson => !lesson.uebung && !done.has(lesson.id))?.id;
   const own = plan.candidates.find(item => item.note.id === reading.noteId), first = own && open(own.note);
   if (first) return first;
   for (const { note } of plan.candidates.filter(item => item.domain === reading.domain && noteLessons(item.note).length).sort((a, b) => plan.byCurriculum(a.note, b.note))) { const next = open(note); if (next) return next; }
@@ -272,18 +277,34 @@ export function dailyLesson(workspace: Workspace, lessonId: string | null | unde
 }
 const lessonDone = (workspace: Workspace, item: DailyPackage) => !!workspace.lessonResults?.some(result => result.id === item.lessonId && result.at >= item.startedAt);
 
+/** The exercises of a package that are still to be answered. Those of entries that changed are left out. */
+export function openExercises(workspace: Workspace, item: Pick<DailyPackage, "exercises" | "startedAt">): PracticeItem[] {
+  if (!item.exercises?.length) return [];
+  const records = exerciseRecords(workspace);
+  return findPractice(workspace, item.exercises).filter(({ key }) => (records.get(key)?.at ?? "") < item.startedAt);
+}
+/** What to tap through: due and learned exercises of the Gebiet of the package, then of the rest of the focus. */
+function chooseExercises(workspace: Workspace, plan: ReadingPlan, topicId: string | null, reading: Reading | null, short: boolean, now: number, without: string[]): PracticeItem[] {
+  const topicOf = new Map(workspace.notes.map(note => [note.id, note.topicId])), count = short ? DAILY_SHORT_EXERCISES : DAILY_EXERCISES;
+  const items = practiceItems(workspace).map(item => ({ item, domain: plan.domainOf(item.noteId ? topicOf.get(item.noteId) : null) })).filter(({ domain }) => plan.allowed(domain));
+  const pick = (own: boolean, count: number) => choosePractice(workspace, items.filter(({ domain }) => !topicId || (domain === topicId) === own).map(({ item }) => item), { count, now, noteId: short ? null : reading?.noteId, without });
+  const own = pick(true, count), chosen = topicId && own.length < count ? [...own, ...pick(false, count - own.length)] : own;
+  return chosen.length >= ENOUGH_EXERCISES ? chosen : [];
+}
+
 export function proposeDailyPackage(workspace: Workspace, short: boolean, now: number, topicId = dailyTopicId(workspace, now)): DailyProposal | null {
   const plan = readingPlan(workspace, topicId);
   const next = chooseReading(workspace, plan, topicId, now);
-  const cards = chooseCards(workspace, plan, topicId, next, short, now);
   const reading = short || !next ? null : { noteId: next.noteId, section: next.section, sections: next.sections };
   const quiz = short ? { subject: null, questionIds: [] as string[] } : pickQuestions(workspace, questionPool(workspace, plan, reading?.noteId ?? null), reading?.noteId ?? null);
   const lessonId = short || quiz.questionIds.length ? null : chooseLesson(workspace, plan, next), lesson = dailyLesson(workspace, lessonId);
-  if (!cards.cardIds.length && !reading && !quiz.questionIds.length) return null;
+  const practice = chooseExercises(workspace, plan, topicId, next, short, now, quiz.questionIds.map(questionKey));
+  const cards = practice.length ? { cardIds: [], newCards: 0 } : chooseCards(workspace, plan, topicId, next, short, now);
+  if (!cards.cardIds.length && !practice.length && !reading && !quiz.questionIds.length) return null;
   const note = reading && workspace.notes.find(item => item.id === reading.noteId);
   const words = note ? readingWords(note, reading!) : 0;
-  const minutes = Math.max(1, Math.round(cardMinutes(cards) + (reading ? minutesFor(words) : 0) + (lesson ? stepMinutes(lesson.schritte) : 0) + questionMinutes(quiz)));
-  return { short, ...cards, reading, lessonId, ...quiz, minutes };
+  const minutes = Math.max(1, Math.round(cardMinutes(cards) + (reading ? minutesFor(words) : 0) + (lesson ? stepMinutes(lesson.schritte) : 0) + questionMinutes(quiz) + practiceMinutes(practice)));
+  return { short, ...cards, reading, lessonId, ...quiz, exercises: practice.map(item => item.key), minutes };
 }
 
 /** The sections of a reading that still exist; packages of earlier versions name only one. */
@@ -302,7 +323,8 @@ function stageOf(workspace: Workspace, item: DailyPackage): Exclude<DailyStage, 
   if (openRoundCards(workspace, item.id) > 0) return "cards";
   if (readingNote(workspace, item) && !item.readAt) return "read";
   if (dailyLesson(workspace, item.lessonId) && !lessonDone(workspace, item)) return "lesson";
-  return questionsOpen(workspace, item) ? "quiz" : "done";
+  if (questionsOpen(workspace, item)) return "quiz";
+  return openExercises(workspace, item).length ? "practice" : "done";
 }
 
 export function dailyPackageStatus(workspace: Workspace, now = Date.now()): DailyStatus {
@@ -332,12 +354,12 @@ export function startDailyPackage(workspace: Workspace, id: string, short = fals
   if (previous?.date === today && stageOf(workspace, previous) !== "done") throw new Error("Setze zuerst dein offenes Paket fort.");
   const topicId = dailyTopicId(workspace, now);
   const proposal = proposeDailyPackage(workspace, short, now, topicId);
-  if (!proposal) throw new Error("Für ein Paket fehlen gerade Karten, Notizen und Testaufgaben.");
+  if (!proposal) throw new Error("Für ein Paket fehlen gerade Notizen, Übungen und Karten.");
   const startedAt = new Date(now).toISOString();
   const day = learningDay(workspace, today);
   const item = dailyPackageSchema.parse({
     id, date: today, number: day.completed + 1, short, topicId, cardIds: proposal.cardIds, newCards: proposal.newCards, reading: proposal.reading, lessonId: proposal.lessonId, focusId: short ? null : focusId,
-    subject: proposal.subject, questionIds: proposal.questionIds, startedAt, readAt: null, completedAt: null,
+    subject: proposal.subject, questionIds: proposal.questionIds, exercises: proposal.exercises, startedAt, readAt: null, completedAt: null,
   });
   return {
     ...startRoundCards(workspace, { id, deck: DAILY_PACKAGE_DECK, cardIds: item.cardIds, startedAt }), dailyPackage: item,
@@ -390,6 +412,9 @@ export function markDailyReading(workspace: Workspace, packageId: string, now = 
 }
 
 export const dailyLessonDone = (workspace: Workspace, item: DailyPackage | null) => !!item && lessonDone(workspace, item);
+
+/** Records one exercise of the day; the last one closes the package if nothing else is left. */
+export const answerDailyExercise = (workspace: Workspace, key: string, right: boolean, now = new Date()): Workspace => settleDailyPackage(recordExercises(workspace, [{ key, right }], now), now);
 
 /** Records one answer to the questions of the day; the last one closes the package if nothing else is left. */
 export function answerDailyQuestion(workspace: Workspace, packageId: string, runId: string, answer: QuizRun["answers"][number]): Workspace {

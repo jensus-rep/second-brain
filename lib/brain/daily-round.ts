@@ -1,8 +1,9 @@
 import type { Workspace } from "./model.ts";
 import { alphabetToday } from "./alphabet.ts";
 import { rootTopicId } from "./areas.ts";
-import { dailyLesson, dailyLessonDone, dailyPackageStatus, readingWords, type DailyStatus } from "./daily-package.ts";
+import { dailyLesson, dailyLessonDone, dailyPackageStatus, openExercises, readingWords, type DailyStatus } from "./daily-package.ts";
 import { stepMinutes } from "./course-lesson.ts";
+import { exerciseRecords, findPractice, practiceMinutes } from "./exercises.ts";
 import { findPackage, type FocusPath } from "./focus-path.ts";
 import { splitNoteTitle } from "./glossary.ts";
 import { shortTitle } from "./knowledge-map.ts";
@@ -41,7 +42,7 @@ function questionDetail(workspace: Workspace, noteId: string | undefined, questi
 }
 
 /**
- * The day as one thread: cards, reading, questions and thinking. Everything is derived from the
+ * The day as one thread: reading, a lesson or questions, exercises and thinking; cards only where there are no exercises. Everything is derived from the
  * saved package and the saved thinking round, so a reload or another device continues in place.
  */
 export function dailyRound(workspace: Workspace, now = Date.now(), status: DailyStatus = dailyPackageStatus(workspace, now), path?: FocusPath | null): DailyRound {
@@ -61,7 +62,12 @@ export function dailyRound(workspace: Workspace, now = Date.now(), status: Daily
   const lesson = dailyLesson(workspace, plan?.lessonId);
   if (lesson) steps.push(roundStep("lesson", "Lektion", lesson.titel, 1, dailyLessonDone(workspace, item) ? 1 : 0, stepMinutes(lesson.schritte)));
   if (plan) steps.push(...questionStation(workspace, plan, questionDetail(workspace, plan.reading?.noteId, plan.questionIds)));
-  // The short version is for days without time: three cards and nothing else.
+  const practice = findPractice(workspace, plan?.exercises);
+  if (practice.length) {
+    const open = item ? openExercises(workspace, item) : practice, met = exerciseRecords(workspace), again = practice.filter(({ key }) => met.has(key)).length;
+    steps.push(roundStep("practice", "Üben", !item && again ? `${practice.length} Aufgaben, ${again} zum Wiederholen` : `${practice.length} Aufgaben`, practice.length, practice.length - open.length, practiceMinutes(open)));
+  }
+  // The short version is for days without time: a few exercises or cards and nothing else.
   if (!item?.short) {
     if (workspace.alphabetDaily) {
       const { done, total } = alphabetToday(workspace.alphabet, now);
@@ -76,7 +82,8 @@ export function dailyRound(workspace: Workspace, now = Date.now(), status: Daily
 }
 
 /** What the day brought, read back from the saved ratings, answers and thinking rounds. */
-export function dailyRoundResult(workspace: Workspace, now = Date.now()): RoundResult & { thinking: [number, number] | null } {
+export function dailyRoundResult(workspace: Workspace, now = Date.now()): RoundResult & { exercises: [number, number] | null; thinking: [number, number] | null } {
   const { tasks, solved } = thinkingToday(workspace, now);
-  return { ...roundResult(workspace, workspace.dailyPackage?.id), thinking: tasks ? [solved, tasks] : null };
+  const item = workspace.dailyPackage, records = exerciseRecords(workspace), played = item ? findPractice(workspace, item.exercises).flatMap(({ key }) => records.get(key) ?? []).filter(record => record.at >= item.startedAt) : [];
+  return { ...roundResult(workspace, item?.id), exercises: played.length ? [played.filter(record => record.level > 0).length, played.length] : null, thinking: tasks ? [solved, tasks] : null };
 }

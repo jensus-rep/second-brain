@@ -11,6 +11,7 @@ import { CardBar } from "./entry-parts";
 import { useKnowledge } from "./knowledge-context";
 import { StartButton, Stations } from "./round-parts";
 import { ViewLink } from "./shell";
+import { Stage } from "./stage";
 import type { LanguageState } from "./use-rounds";
 
 export type StartLanguage = (course: LanguageCourse, step?: RoundStepId) => void;
@@ -60,10 +61,9 @@ function Unit({ unit, current, sequence, onTick }: { unit: CourseUnit; current: 
 
 /** The whole way of a language in stages. */
 function Stages({ course: { stages, round }, onTick }: { course: LanguageCourse; onTick: LanguageState["tick"] }) {
-  return <div className="sb-stages">{stages.map(stage => <section key={stage.id} aria-label={stage.title}>
-    <h2>{stage.title} <small>{stage.done} von {stage.units.length}</small></h2>
+  return <div className="sb-stages">{stages.map(stage => <Stage key={stage.id} title={stage.title} state={`${stage.done} von ${stage.units.length}`} current={stage.units.some(unit => unit === round?.unit)}>
     <ol className="sb-way">{stage.units.map(unit => <Unit key={unit.id} unit={unit} current={unit === round?.unit} sequence={stage.units.map(item => item.noteId)} onTick={onTick} />)}</ol>
-  </section>)}</div>;
+  </Stage>)}</div>;
 }
 
 function CourseDetails({ course, onTick }: { course: LanguageCourse; onTick: LanguageState["tick"] }) {

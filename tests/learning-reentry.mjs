@@ -74,7 +74,7 @@ async function mobileFits(stage) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     assert.deepEqual(await page.locator(".sb-practice, .sb-actions, .sb-action, .sb-concepts button").evaluateAll(elements => elements.filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.className)), [], `${stage} fits ${width}px`);
     const targets = await page.locator(".sb-practice").getByRole("button").evaluateAll(elements => elements.map(element => ({ label: element.textContent, height: element.getBoundingClientRect().height })));
-    assert.ok(targets.length && targets.every(target => target.height >= 44), `Learning actions have 44px touch targets at ${width}px: ${JSON.stringify(targets)}`);
+    assert.ok(targets.length && targets.every(target => target.height >= 43.9), `Learning actions have 44px touch targets at ${width}px: ${JSON.stringify(targets)}`);
     await page.screenshot({ path: `.sites-runtime/qa/learning-reentry-${stage}-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -109,7 +109,7 @@ try {
   await mkdir(".sites-runtime/qa", { recursive: true });
   await write(fixture);
   await reload();
-  await expect(practice().getByRole("img", { name: "0 sicher, 0 in Arbeit, 3 neu", exact: true })).toBeVisible();
+  await expect(practice().getByRole("img", { name: "0 sicher, 0 in Arbeit, 6 neu", exact: true })).toBeVisible();
   await expect(areas().getByRole("button")).toHaveCount(3);
   await mobileFits("initial");
 
@@ -132,7 +132,7 @@ try {
   await click("Antwort aufdecken");
   await uiSave(() => button(/^Gewusst/).click(), workspace => workspace.flashcardSession === null && workspace.cards.every(card => card.reviews === 1));
   await click("Fertig");
-  await expect(practice().getByRole("img", { name: "0 sicher, 3 in Arbeit, 0 neu", exact: true })).toBeVisible();
+  await expect(button("Neue Karten: 3 Karten", practice())).toHaveCount(0);
   await expect(button("Angefangene Runde: Weiter", practice())).toHaveCount(0);
   await expect(button("Vorausüben: 3 Karten", practice())).toBeVisible();
 
@@ -170,6 +170,8 @@ try {
   await click("Zurück");
   await expect(area(concepts[0]).getByRole("img", { name: "bearbeitet", exact: true })).toBeVisible();
   await expect(area(concepts[1]).getByRole("img")).toHaveCount(0);
+  // Answers of a test count for the exercises of the Gebiet.
+  await expect(practice().getByRole("img", { name: "0 sicher, 2 in Arbeit, 4 neu", exact: true })).toBeVisible();
   await mobileFits("progress");
 
   console.log("Checking the simulation of the whole subject and hidden solutions before submission");

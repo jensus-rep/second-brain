@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { areaScope, areaStatus, subjectAreas } from "@/lib/brain/area-practice";
+import { areaExercises, areaScope, areaStatus, subjectAreas } from "@/lib/brain/area-practice";
 import { areaChain } from "@/lib/brain/content-blocks";
 import { formatNumber } from "@/lib/brain/format";
 import { areaHistory } from "@/lib/brain/history";
@@ -53,13 +53,13 @@ export function AreaView({ root, focusId, tab, languages, lessons, lessonActions
   const entries = useMemo(() => { const scope = areaScope(workspace, root.id); return notes.filter(note => !note.archived && scope.has(note.topicId ?? "")).length; }, [workspace, notes, root.id]);
   const { cards, due } = areaStatus(workspace, status, root.id);
   const { courses } = languages, course = courses.find(item => item.topicId === root.id);
-  const hasTests = useMemo(() => [...subjectAreas(workspace).values()].includes(root.id), [workspace, root.id]);
+  const hasTasks = useMemo(() => [...subjectAreas(workspace).values()].includes(root.id) || areaExercises(workspace, root.id).length > 0, [workspace, root.id]);
   const scripts = (workspace.scripts ?? []).filter(script => script.status === "ready" && areaTopicId(workspace, script.topicId) === root.id);
   const tabs: AreaTab[] = [];
   if (courses.length || lessons) tabs.push("course");
   if (entries || !courses.length) tabs.push("entries");
   if (entries) tabs.push("list");
-  if (cards || hasTests) tabs.push("practice");
+  if (cards || hasTasks) tabs.push("practice");
   if (scripts.length) tabs.push("script");
   const shown = tab && tabs.includes(tab) ? tab : tabs[0];
   const nav = useSlidingMarker(shown);

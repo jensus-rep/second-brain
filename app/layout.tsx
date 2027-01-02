@@ -28,6 +28,7 @@ import "./history.css";
 import "./guided-reading.css";
 import "./elektronik.css";
 import "./einstieg.css";
+import "./handy.css";
 
 const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
 

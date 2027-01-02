@@ -22,6 +22,7 @@ import { CircuitBoard, CircuitPicture } from "./circuit-board";
 import { partCaption, PartPicture } from "./circuit-part";
 import { Stars } from "./lesson-steps";
 import { PageHead, ViewLink } from "./shell";
+import { Stage } from "./stage";
 
 const LAB = "labor", DRILLS = "rechnen", PART = "teil-", OWN = "labor-";
 const LAB_SIZE = { width: 28, height: 17 };
@@ -57,7 +58,7 @@ const toItem = (itemId: string) => ({ view: "electronics", itemId }) as const;
 function Overview({ workspace, symbols, onOpen, onLeave }: { workspace: Workspace; symbols: boolean; onOpen: Props["onOpen"]; onLeave: () => void }) {
   const progress = useMemo(() => labProgress(workspace), [workspace]), lab = labOf(workspace), [hero, setHero] = useState(BLINKER.circuit);
   const { next, done, total } = progress, sure = lab.drills.filter(item => item.strength >= 2).length;
-  return <div className="lab">
+  return <div className="lab lab-index">
     <PageHead title="Elektronik" back={{ label: "Zurück", onClick: onLeave }} account={false} />
     <section className="lab-hero" aria-label="Kurs">
       <div>
@@ -70,24 +71,20 @@ function Overview({ workspace, symbols, onOpen, onLeave }: { workspace: Workspac
       </div>
       <figure><CircuitBoard circuit={hero} size={BLINKER.size} symbols={symbols} onOperate={setHero} label="Laufender Blinker aus zwei Transistoren" /><figcaption>Dieser Blinker läuft gerade. Am Ende von Kapitel 5 baust du ihn selbst.</figcaption></figure>
     </section>
-    {progress.chapters.map((chapter, index) => <section key={chapter.id} aria-labelledby={"kapitel-" + chapter.id}>
-      <div className="sb-section-head"><h2 id={"kapitel-" + chapter.id}>{index + 1}. {chapter.title}</h2><p>{chapter.goal}</p></div>
+    {progress.chapters.map((chapter, index) => <Stage key={chapter.id} className="lab-chapter" title={`${index + 1}. ${chapter.title}`} state={`${chapter.missions.filter(item => item.stars > 0).length} von ${chapter.missions.length}`} detail={chapter.goal} current={chapter.missions.some(item => item.id === next?.id)}>
       <ol className="lab-missions">{chapter.missions.map(item => <li key={item.id}><MissionLink item={item} current={item.id === next?.id} /></li>)}</ol>
-    </section>)}
-    <section aria-labelledby="lab-frei">
-      <div className="sb-section-head"><h2 id="lab-frei">Freies Labor</h2><p>Alle Bauteile, keine Vorgaben</p></div>
+    </Stage>)}
+    <Stage className="lab-chapter" title="Freies Labor" detail="Alle Bauteile, keine Vorgaben">
       <ul className="lab-own"><li><ViewLink to={toItem(LAB)} className="lab-new"><Plus aria-hidden="true" /><strong>Neue Schaltung</strong></ViewLink></li>
         {lab.circuits.map(item => <li key={item.id}><ViewLink to={toItem(OWN + item.id)}><CircuitPicture circuit={item.circuit} size={LAB_SIZE} /><strong>{item.title}</strong></ViewLink></li>)}</ul>
-    </section>
-    <section aria-labelledby="lab-rechnen">
-      <div className="sb-section-head"><h2 id="lab-rechnen">Rechnen</h2><p>{sure ? `${sure} von ${CIRCUIT_DRILLS.length} Rechenarten sitzen` : "Ohmsches Gesetz, Farbringe, Vorwiderstand und mehr"}</p></div>
+    </Stage>
+    <Stage className="lab-chapter" title="Rechnen" detail={sure ? `${sure} von ${CIRCUIT_DRILLS.length} Rechenarten sitzen` : "Ohmsches Gesetz, Farbringe, Vorwiderstand und mehr"}>
       <div className="lab-drills"><ul>{CIRCUIT_DRILLS.map(id => { const strength = lab.drills.find(item => item.id === id)?.strength ?? 0; return <li key={id} data-strength={strength}><span>{DRILL_INFO[id].title}</span><code><Formula text={DRILL_INFO[id].formula} /></code></li>; })}</ul>
         <Button onClick={() => onOpen(DRILLS)}>5 Aufgaben rechnen</Button></div>
-    </section>
-    <section aria-labelledby="lab-teile">
-      <div className="sb-section-head"><h2 id="lab-teile">Bauteile</h2><p>Jedes mit laufender Schaltung zum Ausprobieren</p></div>
+    </Stage>
+    <Stage className="lab-chapter" title="Bauteile" detail="Jedes mit laufender Schaltung zum Ausprobieren">
       <ul className="lab-parts">{PART_GUIDES.map(({ kind }) => <li key={kind}><ViewLink to={toItem(PART + kind)}><PartPicture kind={kind} symbols={symbols} /><span>{partCaption(kind)}</span></ViewLink></li>)}</ul>
-    </section>
+    </Stage>
   </div>;
 }
 function MissionLink({ item, current }: { item: MissionRow; current: boolean }) {

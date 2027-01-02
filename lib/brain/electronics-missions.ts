@@ -61,13 +61,13 @@ export const bridgeWires = (): WireRow[] => [[2, 5, 4, 5], [4, 5, 6, 7, "v"], [2
 const CIRCLE: Mission[] = [
   mission("kreis", {
     id: "licht-an", title: "Licht an",
-    story: "Eine Batterie hat zwei Pole. Am Pluspol herrscht Überschuss, am Minuspol Mangel, und dieser Unterschied heißt **Spannung**. Er treibt den **Strom** an, sobald es einen geschlossenen Weg von Plus zu Minus gibt.",
+    story: "Eine Batterie hat zwei Pole. Am Minuspol gibt es zu viele Elektronen, am Pluspol zu wenige. Dieser Unterschied heißt **Spannung**. Er treibt den **Strom** an, sobald ein geschlossener Weg die Pole verbindet.",
     task: "Verbinde Batterie und Lampe mit zwei Leitungen. Ziehe dazu von einem Anschluss zum anderen.",
     parts: [["batterie", 3, 6, 1], ["lampe", 13, 6, 1]],
     add: { wires: [[3, 4, 13, 4], [3, 8, 13, 8]] },
     goals: [["Die Lampe leuchtet", ({ live }) => lit(live, "t2", 0.5), "live"]],
     hints: ["Die Punkte an den Enden der Bauteile sind die Anschlüsse. Fang oben an der Batterie an und ziehe zur Lampe.", "Eine Leitung reicht nicht. Der Strom muss auch wieder zurück zur Batterie."],
-    insight: "Ein **Stromkreis** ist ein Kreis: vom Pluspol durch die Lampe zurück zum Minuspol. Die hellen Perlen zeigen, wie der Strom läuft. In der Lampe geht er nicht verloren, er gibt dort nur Energie ab.",
+    insight: "Ein **Stromkreis** ist ein Kreis: vom Pluspol durch die Lampe zurück zum Minuspol. In der Lampe geht der Strom nicht verloren, er gibt dort nur Energie ab. Die hellen Perlen zeigen die **technische Stromrichtung** von Plus nach Minus. So ist es festgelegt, und so zeichnet man jeden Schaltplan. Die **Elektronen** wandern andersherum, von Minus nach Plus. Der Knopf „Strom + → −“ schaltet um.",
     question: { prompt: "Was passiert, wenn du eine der beiden Leitungen entfernst?", options: ["Die Lampe geht sofort aus.", "Die Lampe leuchtet halb so hell.", "Die Lampe leuchtet weiter, bis der Strom verbraucht ist."], why: "Ist der Kreis an einer Stelle offen, fließt überall kein Strom mehr. Auch vor der Lücke nicht." },
   }),
   mission("kreis", {

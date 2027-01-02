@@ -132,10 +132,12 @@ export const dailyPackageSchema = z.object({
   reading: z.object({ noteId: id, section: z.string().max(200), sections: z.array(z.string().max(200)).max(8).optional() }).nullable(),
   // Where an entry has no questions, a lesson takes their place. The package of the focus path is an extra station.
   lessonId: id.nullable().optional(), focusId: id.nullable().optional(),
+  // Exercises to tap, by the names their results are kept under. With them a package has no cards.
+  exercises: z.array(id).max(20).optional(),
   subject: title.nullable(), questionIds: z.array(id).max(3),
   startedAt: z.string().datetime(), readAt: z.string().datetime().nullable(), completedAt: z.string().datetime().nullable(),
 }).superRefine((item, ctx) => {
-  if (!item.cardIds.length && !item.reading && !item.questionIds.length || item.questionIds.length && !item.subject || item.newCards > item.cardIds.length) {
+  if (!item.cardIds.length && !item.reading && !item.questionIds.length && !item.exercises?.length || item.questionIds.length && !item.subject || item.newCards > item.cardIds.length) {
     ctx.addIssue({ code: "custom", message: "Ein Tagespaket braucht Karten, einen Inhalt oder passende Fragen." });
   }
   if (new Set(item.cardIds).size !== item.cardIds.length || new Set(item.questionIds).size !== item.questionIds.length) {
@@ -144,7 +146,9 @@ export const dailyPackageSchema = z.object({
 });
 // The Gebiet chosen for one day; null mixes them. Without a choice the packages take turns in the Gebiete of the focus.
 export const dailyTopicSchema = z.object({ topicId: id.nullable(), updatedAt: z.string().datetime() });
-export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional(), everyday: z.number().int().nonnegative().optional(), focus: z.number().int().nonnegative().optional() });
+export const dailyPackageDaySchema = z.object({ date: calendarDate, completed: z.number().int().min(0), newCards: z.number().int().min(0), languages: z.number().int().min(0).optional(), lessons: z.number().int().min(0).optional(), everyday: z.number().int().nonnegative().optional(), focus: z.number().int().nonnegative().optional(), exercises: z.number().int().nonnegative().optional() });
+/** One exercise and when it is due again: the level says how often in a row it went well on time. */
+export const exerciseRecordSchema = z.object({ key: id, level: z.number().int().min(0).max(5), due: calendarDate, at: z.string().datetime() });
 /** A finished lesson of a course: its best stars and when it was last played. The lesson itself is a block in a note. */
 export const lessonResultSchema = z.object({ id, stars: z.number().int().min(1).max(3), count: z.number().int().min(1), at: z.string().datetime() });
 const practiceMode = z.enum(["listen", "respond", "build", "recall"]);
@@ -374,6 +378,7 @@ export const workspaceSchema = z.object({
   tutorCheckpointDecisions: z.array(tutorCheckpointDecisionSchema).max(300).optional(),
   thinking: thinkingSchema.optional(),
   lessonResults: z.array(lessonResultSchema).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length, "Jede Lektion hat nur ein Ergebnis.").optional(),
+  exercises: z.array(exerciseRecordSchema).max(3000).refine(items => new Set(items.map(item => item.key)).size === items.length, "Jede Übung hat nur einen Lernstand.").optional(),
   alphabet: alphabetSchema.optional(),
   alphabetDaily: z.boolean().optional(),
   electronics: electronicsSchema.optional(),
@@ -477,6 +482,7 @@ export type TutorSession = z.infer<typeof tutorSessionSchema>;
 export type TutorWeek = z.infer<typeof tutorWeekSchema>;
 export type DailyPackage = z.infer<typeof dailyPackageSchema>;
 export type LearningDay = z.infer<typeof dailyPackageDaySchema>;
+export type ExerciseRecord = z.infer<typeof exerciseRecordSchema>;
 export type LessonResult = z.infer<typeof lessonResultSchema>;
 export type LanguageRound = z.infer<typeof languageRoundSchema>;
 export type CardReviewDay = z.infer<typeof cardReviewDaySchema>;

@@ -185,7 +185,7 @@ type BenchProps = {
 };
 /** The table: tools, board, box of parts and what is known about the chosen part. */
 export function Bench({ bench, size, look: { symbols, onSymbols }, label, box = [], values, trace, onReset, onGuide, children, roomy = false }: BenchProps) {
-  const board = useRef<BoardHandle>(null), [electrons, setElectrons] = useState(false), [sound, setSound] = useState(false), buzzer = bench.circuit.parts.some(part => part.kind === "summer");
+  const board = useRef<BoardHandle>(null), [electrons, setElectrons] = useState(false), [flowNote, setFlowNote] = useState(false), [sound, setSound] = useState(false), buzzer = bench.circuit.parts.some(part => part.kind === "summer");
   const getBoard = useCallback(() => board.current, []);
   useBuzzer(bench.engine, sound && buzzer);
   const shorted = useLive(bench.engine, simulation => simulation.shorted(), 200);
@@ -203,7 +203,7 @@ export function Bench({ bench, size, look: { symbols, onSymbols }, label, box = 
     <div className="bench-table">
       <div className="bench-tools">
         <div className="bench-look" role="group" aria-label="Darstellung"><button type="button" aria-pressed={!symbols} onClick={() => onSymbols(false)}>Bauteile</button><button type="button" aria-pressed={symbols} onClick={() => onSymbols(true)}>Schaltplan</button></div>
-        <button type="button" className="bench-flow" aria-pressed={electrons} title="Die technische Stromrichtung zeigt von Plus nach Minus. Die Elektronen wandern in Wirklichkeit andersherum." onClick={() => setElectrons(!electrons)}>{electrons ? "Elektronen − → +" : "Strom + → −"}</button>
+        <button type="button" className="bench-flow" aria-pressed={electrons} onClick={() => { setElectrons(!electrons); setFlowNote(true); }}>{electrons ? "Elektronen − → +" : "Strom + → −"}</button>
         <span className="bench-gap" />
         {buzzer && <Tool name="Ton" pressed={sound} onClick={() => setSound(!sound)}>{sound ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}</Tool>}
         {roomy && <><Tool name="Verkleinern" onClick={() => board.current?.zoom(1 / 1.4)}><ZoomOut aria-hidden="true" /></Tool><Tool name="Vergrößern" onClick={() => board.current?.zoom(1.4)}><ZoomIn aria-hidden="true" /></Tool></>}
@@ -214,6 +214,7 @@ export function Bench({ bench, size, look: { symbols, onSymbols }, label, box = 
         <CircuitBoard ref={board} circuit={bench.circuit} size={size} symbols={symbols} electrons={electrons} label={label} onEdit={bench.edit} onOperate={bench.operate} selected={bench.selected} onSelect={bench.select} onEngine={bench.keepEngine} />
         {shorted && <p className="bench-short" role="alert"><RefreshCw aria-hidden="true" />Kurzschluss: Der Strom findet einen Weg ohne Widerstand.</p>}
       </div>
+      <p className="bench-flow-note" role="status">{flowNote && (electrons ? "So wandern die Elektronen wirklich: vom Minuspol zum Pluspol." : "Technische Stromrichtung: von Plus nach Minus. So steht es in jedem Schaltplan.")}</p>
       {box.length > 0 && <PartBox kinds={box} values={values} symbols={symbols} bench={bench} size={size} board={getBoard} />}
     </div>
     <Inspector bench={bench} size={size} trace={trace} onGuide={onGuide} />

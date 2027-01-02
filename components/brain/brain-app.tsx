@@ -23,6 +23,7 @@ import { recommendLearning, type LearningAction } from "@/lib/brain/learning-res
 import { DAILY_PACKAGE_DECK, newFlashcard, type Flashcard, type LearningPath, type Note, type Drill, type Pattern, type ThinkingFocus, type Topic, type Workspace } from "@/lib/brain/model";
 import type { RoundStepId } from "@/lib/brain/rounds";
 import type { BrainView, Route } from "@/lib/brain/routes";
+import { practiceTopicId } from "@/lib/brain/routes";
 import { startTutorSession, tutorSessionInsights } from "@/lib/brain/tutor-session";
 import { useBrain } from "@/lib/brain/use-brain";
 import { clearCachedWorkspace } from "@/lib/brain/workspace-cache";
@@ -46,7 +47,7 @@ import { useDailyRound, useFocus, useLanguages, useLessons, useRoundSteps } from
 // Views that are not on the first screen load on demand and are fetched in the
 // background once the app is idle, so switching to them stays instant.
 const load = {
-  today: () => import("./today-view"), round: () => import("./daily-round"), focus: () => import("./focus"), focusRound: () => import("./focus-round"), language: () => import("./language-round"), lesson: () => import("./course-lesson"), area: () => import("./area-view"), search: () => import("./search-dialog"),
+  today: () => import("./today-view"), round: () => import("./daily-round"), focus: () => import("./focus"), focusRound: () => import("./focus-round"), practice: () => import("./practice"), language: () => import("./language-round"), lesson: () => import("./course-lesson"), area: () => import("./area-view"), search: () => import("./search-dialog"),
   reader: () => import("./note-reader"), cards: () => import("./flashcards"), quizzes: () => import("./quizzes"), thinking: () => import("./thinking"), electronics: () => import("./electronics"),
   scripts: () => import("./scripts"), tutor: () => import("./learning-tutor"), collections: () => import("./learning-collections"),
   paths: () => import("./learning-paths"), connections: () => import("./knowledge-connections"), editors: () => import("./editors"),
@@ -57,6 +58,7 @@ const DailyRound = dynamic(() => load.round().then(m => m.DailyRound), { loading
 const FocusView = dynamic(() => load.focus().then(m => m.FocusView), { loading: ViewLoading });
 const FocusRound = dynamic(() => load.focusRound().then(m => m.FocusRound), { loading: ViewLoading });
 const LanguageRound = dynamic(() => load.language().then(m => m.LanguageRound), { loading: ViewLoading });
+const PracticeRound = dynamic(() => load.practice().then(m => m.PracticeRound), { loading: ViewLoading });
 const CourseLessonView = dynamic(() => load.lesson().then(m => m.CourseLessonView), { loading: ViewLoading });
 const AreaView = dynamic(() => load.area().then(m => m.AreaView), { loading: ViewLoading });
 const SearchDialog = dynamic(() => load.search().then(m => m.SearchDialog));
@@ -286,7 +288,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   const daily = useDailyRound(steps, clock, DAILY_VIEWS.has(view) && ready, focus?.path ?? null);
   const languages = useLanguages(steps, clock, !ready ? null : view === "today" ? "all" : (view === "area" || view === "round") && route.topicId ? { topicId: route.topicId } : null);
   const lessons = useLessons(steps, ready && (view === "today" || view === "round" || view === "area" || view === "lesson"));
-  const lessonOpen = view === "lesson" ? findStop(lessons.courses, route.lessonId) : null;
+  const lessonOpen = view === "lesson" ? findStop(lessons.courses, route.lessonId) : null, practiceOpen = view === "lesson" ? w.topics.find(topic => topic.id === practiceTopicId(route.lessonId)) : undefined;
   const openLesson = (lessonId: string) => { go({ view: "lesson", lessonId }, { replace: view === "lesson" }); };
   const lessonActions: AreaCourseActions = { open: (stop: CourseStop) => stop.kind === "read" ? openNote(stop.noteId) : openLesson(stop.id), tick: lessons.tick };
   function startThinking(focus: ThinkingFocus, pattern?: Pattern, drill?: Drill) { if (go({ view: "thinking" })) setLaunch({ thinking: focus, pattern, drill }); }
@@ -359,18 +361,18 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
   // Navigation intent already describes the learning scene on its first render.
   // Child effects report later updates, such as pausing a card round.
   const building = view === "electronics" && !!route.itemId && !/^(labor|teil-)/.test(route.itemId);
-  const focused = building || roundOpen || !!languageOpen || !!lessonOpen || !!packageOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
+  const focused = building || roundOpen || !!languageOpen || !!lessonOpen || !!practiceOpen || !!packageOpen || view === "flashcards" && (studying || !!launch.cards || !!launch.resume)
     || view === "quizzes" && (studying || !!launch.quiz || !!launch.result || w.quizRuns.some(run => !run.finishedAt)) || view === "thinking" && (studying || !!launch.thinking);
   const createButton = (label: string, onClick: () => void) => <Button variant="outline" size="icon" aria-label={label} title={label} disabled={loading} onClick={onClick}><Plus aria-hidden="true" /></Button>;
 
   function today(): ReactNode {
     if (!daily) return null;
     if (roundOpen) return <DailyRound daily={daily} focus={focus} lessons={lessons} firstStep={roundStep} revision={brain.revision} save={steps.save} saving={saving} now={clock} onAction={onAction} onOpenNote={openNote} onExit={() => leave({ view: "today" })} />;
-    return <TodayView daily={daily} focus={focus} courses={languages.courses} lessons={lessons.courses} now={clock} onStart={startRound} onStartLanguage={startLanguage} onStartThinking={startThinking} onOpenLesson={lessonActions.open} onReviewStep={reviewStep}><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go({ view: "quizzes" })} /></TodayView>;
+    return <TodayView daily={daily} focus={focus} courses={languages.courses} lessons={lessons.courses.filter(course => course.teaches)} now={clock} onStart={startRound} onStartLanguage={startLanguage} onStartThinking={startThinking} onOpenLesson={lessonActions.open} onReviewStep={reviewStep}><LearningReminders workspace={w} save={save} saving={saving} onOpen={() => go({ view: "quizzes" })} /></TodayView>;
   }
   function area(): ReactNode {
     const root = w.topics.find(topic => topic.id === areaTopicId(w, route.topicId));
-    return root ? <AreaView key={root.id} onReady={landscape.showArea} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} lessons={lessons.courses.find(course => course.topicId === root.id)} lessonActions={lessonActions} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
+    return root ? <AreaView key={root.id} onReady={landscape.showArea} root={root} focusId={route.topicId!} tab={route.tab} languages={languages} lessons={lessons.courses.find(course => course.teaches && course.topicId === root.id)} lessonActions={lessonActions} now={clock} saving={saving} onAction={onAction} onNewNote={() => newNote(route.topicId)} onRead={openScript} onStartLanguage={startLanguage} />
       : <Empty><EmptyTitle>Dieses Gebiet gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "home" }, { replace: true })}>Zum Start</Button></Empty>;
   }
   function content(): ReactNode {
@@ -381,8 +383,9 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
       // Without a round to go on with, the course of the language or Heute offers the next one.
       case "round": return !route.topicId ? today() : languageOpen ? <LanguageRound course={languageOpen} languages={languages} firstStep={roundStep} revision={brain.revision} save={steps.save} saving={saving} onAction={onAction} onOpenNote={openNote}
         onContinue={() => startLanguage(languageOpen)} onExit={() => leave({ view: "area", topicId: languageOpen.topicId })} /> : area();
-      case "lesson": return lessonOpen ? <CourseLessonView key={lessonOpen.stop.id} course={lessonOpen.course} stage={lessonOpen.stage} stop={lessonOpen.stop} onFinish={(missed, exercises) => lessons.finish(lessonOpen.stop.id, missed, exercises)}
+      case "lesson": return lessonOpen ? <CourseLessonView key={lessonOpen.stop.id} course={lessonOpen.course} stage={lessonOpen.stage} stop={lessonOpen.stop} onFinish={(missed, exercises, results) => lessons.finish(lessonOpen.stop.id, missed, exercises, results)}
         onOpen={lessonActions.open} onOpenNote={openNote} onExit={() => leave({ view: "area", topicId: lessonOpen.course.topicId })} />
+        : practiceOpen ? <PracticeRound key={practiceOpen.id} workspace={steps.workspace} area={practiceOpen} now={clock} onAnswer={lessons.practise} onOpenNote={openNote} onExit={() => leave({ view: "area", topicId: practiceOpen.id, tab: "practice" })} />
         : <Empty><EmptyTitle>Diese Lektion gibt es nicht mehr</EmptyTitle><Button variant="outline" onClick={() => go({ view: "today" }, { replace: true })}>Zu Heute</Button></Empty>;
       case "focus": return !focus ? <Empty><EmptyTitle>Für den Fokuspfad fehlt noch ein Gebiet</EmptyTitle></Empty> : packageOpen ? <FocusRound key={packageOpen.id} focus={focus} item={packageOpen} workspace={steps.workspace} revision={brain.revision} save={steps.save} saving={saving} onAction={onAction} onOpenNote={openNote} onExit={() => leave({ view: "focus" })} />
         : <FocusView focus={focus} />;
@@ -427,7 +430,7 @@ export function BrainApp({ cacheKey }: { cacheKey?: string }) {
     <AppHeader view={view} saving={saving} saveLabel={saving ? "Speichert …" : loading ? "Lädt …" : brain.error ? "Bitte prüfen" : answersPending ? "Antworten offen" : "Gespeichert"} />
     {loading && !waiting && <LoadingLine className="sb-refresh" />}
     <main className={"brain-main" + (focused ? " is-studying" : "")}>
-      <div key={view} className={"workspace-content" + (roundOpen || languageOpen || lessonOpen || packageOpen || building ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
+      <div key={view} className={"workspace-content" + (roundOpen || languageOpen || lessonOpen || practiceOpen || packageOpen || building ? " sb-round" : "") + (TOOL_VIEWS.has(view) ? " is-tool" : "") + (LEARNING_VIEWS.has(view) ? " learning-scene" : "")}>
         {!focused && toolHead()}
         {brain.error && <div className="error-banner" role="alert"><p>{brain.error}</p><Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void brain.load()}>Aktuellen Stand laden</Button></div>}
         {waiting ? <StartLoading /> : content()}

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
 import { emptyWorkspace, workspaceSchema } from "../lib/brain/model.ts";
 import { formatVocabulary } from "../lib/brain/vocabulary.ts";
+import { turnTo } from "./navigation.mjs";
 
 const origin = process.env.BRAIN_TEST_URL ?? "http://127.0.0.1:5173";
 if (!["127.0.0.1", "localhost"].includes(new URL(origin).hostname)) throw Error("Local tests only");
@@ -38,6 +39,7 @@ try {
     const reader = page.locator(".entry-reader"), scroll = reader.locator(".entry-scroll");
     const targets = reader.locator(".timeline-target"), card = page.locator(".event-card");
     await expect(targets).toHaveCount(5, { timeout: 90000 });
+    if (width < 768) await turnTo(page, targets.first());
     await targets.first().evaluate(el => el.closest("figure").scrollIntoView({ block: "center" }));
     await page.waitForTimeout(300);
     assert.equal(images.length, 0);
@@ -117,6 +119,7 @@ try {
   const reader = page.locator(".entry-reader");
   await expect(reader.locator(".timeline-target")).toHaveCount(2, { timeout: 30000 });
   await expect(reader.locator(".drawing-voice")).toHaveCount(0);
+  await turnTo(page, reader.locator(".timeline-target").first());
   await reader.locator(".timeline-target").first().tap();
   await page.locator(".event-speech").tap();
   assert.deepEqual(errors, []);

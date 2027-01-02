@@ -251,6 +251,8 @@ try {
   const tricks = page.getByRole("region", { name: "Alltagstricks", exact: true });
   const practice = page.getByRole("dialog", { name: "Alltagstricks", exact: true });
   const tap = name => practice.getByRole("button", { name, exact: true }).click();
+  const training = page.getByRole("group", { name: "Ansicht", exact: true }).getByRole("button", { name: "Training", exact: true });
+  await training.click();
   await expect(tricks).toContainText("Alphabet mit Stellen");
   await tricks.getByRole("button", { name: /^Üben/ }).click();
   await expect(practice).toContainText("E = 5");
@@ -268,6 +270,7 @@ try {
   await saved(w => w.everyday?.[0].correct === 1 && !!w.dailyPackage?.completedAt, "one unaided answer and the original package");
   await tap("Fertig");
   await page.reload({ waitUntil: "networkidle" });
+  await training.click();
   await expect(tricks).toContainText("Zeit bis zur Abfahrt");
   await tricks.getByRole("button", { name: "Alle Tricks" }).click();
   await expect(practice.locator(".sb-option")).toHaveCount(6);

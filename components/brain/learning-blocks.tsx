@@ -16,7 +16,7 @@ export function LearningBlock({ kind, source }: { kind: BlockKind; source: strin
   const parsed = useMemo(() => parseBlock(kind, source), [kind, source]);
   if (!parsed.ok) return <div className="learning-block-error" role="note"><p>{parsed.error}</p><pre>{source}</pre></div>;
   if (kind === "schaubild") return <FigureBlock figure={parsed.data as Figure} />;
-  if (kind === "lektion") { const { id, titel, ziel, schritte } = parsed.data as CourseLesson; return <LessonCard id={id} title={titel} goal={ziel} minutes={stepMinutes(schritte)} />; }
+  if (kind === "lektion") { const { id, titel, ziel, schritte, uebung } = parsed.data as CourseLesson; return <LessonCard id={id} title={titel} goal={ziel} minutes={stepMinutes(schritte)} practice={uebung} />; }
   return <div className={"learning-block is-" + kind}>
     {kind === "kette" ? <ChainView chain={parsed.data as Extract<typeof parsed.data, { stationen: unknown }>} />
       : kind === "entscheidung" ? <DecisionBlock data={parsed.data as Decision} />

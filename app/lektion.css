@@ -108,6 +108,16 @@
 .lesson-order :is(button, span) { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 6px 14px; border-radius: 10px; text-align: left; }
 .lesson-order button { background: var(--foreground); color: #fff; }
 .lesson-order span { background: var(--k-soft); }
+.lesson-sequence { display: grid; gap: 8px; margin-top: 20px; list-style: none; }
+.lesson-sequence > li > :is(button, div) { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 9px 14px; border: 1.5px solid var(--k-line); border-radius: 14px; background: #fff; font-weight: 500; line-height: 1.3; text-align: left; }
+.lesson-sequence b { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px solid var(--k-strong); border-radius: 50%; font-size: .9375rem; font-weight: 600; }
+.lesson-sequence > li span { flex: 1; min-width: 0; }
+.lesson-sequence [aria-pressed="true"] { border-color: var(--foreground); }
+.lesson-sequence [aria-pressed="true"] b { border-color: var(--foreground); background: var(--foreground); color: #fff; }
+.lesson-sequence button:disabled { opacity: .5; }
+.lesson-sequence small { flex: none; color: var(--bad); font-size: .875rem; }
+.lesson-sequence svg { flex: none; width: 20px; height: 20px; color: var(--good); }
+.lesson-sequence [data-state="right"] { border-color: var(--good); background: var(--good-soft); }
 .lesson-line-code { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .lesson-parts { display: grid; gap: 8px; }
 .lesson-parts.is-words { display: flex; flex-wrap: wrap; margin-top: 20px; }
@@ -123,6 +133,20 @@
 .lesson-pairs [data-state="matched"] { border-color: var(--good); background: var(--good-soft); }
 .lesson-pairs [data-state="wrong"] { border-color: var(--bad); background: var(--bad-soft); }
 .lesson-pairs b { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--good); color: #fff; font-size: .8125rem; }
+/* One thing at a time goes into a group; the groups are the buttons. */
+.lesson-thing { margin-top: 22px; padding: 12px 18px 18px; border: 1.5px solid var(--accent-line); border-radius: 18px; text-align: center; }
+.lesson-thing small { color: var(--k-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.lesson-thing p { display: grid; align-content: center; min-height: 2.7em; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-wrap: balance; animation: sb-in .2s ease-out; }
+.lesson-thing p > * { justify-self: center; }
+.lesson-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.lesson-groups button { display: flex; flex-direction: column; gap: 6px; min-height: 92px; padding: 13px 14px; border: 1.5px solid var(--k-strong); border-radius: 16px; background: #fff; text-align: left; overflow-wrap: anywhere; hyphens: auto; }
+.lesson-groups strong { font-weight: 600; line-height: 1.35; }
+.lesson-groups button > span { display: flex; align-items: flex-start; gap: 7px; padding: 5px 9px; border-radius: 9px; background: var(--good-soft); font-size: .9375rem; line-height: 1.35; animation: sb-in .2s ease-out; }
+.lesson-groups button > span[data-state="wrong"] { background: var(--bad-soft); }
+.lesson-groups button > span > span { min-width: 0; }
+.lesson-groups svg { flex: none; width: 15px; height: 15px; margin-top: 3px; stroke: var(--good); stroke-width: 3; }
+.lesson-groups [data-state="wrong"] svg { stroke: var(--bad); }
+.lesson-groups .lesson-inline { background: #1111110f; }
 .lesson-verdict { margin: 4px 0 18px; animation: sb-in .22s ease-out; scroll-margin-bottom: 110px; }
 .lesson-verdict > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 11px; margin-bottom: 8px; font-size: 1.125rem; }
 .lesson-verdict > p:first-child > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--bad); color: #fff; }
@@ -134,6 +158,7 @@
 .sb-round-foot:has(.lesson-next) > [data-slot="button"] { min-width: 0; }
 .sb-round-foot:has(.lesson-next) > [data-slot="button"]:first-child { flex: 0 1 auto; }
 
+@media (width >= 840px) { .lesson-groups[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (width >= 1000px) {
   /* Code and what it does stand side by side. */
   .workspace-content.sb-round:has(.lesson-trace) { max-width: calc(1040px + 2 * var(--atlas-gutter)); }
@@ -165,7 +190,7 @@
   .sb-way .sb-stars svg { width: 14px; height: 14px; }
 }
 @media (hover: hover) {
-  .sb-thinking button:hover, .lesson-pairs button:not(:disabled, [aria-pressed="true"]):hover { border-color: var(--foreground); }
+  .sb-thinking button:hover, .lesson-groups button:not(:disabled):hover, .lesson-pairs button:not(:disabled, [aria-pressed="true"]):hover { border-color: var(--foreground); }
   .lesson-parts button:not(:disabled):hover { background: var(--k-soft); }
 }
-@media (prefers-reduced-motion: reduce) { .sb-stars.is-big svg, .lesson-verdict { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sb-stars.is-big svg, .lesson-verdict, .lesson-thing p, .lesson-groups button > span { animation: none; } }

@@ -38,6 +38,11 @@ export function parseRoute(hash: string): Route {
   return { view: view ?? "home" };
 }
 
+/** The mixed exercises of one Gebiet have the address of a lesson. */
+const PRACTICE = "ueben-";
+export const practiceRoute = (topicId: string) => PRACTICE + topicId;
+export const practiceTopicId = (lessonId: string | undefined) => lessonId?.startsWith(PRACTICE) ? lessonId.slice(PRACTICE.length) : null;
+
 /** An open entry lies above the view it was opened from and has its own address. */
 export const noteHash = (id: string) => "#note=" + encodeURIComponent(id);
 export const parseNoteHash = (hash: string): string | null => hash.startsWith("#note=") ? decode(hash.slice(6)) || null : null;

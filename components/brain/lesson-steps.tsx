@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { checkGaps, checkOrder, checkTyped, GAP, mixed, type CourseStep, type StepOf } from "@/lib/brain/course-lesson";
+import { checkGaps, checkOrder, checkSeveral, checkTyped, GAP, mixed, type CourseStep, type StepOf } from "@/lib/brain/course-lesson";
 import { cn } from "@/lib/utils";
 import { FigureBlock } from "./diagram";
 import { Markdown } from "./markdown";
@@ -87,11 +87,18 @@ export function TypeStep({ step, done, foot, onResult }: StepProps<"eingabe">) {
 export function OrderStep({ step, seed, done, foot, onResult }: StepProps<"ordnen">) {
   const pool = useMemo(() => mixed([...step.zeilen, ...step.dazu], seed), [step, seed]), [taken, setTaken] = useState<number[]>([]);
   const lines = taken.map(index => pool[index]), right = done && checkOrder(step, lines), full = taken.length === step.zeilen.length;
+  const check = foot(<Button disabled={!full} onClick={() => onResult(checkOrder(step, lines))}>Prüfen</Button>);
+  // Steps in words stay in one list and get their numbers there, so the whole task fits a phone.
+  if (step.text) return <><div className="sb-step"><p className="sb-origin">{done && !right ? "So ist es richtig" : "Tippe die Schritte der Reihe nach an"}</p><h1 className="sb-prompt"><Inline text={step.frage} /></h1>
+    <ol className="lesson-sequence">{done ? (right ? lines : step.zeilen).map((text, index) => { const place = lines.indexOf(text) + 1, fits = right || place === index + 1;
+      return <li key={text}><div data-state={fits ? "right" : "wrong"}><b>{index + 1}</b><span><Inline text={text} /></span>{fits ? <Check aria-label="richtig" /> : <small>{place ? `bei dir ${place}` : "fehlte"}</small>}</div></li>; })
+      : pool.map((text, index) => { const place = taken.indexOf(index) + 1;
+        return <li key={text}><button type="button" aria-pressed={place > 0} disabled={full && !place} onClick={() => setTaken(place ? taken.filter(item => item !== index) : [...taken, index])}><b>{place || ""}</b><span><Inline text={text} /></span></button></li>; })}</ol></div>{check}</>;
   return <><div className="sb-step"><h1 className="sb-prompt"><Inline text={step.frage} /></h1>
     <ol className="lesson-order" data-state={done ? right ? "right" : "wrong" : undefined} aria-label="Deine Reihenfolge">{step.zeilen.map((_, index) => <li key={index}>{index < taken.length ? <button type="button" disabled={done} aria-label={`${lines[index].trim()} zurücklegen`} onClick={() => setTaken(taken.filter((__, at) => at !== index))}><code className="lesson-line-code">{lines[index]}</code></button> : <span />}</li>)}</ol>
     {!done && <div className="lesson-parts" role="group" aria-label="Teile">{pool.map((text, index) => <button key={index} type="button" disabled={full || taken.includes(index)} onClick={() => setTaken([...taken, index])}><code className="lesson-line-code">{text.trim()}</code></button>)}</div>}
     {done && !right && <><p className="lesson-solution-line">So ist es richtig</p><Code code={step.zeilen.join("\n")} /></>}</div>
-    {foot(<Button disabled={!full} onClick={() => onResult(checkOrder(step, lines))}>Prüfen</Button>)}</>;
+    {check}</>;
 }
 
 /** Gaps in code, filled by tapping the parts one after the other. */
@@ -133,6 +140,34 @@ export function PairStep({ step, seed, done, foot, onResult }: StepProps<"paare"
     <div className="lesson-pairs">{([0, 1] as const).map(side => <div key={side} role="group" aria-label={side ? "Rechte Seite" : "Linke Seite"}>{order[side].map(index => { const place = matched.indexOf(index), state = place >= 0 ? "matched" : failed?.[side] === index ? "wrong" : undefined;
       return <button key={index} type="button" data-state={state} aria-pressed={chosen[side] === index} disabled={place >= 0} onClick={() => choose(side, index)}>{place >= 0 && <b>{place + 1}</b>}<span><Inline text={step.paare[index][side]} /></span></button>; })}</div>)}</div>
     {!done && <p className="block-message" role="status">{failed ? "Das gehört nicht zusammen." : ""}</p>}</div>{foot(null)}</>;
+}
+
+/** Every answer that fits is ticked, then all of them are checked together. */
+export function SeveralStep({ step, seed, done, foot, onResult }: StepProps<"mehrfach">) {
+  const options = useMemo(() => mixed([...step.richtig.map(text => ({ text, warum: undefined })), ...step.falsch], seed), [step, seed]), [chosen, setChosen] = useState<string[]>([]);
+  return <><div className="sb-step"><p className="sb-origin">Tippe alles an, was stimmt</p><h1 className="sb-prompt"><Inline text={step.frage} /></h1><Shown step={step} />
+    <div className="sb-options">{options.map(({ text, warum }) => { const correct = step.richtig.includes(text), mine = chosen.includes(text);
+      return <button key={text} type="button" className={"sb-option is-several" + (done ? correct ? " is-right" : mine ? " is-wrong" : "" : "")} aria-pressed={mine} disabled={done} onClick={() => setChosen(mine ? chosen.filter(item => item !== text) : [...chosen, text])}>
+        <i>{done ? correct ? <Check aria-hidden="true" /> : mine && <X aria-hidden="true" /> : mine && <Check aria-hidden="true" />}</i><span><Inline text={text} />{done && (correct !== mine) && <small>{correct ? "Stimmt auch" : warum && <Inline text={warum} />}</small>}</span></button>; })}</div></div>
+    {foot(<Button disabled={!chosen.length} onClick={() => onResult(checkSeveral(step, chosen))}>Prüfen</Button>)}</>;
+}
+
+/** One thing after the other goes into its group with a tap. What was put wrong moves to where it belongs. */
+export function SortStep({ step, seed, done, foot, onResult }: StepProps<"sortieren">) {
+  const things = useMemo(() => mixed(step.dinge, seed), [step, seed]), [tapped, setTapped] = useState<number[]>([]), at = tapped.length, last = things[at - 1], current = things[at];
+  function put(group: number) {
+    if (!current) return;
+    const next = [...tapped, group];
+    setTapped(next);
+    if (next.length === things.length) onResult(next.every((value, index) => value === things[index][1]), true);
+  }
+  const missed = !!last && tapped[at - 1] !== last[1];
+  return <><div className="sb-step"><h1 className="sb-prompt"><Inline text={step.frage} /></h1><Shown step={step} />
+    {current && <div className="lesson-thing"><small>{at + 1} von {things.length}</small><p key={at} aria-live="polite"><span><Inline text={current[0]} /></span></p></div>}
+    <div className="lesson-groups" data-count={step.gruppen.length}>{step.gruppen.map((name, group) => <button key={name} type="button" disabled={done} aria-label={name.replaceAll("`", "")} onClick={() => put(group)}>
+      <strong><Inline text={name} /></strong>{things.slice(0, at).map(([text, right], index) => right === group && <span key={text} data-state={tapped[index] === right ? "right" : "wrong"}>{tapped[index] === right ? <Check aria-label="richtig" /> : <X aria-label="war woanders" />}<span><Inline text={text} /></span></span>)}
+    </button>)}</div>
+    {!done && <p className="block-message" role="status">{missed && <>Gehört zu <strong><Inline text={step.gruppen[last[1]]} /></strong></>}</p>}</div>{foot(null)}</>;
 }
 
 const STAR = "M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z";

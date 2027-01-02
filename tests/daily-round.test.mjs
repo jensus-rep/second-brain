@@ -109,8 +109,8 @@ test("the round follows the saved package and thinking round station by station"
   data = think(data, 4);
   round = dailyRound(data, now + 202_000);
   assert.deepEqual([round.next, round.minutes, round.finished], [null, 0, true]);
-  assert.deepEqual(dailyRoundResult(data, now + 202_000), { cards: [6, 8], questions: [2, 3], thinking: [data.thinking.days[0].solved, 6] });
-  assert.deepEqual(dailyRoundResult(fixture(), now), { cards: null, questions: null, thinking: null });
+  assert.deepEqual(dailyRoundResult(data, now + 202_000), { cards: [6, 8], questions: [2, 3], exercises: null, thinking: [data.thinking.days[0].solved, 6] });
+  assert.deepEqual(dailyRoundResult(fixture(), now), { cards: null, questions: null, exercises: null, thinking: null });
 });
 
 test("three cards are a whole day in the short version", () => {

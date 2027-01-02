@@ -89,7 +89,6 @@
 .flashcard-unclassified strong { margin-left: 3px; font-weight: 600; }
 .flashcards-home .flashcards-intro { margin: 0; }
 .flashcards-home .section-heading { margin: 0; }
-.flashcard-visible-count { font-size: 12px; color: var(--muted-foreground); }
 .flashcard-list .flashcard-list-body { min-width: 0; flex: 1; }
 .flashcard-context { display: grid; gap: 5px; min-width: 0; }
 .flashcard-context-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }

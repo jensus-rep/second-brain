@@ -9,6 +9,7 @@ import { FigureThumb } from "./diagram";
 import { StageBars } from "./language-course";
 import { Star, Stars } from "./lesson-steps";
 import { ViewLink } from "./shell";
+import { Stage } from "./stage";
 
 export type AreaCourseActions = { open: (stop: CourseStop) => void; tick: (stepId: string, done: boolean) => void };
 
@@ -20,7 +21,7 @@ function Stop({ stop, current, start, onOpen, onTick }: { stop: CourseStop; curr
     {kind === "read" && stepId ? <button type="button" role="checkbox" aria-checked={done} aria-label={`${title}: geschafft`} onClick={() => onTick(stepId, !done)}><i>{mark}</i></button> : <span><i>{mark}</i></span>}
     <button type="button" onClick={onOpen}>
       <span>{start && <em className="sb-here">Hier anfangen</em>}<strong>{title}</strong><small>{goal}</small></span>
-      {stars ? <Stars count={stars} /> : <small>{kind === "read" ? "Lesen, " : ""}{minutes} Min.</small>}
+      {stars ? <Stars count={stars} /> : <small>{kind === "read" ? "Lesen, " : stop.practice ? "Üben, " : ""}{minutes} Min.</small>}
     </button>
   </li>;
 }
@@ -46,10 +47,9 @@ export function AreaCourseView({ course, actions }: { course: AreaCourse; action
         <StageBars stages={stages} />
       </section>
     </div>
-    <div className="sb-stages">{stages.map(item => <section key={item.id} aria-label={item.title}>
-      <h2>{item.title} <small>{item.done} von {item.units.length}</small></h2>
-      <ol className="sb-way">{item.units.map(stop => <Stop key={stop.id} stop={stop} current={stop === next} start={stop === next && !begun} onOpen={() => actions.open(stop)} onTick={actions.tick} />)}</ol>
-    </section>)}</div>
+    <div className="sb-stages">{stages.map(item => <Stage key={item.id} title={item.title} state={`${item.done} von ${item.units.length}`} current={item === stage || stages.length === 1}>
+      <ol className="sb-way is-goals">{item.units.map(stop => <Stop key={stop.id} stop={stop} current={stop === next} start={stop === next && !begun} onOpen={() => actions.open(stop)} onTick={actions.tick} />)}</ol>
+    </Stage>)}</div>
   </div>;
 }
 
